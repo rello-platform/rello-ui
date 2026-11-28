@@ -8480,6 +8480,7 @@ function UnderlineTabBar({
   function handleKeyDown(e) {
     if (visibleTabs.length === 0) return;
     let nextIndex = activeIndex;
+    let step = 1;
     switch (e.key) {
       case "ArrowRight":
         e.preventDefault();
@@ -8488,6 +8489,7 @@ function UnderlineTabBar({
       case "ArrowLeft":
         e.preventDefault();
         nextIndex = (activeIndex - 1 + visibleTabs.length) % visibleTabs.length;
+        step = -1;
         break;
       case "Home":
         e.preventDefault();
@@ -8496,6 +8498,7 @@ function UnderlineTabBar({
       case "End":
         e.preventDefault();
         nextIndex = visibleTabs.length - 1;
+        step = -1;
         break;
       default:
         return;
@@ -8503,7 +8506,7 @@ function UnderlineTabBar({
     let target = visibleTabs[nextIndex];
     let safety = visibleTabs.length;
     while (target && (target.disabled || target.locked) && safety > 0) {
-      nextIndex = (nextIndex + 1) % visibleTabs.length;
+      nextIndex = (nextIndex + step + visibleTabs.length) % visibleTabs.length;
       target = visibleTabs[nextIndex];
       safety -= 1;
     }

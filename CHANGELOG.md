@@ -5,6 +5,15 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.47.1 — 2026-11-28
+
+**Fixed: UnderlineTabBar keyboard skip** (HOME INSIGHT HA-60)
+
+- UnderlineTabBar: arrow keys and Home/End skip locked and disabled tabs in the direction of travel.
+  Before, the skip always stepped forward, so ArrowLeft onto a locked or disabled tab went back to
+  the current tab (or past it), and End onto a locked last tab wrapped to the first tab. ArrowRight
+  and Home were already correct. No API, prop, style or markup change.
+
 ## v2.47.0 — 2026-11-28
 
 **Added: locked nav items and tabs; six as-you-type inputs** (HOME INSIGHT HI-05)
