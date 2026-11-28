@@ -145,6 +145,9 @@ export function UnderlineTabBar({
   function handleKeyDown(e: React.KeyboardEvent<HTMLElement>) {
     if (visibleTabs.length === 0) return;
     let nextIndex = activeIndex;
+    // Direction of travel for the skip below: ArrowRight and Home move
+    // forward (+1); ArrowLeft and End move backward (-1).
+    let step: 1 | -1 = 1;
     switch (e.key) {
       case "ArrowRight":
         e.preventDefault();
@@ -154,6 +157,7 @@ export function UnderlineTabBar({
         e.preventDefault();
         nextIndex =
           (activeIndex - 1 + visibleTabs.length) % visibleTabs.length;
+        step = -1;
         break;
       case "Home":
         e.preventDefault();
@@ -162,15 +166,18 @@ export function UnderlineTabBar({
       case "End":
         e.preventDefault();
         nextIndex = visibleTabs.length - 1;
+        step = -1;
         break;
       default:
         return;
     }
     let target = visibleTabs[nextIndex];
-    // Skip disabled tabs in rotation (single pass; if all disabled, no-op).
+    // Skip disabled and locked tabs in the direction of travel, wrapping
+    // (single pass; if all are disabled or locked, no-op).
     let safety = visibleTabs.length;
     while (target && (target.disabled || target.locked) && safety > 0) {
-      nextIndex = (nextIndex + 1) % visibleTabs.length;
+      nextIndex =
+        (nextIndex + step + visibleTabs.length) % visibleTabs.length;
       target = visibleTabs[nextIndex];
       safety -= 1;
     }
