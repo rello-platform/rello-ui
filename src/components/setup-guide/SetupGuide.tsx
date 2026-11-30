@@ -189,15 +189,43 @@ function useMedia(query: string): boolean {
 
 const warnedKeys = new Set<string>();
 
+type CheckVisibility = (options?: { visibilityProperty?: boolean; checkVisibilityCSS?: boolean }) => boolean;
+
+/**
+ * Shown = rendered AND not `visibility: hidden` (A4-2: a Tailwind `invisible` copy of a key must not take the pulse
+ * from the visible one). Uses `checkVisibility({ visibilityProperty: true })` where the browser has it; elsewhere
+ * (Safari before 17.4, jsdom) it reads the computed styles: `visibility` is inherited, `display: none` is checked
+ * on the element and each ancestor.
+ */
 function isShown(el: Element): boolean {
-  const check = (el as Element & { checkVisibility?: () => boolean }).checkVisibility;
-  if (typeof check !== "function") return true;
-  try {
-    return check.call(el);
-  } catch {
-    return true;
+  const check = (el as Element & { checkVisibility?: CheckVisibility }).checkVisibility;
+  if (typeof check === "function") {
+    try {
+      return check.call(el, { visibilityProperty: true, checkVisibilityCSS: true });
+    } catch (err) {
+      console.warn("[SetupGuide] checkVisibility failed; reading computed styles instead", { err });
+    }
   }
+  try {
+    const visibility = window.getComputedStyle(el).visibility;
+    if (visibility === "hidden" || visibility === "collapse") return false;
+    for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
+      if (window.getComputedStyle(n).display === "none") return false;
+    }
+  } catch (err) {
+    console.warn("[SetupGuide] could not read computed styles; treating the element as shown", { err });
+  }
+  return true;
 }
+
+/** True while `el` sits in the dock column and the column is still hidden (it shows on the layout's next render). */
+function inHiddenDock(el: HTMLElement): boolean {
+  const dock = el.closest<HTMLElement>("[data-setup-guide-dock]");
+  return dock !== null && dock.style.display === "none";
+}
+
+/** How many frames to keep trying to move focus before giving up (about half a second). */
+const FOCUS_ATTEMPTS = 30;
 
 /** The first visible `[data-guide="<key>"]` on the page that is not part of the guide itself. */
 function findGuideEl(key: unknown): HTMLElement | null {
@@ -654,28 +682,55 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     if (mounted) schedule.current();
   });
 
-  /* Tell <SetupGuideLayout> whether to show the column. */
-  React.useEffect(() => {
+  /* Tell <SetupGuideLayout> whether to show the column (before paint, so the card never flashes in a hidden one). */
+  useIsoLayoutEffect(() => {
     if (!dockCtx) return undefined;
     dockCtx.setWantsDock(docked);
     return undefined;
   }, [dockCtx, docked]);
-  React.useEffect(() => {
+  // Same phase as the effect above, so its cleanup (a new context, or unmount) runs before that effect sets the value.
+  useIsoLayoutEffect(() => {
     if (!dockCtx) return undefined;
     return () => dockCtx.setWantsDock(false);
   }, [dockCtx]);
 
-  /* Focus follows minimize / restore. */
+  /*
+   * Focus follows minimize / restore. A4-1: on a computer the restored card lands in the dock column, which shows only
+   * on the layout's next render; focusing it while the column is still `display: none` silently does nothing. So the
+   * request stays pending until the target is shown and actually holds focus, retried each frame (cancelled on
+   * unmount and on the next render, which retries itself).
+   */
   React.useEffect(() => {
     const target = focusNextRef.current;
-    if (!target) return;
-    if (target === "pill" && st.minimized && pillRef.current) {
-      pillRef.current.focus();
-      focusNextRef.current = null;
-    } else if (target === "card" && !st.minimized && headingRef.current) {
-      headingRef.current.focus();
-      focusNextRef.current = null;
-    }
+    if (!target) return undefined;
+    if (target === "pill" ? !st.minimized : st.minimized) return undefined; // the app hasn't applied the change yet
+    let frame: { id: number; raf: boolean } | null = null;
+    let attempts = 0;
+    const attempt = () => {
+      frame = null;
+      const el = target === "pill" ? pillRef.current : headingRef.current;
+      if (el && !inHiddenDock(el)) {
+        el.focus();
+        if (document.activeElement === el) {
+          focusNextRef.current = null;
+          return;
+        }
+      }
+      attempts += 1;
+      if (attempts >= FOCUS_ATTEMPTS) {
+        focusNextRef.current = null;
+        console.warn("[SetupGuide] could not move focus after minimize/restore", { target });
+        return;
+      }
+      if (typeof window.requestAnimationFrame === "function") frame = { id: window.requestAnimationFrame(attempt), raf: true };
+      else frame = { id: window.setTimeout(attempt, 16), raf: false };
+    };
+    attempt();
+    return () => {
+      if (!frame) return;
+      if (frame.raf) window.cancelAnimationFrame(frame.id);
+      else window.clearTimeout(frame.id);
+    };
   });
 
   /* ─── Actions ─── */

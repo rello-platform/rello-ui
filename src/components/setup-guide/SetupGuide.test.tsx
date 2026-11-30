@@ -1,5 +1,6 @@
 import * as React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SetupGuide, SetupGuideLayout } from "./SetupGuide";
 import { SETUP_GUIDE_STATE_INITIAL, type SetupDone, type SetupGuideState, type SetupGuideStep } from "../../lib/setup-guide";
@@ -489,5 +490,142 @@ describe("SetupGuide — cleanup on unmount", () => {
     expect(winEvents).toEqual(expect.arrayContaining(["scroll", "resize", "popstate"]));
     expect(docRemove.mock.calls.map((c) => c[0])).toContain("scroll");
     expect(document.querySelector("[data-setup-guide-root]")).toBeNull();
+  });
+});
+
+/* ─── Audit follow-ups (prompt 1063, K-1626; DISCOVERED-RELLO-UI-SETUP-GUIDE-AUDIT-FOLLOWUPS-261130.md) ─── */
+
+/** Records, for every focus() on the guide's heading, whether the dock column was shown at that moment. */
+function spyHeadingFocus() {
+  const calls: { dockDisplay: string | null; inDock: boolean }[] = [];
+  const orig = HTMLElement.prototype.focus;
+  vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement, ...args: unknown[]) {
+    if (this.tagName === "H2") {
+      const dock = document.querySelector<HTMLElement>("[data-setup-guide-dock]");
+      calls.push({ dockDisplay: dock ? dock.style.display : null, inDock: !!dock && dock.contains(this) });
+    }
+    return orig.apply(this, args as []);
+  });
+  return calls;
+}
+
+describe("A4-1 — restoring the guide puts focus on its heading in every layout", () => {
+  it("docked (computer), by mouse: focus waits until the column is shown, then lands on the heading", async () => {
+    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} layout />);
+    await waitFor(() => expect(document.querySelector("[data-setup-guide-dock]")?.contains(guideCard())).toBe(true));
+    fireEvent.click(within(guideCard()).getByRole("button", { name: "Minimize" }));
+    const pill = screen.getByRole("button", { name: /^Setup guide · / });
+    await waitFor(() => expect(pill).toHaveFocus());
+    const calls = spyHeadingFocus();
+    fireEvent.click(pill);
+    const heading = await waitFor(() => within(guideCard()).getByRole("heading", { name: "Setup guide" }));
+    await waitFor(() => expect(heading).toHaveFocus());
+    // jsdom lets a node inside display:none take focus, so assert what a browser needs: the column was shown.
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((c) => c.inDock && c.dockDisplay === "block")).toBe(true);
+  });
+
+  it("docked (computer), by keyboard: Enter on the corner button does the same", async () => {
+    const user = userEvent.setup();
+    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} layout />);
+    await waitFor(() => expect(document.querySelector("[data-setup-guide-dock]")?.contains(guideCard())).toBe(true));
+    fireEvent.keyDown(within(guideCard()).getByRole("button", { name: "Take me there" }), { key: "Escape" });
+    const pill = screen.getByRole("button", { name: /^Setup guide · / });
+    await waitFor(() => expect(pill).toHaveFocus());
+    const calls = spyHeadingFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(within(guideCard()).getByRole("heading", { name: "Setup guide" })).toHaveFocus());
+    expect(calls.every((c) => c.dockDisplay === "block")).toBe(true);
+  });
+
+  it.each([
+    ["phone", true],
+    ["floating card (no layout)", false],
+  ])("%s: restore lands on the heading", async (_label, phone) => {
+    if (phone) setMedia({ phone: true });
+    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders", minimized: true }} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Setup guide · / }));
+    await waitFor(() => expect(within(guideCard()).getByRole("heading", { name: "Setup guide" })).toHaveFocus());
+  });
+});
+
+describe("A4-2 / X3 — a hidden duplicate of a key never takes the pulse", () => {
+  it("visibility:hidden (Tailwind `invisible`) copy first in the page: the visible one pulses", async () => {
+    const hidden = addTarget("menu", "button");
+    hidden.style.visibility = "hidden";
+    const real = addTarget("menu", "button");
+    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
+    await waitFor(() => expect(real).toHaveAttribute(ACTIVE, "find"));
+    expect(hidden).not.toHaveAttribute(ACTIVE);
+  });
+
+  it("a copy inside a display:none parent (a hidden desktop nav) is skipped too", async () => {
+    const wrap = document.createElement("nav");
+    wrap.style.display = "none";
+    const hidden = document.createElement("button");
+    hidden.setAttribute("data-guide", "menu");
+    wrap.appendChild(hidden);
+    page.appendChild(wrap);
+    const real = addTarget("menu", "button");
+    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
+    await waitFor(() => expect(real).toHaveAttribute(ACTIVE, "find"));
+    expect(hidden).not.toHaveAttribute(ACTIVE);
+  });
+
+  it("where the browser has checkVisibility, it is asked about visibility as well as display", async () => {
+    const hidden = addTarget("menu", "button");
+    const real = addTarget("menu", "button");
+    const hiddenCheck = vi.fn((opts?: { visibilityProperty?: boolean }) => !(opts && opts.visibilityProperty));
+    const realCheck = vi.fn(() => true);
+    Object.assign(hidden, { checkVisibility: hiddenCheck });
+    Object.assign(real, { checkVisibility: realCheck });
+    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
+    await waitFor(() => expect(real).toHaveAttribute(ACTIVE, "find"));
+    expect(hidden).not.toHaveAttribute(ACTIVE);
+    expect(hiddenCheck).toHaveBeenCalledWith(expect.objectContaining({ visibilityProperty: true }));
+  });
+});
+
+describe("A4-4 — rules the audit's mutants showed were untested", () => {
+  it("X5: ?setup-step waits while the steps are still loading, then opens that step", async () => {
+    window.history.replaceState(null, "", "/home?setup-step=widget");
+    const onChange = vi.fn();
+    const { rerender } = render(<Harness steps={[]} onChange={onChange} />);
+    fireEvent.scroll(window);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(window.location.search).toBe("?setup-step=widget");
+    rerender(<Harness steps={steps3()} onChange={onChange} />);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ started: true, currentStepId: "widget" })));
+    expect(window.location.search).toBe("");
+  });
+
+  it("X7: a same-key element inside the guide's own nodes is never used, even first in the page", async () => {
+    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
+    const own = document.createElement("div");
+    own.setAttribute("data-guide", "menu");
+    guideCard().appendChild(own);
+    const real = document.createElement("div");
+    real.setAttribute("data-guide", "menu");
+    document.body.appendChild(real);
+    expect(document.querySelector('[data-guide="menu"]')).toBe(own);
+    await waitFor(() => expect(real).toHaveAttribute(ACTIVE, "find"));
+    expect(own).not.toHaveAttribute(ACTIVE);
+    real.remove();
+  });
+
+  it("X10: during Fill the docked card is a hole in the fade, so the guide never dims itself", async () => {
+    const section = addTarget("section:lenders");
+    section.scrollIntoView = vi.fn();
+    rect(section, 200, 200, 20, 400);
+    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} layout />);
+    await waitFor(() => expect(document.querySelector("[data-setup-guide-dock]")?.contains(guideCard())).toBe(true));
+    rect(guideCard(), 16, 600, 700, 340);
+    fireEvent.scroll(window);
+    await waitFor(() => {
+      const clip = (document.querySelector("[data-setup-guide-fade]") as HTMLElement | null)?.style.clipPath ?? "";
+      expect(clip).toContain("700px 16px");
+      expect(clip).toContain("1040px 616px");
+    });
   });
 });
