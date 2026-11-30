@@ -6,6 +6,7 @@ import { cn } from "../../lib/cn";
 import {
   nextSetupStep,
   parseSetupGuideState,
+  setupMissingItems,
   validSetupSteps,
   type SetupGuideState,
   type SetupGuideStep,
@@ -228,6 +229,10 @@ function inHiddenDock(el: HTMLElement): boolean {
 const FOCUS_ATTEMPTS = 30;
 
 /** The first visible `[data-guide="<key>"]` on the page that is not part of the guide itself. */
+/** K-1716: what a "still needed" press may focus, when the item names no field. */
+const FOCUSABLE =
+  'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), iframe, a[href], [tabindex]:not([tabindex="-1"])';
+
 function findGuideEl(key: unknown): HTMLElement | null {
   if (typeof key !== "string" || key.trim() === "") return null;
   let nodes: HTMLElement[];
@@ -397,6 +402,8 @@ const CSS = `
 .sg-now p{margin:0 0 10px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-row{display:flex;gap:8px;flex-wrap:wrap}
 .sg-why{margin:8px 0 0 !important;font-size:13px}
+.sg-need{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0;border:0;background:none;font:inherit;color:var(--brand-primary, #3B5998);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.sg-need:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px;border-radius:4px}
 .sg-unknown{margin:8px 0 0 !important;font-size:13px;font-weight:600;color:var(--foreground, #2D3339) !important}
 .sg-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;padding:0 16px;border-radius:8px;border:1px solid var(--card-border, #D1D5DB);background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:center}
 .sg-btn:hover{background:var(--neutral-50, #FAFBFC)}
@@ -464,6 +471,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   const aliveRef = React.useRef(false);
   const listId = React.useId();
   const headingId = React.useId();
+  const whyId = `${headingId}-why`;
 
   const st = React.useMemo(() => parseSetupGuideState(state), [state]);
   const list = React.useMemo(() => validSetupSteps(steps), [steps]);
@@ -738,6 +746,14 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   const start = () => emit({ ...st, started: true, minimized: false, currentStepId: nextSetupStep(list, { ...st, currentStepId: null }) });
   const openStep = (id: string) => {
     setListOpen(false);
+    // K-1716: the step already on screen. Re-selecting it changed nothing, which looked like a dead link. Now: on its
+    // page, bring the section up, focus what's still missing and ask the app to re-read (a save may have just landed);
+    // anywhere else, go to its page.
+    if (current && id === current.id && st.started) {
+      if (focusField(setupMissingItems(current)[0]?.field)) retry();
+      else takeMeThere(current);
+      return;
+    }
     emit({ ...st, started: true, minimized: false, currentStepId: id });
   };
   const takeMeThere = (step: SetupGuideStep) => {
@@ -772,6 +788,28 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     } catch (err) {
       console.error("[SetupGuide] onRefresh threw", { stepId: current?.id, err });
     }
+  };
+  /**
+   * K-1716: bring the outlined section into view and put focus on a field in it: the one named (a missing item's
+   * `field`), else the section's first focusable element (another site's editor frame, when the fields live there).
+   * Only while the step is being filled (its section is on this page). True when it ran.
+   */
+  const focusField = (field?: string): boolean => {
+    if (view.phase !== "fill") return false;
+    const section = markedRef.current?.el ?? null;
+    if (!section) return false;
+    scrollToTarget(section, isPhone ? "start" : "center");
+    const named = field ? findGuideEl(field) : null;
+    const target = named ?? section.querySelector<HTMLElement>(FOCUSABLE);
+    if (target) {
+      try {
+        target.focus({ preventScroll: true });
+      } catch (err) {
+        console.error("[SetupGuide] could not focus the field", { stepId: current?.id, field, err });
+      }
+    }
+    schedule.current();
+    return true;
   };
   const seeIt = () => {
     const el = markedRef.current?.el;
@@ -846,7 +884,8 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   } else {
     const isDone = current.done === true;
     const showDone = atFill || isDone;
-    const missing = Array.isArray(current.missing) ? current.missing.filter((m) => typeof m === "string" && m.trim() !== "") : [];
+    const missing = setupMissingItems(current);
+    const why = atFill && current.done === false;
     now = (
       <div className="sg-now">
         <p className="sg-kicker">
@@ -856,7 +895,13 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
         <p>{how}</p>
         <div className="sg-row">
           {showDone ? (
-            <button type="button" className="sg-btn sg-btn--primary" disabled={!isDone} onClick={() => markDone(current)}>
+            <button
+              type="button"
+              className="sg-btn sg-btn--primary"
+              disabled={!isDone}
+              aria-describedby={!isDone && why ? whyId : undefined}
+              onClick={() => markDone(current)}
+            >
               Done, next step
             </button>
           ) : null}
@@ -889,9 +934,24 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
             ) : null}
           </div>
         ) : null}
-        {atFill && current.done === false ? (
-          <p className="sg-why">
-            {missing.length > 0 ? `Still needed: ${missing.join(", ")}.` : "Fill in and save this part to continue."}
+        {why ? (
+          <p className="sg-why" id={whyId}>
+            {missing.length > 0 ? (
+              <>
+                Still needed:{" "}
+                {missing.map((m, i) => (
+                  <React.Fragment key={`${i}-${m.label}`}>
+                    {i === 0 ? null : i === missing.length - 1 ? " and " : ", "}
+                    <button type="button" className="sg-need" onClick={() => focusField(m.field)}>
+                      {m.label}
+                    </button>
+                  </React.Fragment>
+                ))}
+                .
+              </>
+            ) : (
+              "Fill in and save this part to continue."
+            )}
           </p>
         ) : null}
         {view.dir ? (

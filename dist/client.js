@@ -9916,6 +9916,20 @@ import * as React46 from "react";
 import { createPortal } from "react-dom";
 
 // src/lib/setup-guide.ts
+function setupMissingItems(step) {
+  const raw = step.missing;
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const m of raw) {
+    if (typeof m === "string") {
+      if (m.trim() !== "") out.push({ label: m.trim() });
+    } else if (m !== null && typeof m === "object" && typeof m.label === "string" && m.label.trim() !== "") {
+      const field = m.field;
+      out.push(typeof field === "string" && field.trim() !== "" ? { label: m.label.trim(), field } : { label: m.label.trim() });
+    }
+  }
+  return out;
+}
 var SETUP_GUIDE_STATE_INITIAL = Object.freeze({
   version: 1,
   started: false,
@@ -9973,7 +9987,7 @@ function nextSetupStep(steps, state) {
 }
 
 // src/components/setup-guide/SetupGuide.tsx
-import { Fragment as Fragment12, jsx as jsx83, jsxs as jsxs64 } from "react/jsx-runtime";
+import { Fragment as Fragment13, jsx as jsx83, jsxs as jsxs64 } from "react/jsx-runtime";
 var PHONE_QUERY = "(max-width: 640px)";
 var REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
 var STEP_PARAM = "setup-step";
@@ -10083,6 +10097,7 @@ function inHiddenDock(el) {
   return dock !== null && dock.style.display === "none";
 }
 var FOCUS_ATTEMPTS = 30;
+var FOCUSABLE2 = 'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), iframe, a[href], [tabindex]:not([tabindex="-1"])';
 function findGuideEl(key) {
   if (typeof key !== "string" || key.trim() === "") return null;
   let nodes;
@@ -10205,6 +10220,8 @@ var CSS = `
 .sg-now p{margin:0 0 10px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-row{display:flex;gap:8px;flex-wrap:wrap}
 .sg-why{margin:8px 0 0 !important;font-size:13px}
+.sg-need{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0;border:0;background:none;font:inherit;color:var(--brand-primary, #3B5998);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.sg-need:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px;border-radius:4px}
 .sg-unknown{margin:8px 0 0 !important;font-size:13px;font-weight:600;color:var(--foreground, #2D3339) !important}
 .sg-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;padding:0 16px;border-radius:8px;border:1px solid var(--card-border, #D1D5DB);background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:center}
 .sg-btn:hover{background:var(--neutral-50, #FAFBFC)}
@@ -10257,6 +10274,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   const aliveRef = React46.useRef(false);
   const listId = React46.useId();
   const headingId = React46.useId();
+  const whyId = `${headingId}-why`;
   const st = React46.useMemo(() => parseSetupGuideState(state), [state]);
   const list = React46.useMemo(() => validSetupSteps(steps), [steps]);
   const current = React46.useMemo(() => {
@@ -10498,6 +10516,11 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   const start = () => emit({ ...st, started: true, minimized: false, currentStepId: nextSetupStep(list, { ...st, currentStepId: null }) });
   const openStep = (id) => {
     setListOpen(false);
+    if (current && id === current.id && st.started) {
+      if (focusField(setupMissingItems(current)[0]?.field)) retry();
+      else takeMeThere(current);
+      return;
+    }
     emit({ ...st, started: true, minimized: false, currentStepId: id });
   };
   const takeMeThere = (step) => {
@@ -10532,6 +10555,23 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     } catch (err) {
       console.error("[SetupGuide] onRefresh threw", { stepId: current?.id, err });
     }
+  };
+  const focusField = (field) => {
+    if (view.phase !== "fill") return false;
+    const section = markedRef.current?.el ?? null;
+    if (!section) return false;
+    scrollToTarget(section, isPhone ? "start" : "center");
+    const named = field ? findGuideEl(field) : null;
+    const target = named ?? section.querySelector(FOCUSABLE2);
+    if (target) {
+      try {
+        target.focus({ preventScroll: true });
+      } catch (err) {
+        console.error("[SetupGuide] could not focus the field", { stepId: current?.id, field, err });
+      }
+    }
+    schedule.current();
+    return true;
   };
   const seeIt = () => {
     const el = markedRef.current?.el;
@@ -10575,7 +10615,8 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   } else {
     const isDone = current.done === true;
     const showDone = atFill || isDone;
-    const missing = Array.isArray(current.missing) ? current.missing.filter((m) => typeof m === "string" && m.trim() !== "") : [];
+    const missing = setupMissingItems(current);
+    const why = atFill && current.done === false;
     now = /* @__PURE__ */ jsxs64("div", { className: "sg-now", children: [
       /* @__PURE__ */ jsxs64("p", { className: "sg-kicker", children: [
         "Step ",
@@ -10588,7 +10629,17 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
       /* @__PURE__ */ jsx83("h3", { children: current.title }),
       /* @__PURE__ */ jsx83("p", { children: how }),
       /* @__PURE__ */ jsxs64("div", { className: "sg-row", children: [
-        showDone ? /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn sg-btn--primary", disabled: !isDone, onClick: () => markDone(current), children: "Done, next step" }) : null,
+        showDone ? /* @__PURE__ */ jsx83(
+          "button",
+          {
+            type: "button",
+            className: "sg-btn sg-btn--primary",
+            disabled: !isDone,
+            "aria-describedby": !isDone && why ? whyId : void 0,
+            onClick: () => markDone(current),
+            children: "Done, next step"
+          }
+        ) : null,
         !atFill ? /* @__PURE__ */ jsx83(
           "button",
           {
@@ -10604,7 +10655,15 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
         /* @__PURE__ */ jsx83("p", { className: "sg-unknown", role: "status", children: "We couldn't check this step just now." }),
         onRefresh ? /* @__PURE__ */ jsx83("div", { className: "sg-row", style: { marginTop: 8 }, children: /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn", onClick: retry, children: "Retry" }) }) : null
       ] }) : null,
-      atFill && current.done === false ? /* @__PURE__ */ jsx83("p", { className: "sg-why", children: missing.length > 0 ? `Still needed: ${missing.join(", ")}.` : "Fill in and save this part to continue." }) : null,
+      why ? /* @__PURE__ */ jsx83("p", { className: "sg-why", id: whyId, children: missing.length > 0 ? /* @__PURE__ */ jsxs64(Fragment13, { children: [
+        "Still needed:",
+        " ",
+        missing.map((m, i) => /* @__PURE__ */ jsxs64(React46.Fragment, { children: [
+          i === 0 ? null : i === missing.length - 1 ? " and " : ", ",
+          /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-need", onClick: () => focusField(m.field), children: m.label })
+        ] }, `${i}-${m.label}`)),
+        "."
+      ] }) : "Fill in and save this part to continue." }) : null,
       view.dir ? /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-where", onClick: seeIt, children: view.dir === "up" ? "\u2191 Scroll up to see it" : "\u2193 Scroll down to see it" }) : null
     ] });
   }
@@ -10729,7 +10788,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     layout !== "docked" ? card : null,
     st.minimized ? /* @__PURE__ */ jsx83("button", { ref: pillRef, type: "button", className: "sg-pill", onClick: restore, children: pillText }) : null
   ] });
-  return /* @__PURE__ */ jsxs64(Fragment12, { children: [
+  return /* @__PURE__ */ jsxs64(Fragment13, { children: [
     createPortal(bodyLayer, document.body),
     layout === "docked" && card && dockCtx?.dock ? createPortal(card, dockCtx.dock) : null
   ] });

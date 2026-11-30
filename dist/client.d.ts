@@ -2010,8 +2010,19 @@ interface SetupGuideStep {
         todo: string[];
     };
     done: SetupDone;
-    /** Plain-word names of the fields still empty, when `done === false` ("personal NMLS"). */
-    missing?: string[];
+    /**
+     * What is still empty, when `done === false`: plain words ("your logo"), or K-1716 an item with the `data-guide` key
+     * of its field. Each is a button in the card: it scrolls to the section and focuses that field (no key: the section's
+     * first focusable, e.g. another site's editor frame, whose own fields this page can't reach).
+     */
+    missing?: Array<string | SetupGuideMissing>;
+}
+/** K-1716: one thing a not-done step still needs. */
+interface SetupGuideMissing {
+    /** Plain words, written to follow "Still needed:" ("your logo"). */
+    label: string;
+    /** `data-guide` key of the field to focus. Omitted: the section's first focusable element. */
+    field?: string;
 }
 /** The guide's own per-user state. The app saves it (on the server, against the user) and passes it back in. */
 interface SetupGuideState {

@@ -339,6 +339,20 @@ function caretAfterFormat(rawBefore, caret, formatted, isSignificant = (c) => /\
 }
 
 // src/lib/setup-guide.ts
+function setupMissingItems(step) {
+  const raw = step.missing;
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const m of raw) {
+    if (typeof m === "string") {
+      if (m.trim() !== "") out.push({ label: m.trim() });
+    } else if (m !== null && typeof m === "object" && typeof m.label === "string" && m.label.trim() !== "") {
+      const field = m.field;
+      out.push(typeof field === "string" && field.trim() !== "" ? { label: m.label.trim(), field } : { label: m.label.trim() });
+    }
+  }
+  return out;
+}
 var SETUP_GUIDE_STATE_INITIAL = Object.freeze({
   version: 1,
   started: false,
@@ -429,6 +443,7 @@ export {
   parseUsDate,
   renderUpsellCopy,
   sanitizeDecimal,
+  setupMissingItems,
   usPhoneToE164
 };
 //# sourceMappingURL=index.js.map

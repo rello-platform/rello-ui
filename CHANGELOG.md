@@ -5,6 +5,23 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.49.0 — 2026-11-30
+
+**Setup Guide: what's still needed is a way there; the current step does something** (PFP GATEWAY K-1716)
+
+- `SetupGuideStep.missing` also takes items `{ label, field? }` (`type SetupGuideMissing`), beside plain strings.
+  The root entry exports `setupMissingItems(step)` (never throws; blanks and malformed entries dropped).
+- "Still needed: A and B." renders each item as a button (44 px tall). Pressing one scrolls the outlined section
+  into view and focuses that item's field (`[data-guide="<field>"]`). With no field it focuses the section's first
+  focusable element, for example another site's editor frame.
+- Pressing the CURRENT step in the list:
+  - while it is being filled on this page, scrolls to the section, focuses its first missing field and calls
+    `onRefresh`;
+  - anywhere else, calls `onNavigate(step.href)`.
+  Before this, re-selecting it changed nothing. Other steps still just become the current one.
+- A disabled "Done, next step" is `aria-describedby` the "Still needed" line.
+- Plain-string `missing` renders the same sentence as before. No prop or state change.
+
 ## v2.48.0 — 2026-11-30
 
 **Added: the shared Setup Guide** (PFP GATEWAY K-1622 + K-1623; pattern `PLATFORM-SETUP-GUIDE/PATTERN-SETUP-GUIDE-ALL-APPS-261130.md`)

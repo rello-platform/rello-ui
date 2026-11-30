@@ -422,9 +422,22 @@ interface SetupGuideStep {
         todo: string[];
     };
     done: SetupDone;
-    /** Plain-word names of the fields still empty, when `done === false` ("personal NMLS"). */
-    missing?: string[];
+    /**
+     * What is still empty, when `done === false`: plain words ("your logo"), or K-1716 an item with the `data-guide` key
+     * of its field. Each is a button in the card: it scrolls to the section and focuses that field (no key: the section's
+     * first focusable, e.g. another site's editor frame, whose own fields this page can't reach).
+     */
+    missing?: Array<string | SetupGuideMissing>;
 }
+/** K-1716: one thing a not-done step still needs. */
+interface SetupGuideMissing {
+    /** Plain words, written to follow "Still needed:" ("your logo"). */
+    label: string;
+    /** `data-guide` key of the field to focus. Omitted: the section's first focusable element. */
+    field?: string;
+}
+/** K-1716: a step's `missing`, as items, in order: blank and malformed entries dropped. Pure; never throws. */
+declare function setupMissingItems(step: Pick<SetupGuideStep, "missing">): SetupGuideMissing[];
 /** The guide's own per-user state. The app saves it (on the server, against the user) and passes it back in. */
 interface SetupGuideState {
     version: 1;
@@ -459,4 +472,4 @@ declare function parseSetupGuideState(x: unknown): SetupGuideState;
  */
 declare function nextSetupStep(steps: SetupGuideStep[], state: SetupGuideState): string | null;
 
-export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, type IllustrationKey, type PipelineData, type PlatformIllustrationKey, SETUP_GUIDE_STATE_INITIAL, STAGES, STAGE_COLORS, STAGE_LABELS, type SetupDone, type SetupGuideState, type SetupGuideStep, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, cn, digitsOnly, formatCopy, formatCurrencyDisplay, formatDateDigits, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, hexAlphaToPercent, isoDateToUs, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, renderUpsellCopy, sanitizeDecimal, usPhoneToE164 };
+export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, type IllustrationKey, type PipelineData, type PlatformIllustrationKey, SETUP_GUIDE_STATE_INITIAL, STAGES, STAGE_COLORS, STAGE_LABELS, type SetupDone, type SetupGuideMissing, type SetupGuideState, type SetupGuideStep, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, cn, digitsOnly, formatCopy, formatCurrencyDisplay, formatDateDigits, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, hexAlphaToPercent, isoDateToUs, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, renderUpsellCopy, sanitizeDecimal, setupMissingItems, usPhoneToE164 };
