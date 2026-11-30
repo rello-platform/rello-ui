@@ -387,4 +387,76 @@ declare function parseDecimal(sanitized: string): number | null;
  */
 declare function caretAfterFormat(rawBefore: string, caret: number, formatted: string, isSignificant?: (c: string) => boolean): number;
 
-export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, type IllustrationKey, type PipelineData, type PlatformIllustrationKey, STAGES, STAGE_COLORS, STAGE_LABELS, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, cn, digitsOnly, formatCopy, formatCurrencyDisplay, formatDateDigits, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, hexAlphaToPercent, isoDateToUs, normalizeEmail, normalizeUrl, parseDecimal, parseTrialEndsAt, parseUsDate, renderUpsellCopy, sanitizeDecimal, usPhoneToE164 };
+/**
+ * The Setup Guide's data contract (v2.48.0, PFP GATEWAY K-1622).
+ *
+ * Pure types and helpers. Server-safe: no React, no DOM, no env, so a spoke's API route can parse the saved
+ * guide state and pick the next step with the same rules the `<SetupGuide>` component uses
+ * (`@rello-platform/ui/client`).
+ *
+ * The pattern (all apps): PLATFORM-SETUP-GUIDE/PATTERN-SETUP-GUIDE-ALL-APPS-261130.md. The rules this file carries:
+ *   R2  a step is done only when its data is saved where it lives. `done` comes from the app; nothing here sets it.
+ *   R3  required steps cannot be put off: `nextSetupStep` always comes back to a required step that isn't done.
+ *   unknown-is-not-absent: `done: "unknown"` (the app couldn't read it) is never counted as done.
+ */
+/** Read by the app from its own saved data. `"unknown"` = the app couldn't check (never treated as done or not done). */
+type SetupDone = true | false | "unknown";
+interface SetupGuideStep {
+    /** Stable id. Also the value of `?setup-step=<id>` links. */
+    id: string;
+    title: string;
+    /** Required steps have no "Do this later" (R3). */
+    required: boolean;
+    /** Where the setting lives. "Take me there" passes this to `onNavigate`. */
+    href: string;
+    /** `data-guide` keys of the way there, in click order, e.g. `["menu", "nav:settings", "tab:lenders"]`. */
+    findPath: string[];
+    /** `data-guide` key of the part of the page to fill in, e.g. `"section:lenders"`. */
+    section: string;
+    coach: {
+        /** Where it lives, in plain words ("Lenders are in Settings, in your menu."). */
+        find: string;
+        /** Why it matters. Shown in the note above the section. */
+        tip: string;
+        /** The 1–3 things to do there. */
+        todo: string[];
+    };
+    done: SetupDone;
+    /** Plain-word names of the fields still empty, when `done === false` ("personal NMLS"). */
+    missing?: string[];
+}
+/** The guide's own per-user state. The app saves it (on the server, against the user) and passes it back in. */
+interface SetupGuideState {
+    version: 1;
+    /** The person pressed "Show me around" (or opened a step). */
+    started: boolean;
+    /** The step on screen. `null` = not started, or finished. */
+    currentStepId: string | null;
+    minimized: boolean;
+    /** Ids of optional steps put off with "Do this later". */
+    later: string[];
+}
+/** The state of someone who has never opened the guide. Frozen: copy it, never mutate it. */
+declare const SETUP_GUIDE_STATE_INITIAL: SetupGuideState;
+/**
+ * Reads a saved guide state (a jsonb column, a request body). Never throws.
+ *
+ * - Not an object, an array, or not `version: 1` → a fresh copy of the initial state.
+ * - A field of the wrong type → that field's initial value; the other fields are kept, so one bad field does not
+ *   throw away someone's place in the guide.
+ * - `later` keeps only non-empty string ids (each ≤ 200 chars), de-duplicated, at most 200.
+ */
+declare function parseSetupGuideState(x: unknown): SetupGuideState;
+/**
+ * The step to show after the current one, or `null` when setup is finished.
+ *
+ * Looks at the steps in order, starting after `state.currentStepId` and wrapping round to it (from the first step
+ * when there is no current step):
+ *   1. the next step that isn't done and wasn't put off with "Do this later";
+ *   2. otherwise the next required step that isn't done (a required id in `later` is bad data, so it comes back here).
+ * Only `done === true` counts as done: a step the app couldn't check (`"unknown"`) is still a step to show, never a
+ * finished one. `null` means every required step is done and every other step is done or put off.
+ */
+declare function nextSetupStep(steps: SetupGuideStep[], state: SetupGuideState): string | null;
+
+export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, type IllustrationKey, type PipelineData, type PlatformIllustrationKey, SETUP_GUIDE_STATE_INITIAL, STAGES, STAGE_COLORS, STAGE_LABELS, type SetupDone, type SetupGuideState, type SetupGuideStep, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, cn, digitsOnly, formatCopy, formatCurrencyDisplay, formatDateDigits, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, hexAlphaToPercent, isoDateToUs, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, renderUpsellCopy, sanitizeDecimal, usPhoneToE164 };
