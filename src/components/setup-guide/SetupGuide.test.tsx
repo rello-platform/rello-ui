@@ -100,6 +100,8 @@ function setMedia({ phone = false, reduced = false }: { phone?: boolean; reduced
 }
 
 const guideCard = () => screen.getByRole("complementary", { name: "Setup guide" });
+/** K-1716: the "Still needed" line, whose items are buttons, read as one sentence. */
+const whyLine = (text: string) => screen.findByText((_, el) => el?.classList.contains("sg-why") === true && el.textContent === text);
 
 beforeEach(() => {
   page = document.createElement("div");
@@ -141,7 +143,7 @@ describe("SetupGuide — R2: Done only when the app says done === true", () => {
     render(<Harness steps={steps3(false)} initial={{ started: true, currentStepId: "license" }} />);
     const done = await screen.findByRole("button", { name: "Done, next step" });
     expect(done).toBeDisabled();
-    expect(screen.getByText("Still needed: personal NMLS.")).toBeInTheDocument();
+    expect(await whyLine("Still needed: personal NMLS.")).toBeInTheDocument();
   });
 
   it("'unknown' is neither done nor not done: Done stays off, the card says it couldn't check, Retry asks the app", async () => {
@@ -627,5 +629,82 @@ describe("A4-4 — rules the audit's mutants showed were untested", () => {
       expect(clip).toContain("700px 16px");
       expect(clip).toContain("1040px 616px");
     });
+  });
+});
+
+describe("K-1716 — what's still needed is a way there; the current step does something", () => {
+  function sectionWith(key: string, ...fields: { guide?: string; tag?: "input" | "iframe" }[]): { section: HTMLElement; els: HTMLElement[] } {
+    const section = addTarget(key);
+    section.textContent = "";
+    const els = fields.map((f) => {
+      const el = document.createElement(f.tag ?? "input");
+      if (f.guide) el.setAttribute("data-guide", f.guide);
+      section.appendChild(el);
+      return el;
+    });
+    return { section, els };
+  }
+
+  it("each missing item is a button; pressing it scrolls the section into view and focuses that item's field", async () => {
+    const { section, els } = sectionWith("section:license", { guide: "field:nmls" }, { guide: "field:logo" });
+    const spy = vi.fn();
+    section.scrollIntoView = spy;
+    const steps = [mkStep("license", true, false, { missing: [{ label: "your personal NMLS number", field: "field:nmls" }, { label: "your logo", field: "field:logo" }] }), mkStep("lenders", true, false)];
+    render(<Harness steps={steps} initial={{ started: true, currentStepId: "license" }} />);
+    const why = await screen.findByText((_, el) => el?.classList.contains("sg-why") === true);
+    expect(why.textContent).toBe("Still needed: your personal NMLS number and your logo.");
+    spy.mockClear();
+    fireEvent.click(within(why).getByRole("button", { name: "your logo" }));
+    expect(spy).toHaveBeenCalled();
+    expect(document.activeElement).toBe(els[1]);
+  });
+
+  it("a missing item without a field (the field lives in another site's frame) focuses the section's first focusable: the frame", async () => {
+    const { els } = sectionWith("section:license", { tag: "iframe" });
+    const steps = [mkStep("license", true, false, { missing: ["your logo"] }), mkStep("lenders", true, false)];
+    render(<Harness steps={steps} initial={{ started: true, currentStepId: "license" }} />);
+    const why = await whyLine("Still needed: your logo.");
+    fireEvent.click(within(why).getByRole("button", { name: "your logo" }));
+    expect(document.activeElement).toBe(els[0]);
+  });
+
+  it("the disabled 'Done, next step' is described by the same 'Still needed' line", async () => {
+    sectionWith("section:license", {});
+    render(<Harness steps={steps3(false)} initial={{ started: true, currentStepId: "license" }} />);
+    const done = await screen.findByRole("button", { name: "Done, next step" });
+    expect(done).toBeDisabled();
+    const id = done.getAttribute("aria-describedby");
+    expect(id).toBeTruthy();
+    expect(document.getElementById(id!)?.textContent).toBe("Still needed: personal NMLS.");
+  });
+
+  it("pressing the CURRENT step in the list while filling it: scrolls to the section, focuses its first missing field, asks the app to re-read; never navigates", async () => {
+    const { section, els } = sectionWith("section:license", { guide: "field:other" }, { guide: "field:nmls" });
+    const spy = vi.fn();
+    section.scrollIntoView = spy;
+    const onNavigate = vi.fn();
+    const onRefresh = vi.fn();
+    const steps = [mkStep("license", true, false, { missing: [{ label: "your personal NMLS number", field: "field:nmls" }] }), mkStep("lenders", true, false)];
+    render(<Harness steps={steps} initial={{ started: true, currentStepId: "license" }} onNavigate={onNavigate} onRefresh={onRefresh} />);
+    await screen.findByText(/Still needed/);
+    spy.mockClear();
+    const list = screen.getByRole("list", { name: "Setup steps" });
+    fireEvent.click(within(list).getByRole("button", { name: /Title license/ }));
+    expect(spy).toHaveBeenCalled();
+    expect(document.activeElement).toBe(els[1]);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it("pressing the current step while its page isn't open takes you there; another step still just becomes the current one", async () => {
+    const onNavigate = vi.fn();
+    const onChange = vi.fn();
+    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "license" }} onNavigate={onNavigate} onChange={onChange} />);
+    const list = await screen.findByRole("list", { name: "Setup steps" });
+    fireEvent.click(within(list).getByRole("button", { name: /Title license/ }));
+    expect(onNavigate).toHaveBeenCalledWith("/app/license");
+    fireEvent.click(within(list).getByRole("button", { name: /Title lenders/ }));
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ currentStepId: "lenders" }));
   });
 });

@@ -132,7 +132,9 @@ export {
   SETUP_GUIDE_STATE_INITIAL,
   parseSetupGuideState,
   nextSetupStep,
+  setupMissingItems,
   type SetupDone,
+  type SetupGuideMissing,
   type SetupGuideStep,
   type SetupGuideState,
 } from "./lib/setup-guide";

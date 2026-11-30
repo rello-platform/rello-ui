@@ -6,6 +6,7 @@ import {
   type SetupDone,
   type SetupGuideState,
   type SetupGuideStep,
+  setupMissingItems,
 } from "./setup-guide";
 
 function step(id: string, required: boolean, done: SetupDone): SetupGuideStep {
@@ -139,5 +140,17 @@ describe("nextSetupStep", () => {
     expect(nextSetupStep(null as unknown as SetupGuideStep[], state())).toBeNull();
     expect(nextSetupStep([null, { id: "" }, step("pay", true, false)] as unknown as SetupGuideStep[], state())).toBe("pay");
     expect(nextSetupStep(steps, "garbage" as unknown as SetupGuideState)).toBe("lenders");
+  });
+});
+
+describe("K-1716 setupMissingItems", () => {
+  it("strings and items, in order; blanks and malformed entries dropped; a blank field means none", () => {
+    expect(
+      setupMissingItems({
+        missing: ["  your logo ", "", { label: "your personal NMLS number", field: "field:nmls" }, { label: " " }, { label: "x", field: " " }, null, 3] as never,
+      }),
+    ).toEqual([{ label: "your logo" }, { label: "your personal NMLS number", field: "field:nmls" }, { label: "x" }]);
+    expect(setupMissingItems({})).toEqual([]);
+    expect(setupMissingItems({ missing: "your logo" as never })).toEqual([]);
   });
 });

@@ -35,8 +35,36 @@ export interface SetupGuideStep {
     todo: string[];
   };
   done: SetupDone;
-  /** Plain-word names of the fields still empty, when `done === false` ("personal NMLS"). */
-  missing?: string[];
+  /**
+   * What is still empty, when `done === false`: plain words ("your logo"), or K-1716 an item with the `data-guide` key
+   * of its field. Each is a button in the card: it scrolls to the section and focuses that field (no key: the section's
+   * first focusable, e.g. another site's editor frame, whose own fields this page can't reach).
+   */
+  missing?: Array<string | SetupGuideMissing>;
+}
+
+/** K-1716: one thing a not-done step still needs. */
+export interface SetupGuideMissing {
+  /** Plain words, written to follow "Still needed:" ("your logo"). */
+  label: string;
+  /** `data-guide` key of the field to focus. Omitted: the section's first focusable element. */
+  field?: string;
+}
+
+/** K-1716: a step's `missing`, as items, in order: blank and malformed entries dropped. Pure; never throws. */
+export function setupMissingItems(step: Pick<SetupGuideStep, "missing">): SetupGuideMissing[] {
+  const raw: unknown = step.missing;
+  if (!Array.isArray(raw)) return [];
+  const out: SetupGuideMissing[] = [];
+  for (const m of raw) {
+    if (typeof m === "string") {
+      if (m.trim() !== "") out.push({ label: m.trim() });
+    } else if (m !== null && typeof m === "object" && typeof (m as SetupGuideMissing).label === "string" && (m as SetupGuideMissing).label.trim() !== "") {
+      const field = (m as SetupGuideMissing).field;
+      out.push(typeof field === "string" && field.trim() !== "" ? { label: (m as SetupGuideMissing).label.trim(), field } : { label: (m as SetupGuideMissing).label.trim() });
+    }
+  }
+  return out;
 }
 
 /** The guide's own per-user state. The app saves it (on the server, against the user) and passes it back in. */
