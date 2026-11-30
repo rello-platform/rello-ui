@@ -10060,13 +10060,29 @@ function useMedia(query) {
 var warnedKeys = /* @__PURE__ */ new Set();
 function isShown(el) {
   const check = el.checkVisibility;
-  if (typeof check !== "function") return true;
-  try {
-    return check.call(el);
-  } catch {
-    return true;
+  if (typeof check === "function") {
+    try {
+      return check.call(el, { visibilityProperty: true, checkVisibilityCSS: true });
+    } catch (err) {
+      console.warn("[SetupGuide] checkVisibility failed; reading computed styles instead", { err });
+    }
   }
+  try {
+    const visibility = window.getComputedStyle(el).visibility;
+    if (visibility === "hidden" || visibility === "collapse") return false;
+    for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+      if (window.getComputedStyle(n).display === "none") return false;
+    }
+  } catch (err) {
+    console.warn("[SetupGuide] could not read computed styles; treating the element as shown", { err });
+  }
+  return true;
 }
+function inHiddenDock(el) {
+  const dock = el.closest("[data-setup-guide-dock]");
+  return dock !== null && dock.style.display === "none";
+}
+var FOCUS_ATTEMPTS = 30;
 function findGuideEl(key) {
   if (typeof key !== "string" || key.trim() === "") return null;
   let nodes;
@@ -10438,25 +10454,46 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   useIsoLayoutEffect(() => {
     if (mounted) schedule.current();
   });
-  React46.useEffect(() => {
+  useIsoLayoutEffect(() => {
     if (!dockCtx) return void 0;
     dockCtx.setWantsDock(docked);
     return void 0;
   }, [dockCtx, docked]);
-  React46.useEffect(() => {
+  useIsoLayoutEffect(() => {
     if (!dockCtx) return void 0;
     return () => dockCtx.setWantsDock(false);
   }, [dockCtx]);
   React46.useEffect(() => {
     const target = focusNextRef.current;
-    if (!target) return;
-    if (target === "pill" && st.minimized && pillRef.current) {
-      pillRef.current.focus();
-      focusNextRef.current = null;
-    } else if (target === "card" && !st.minimized && headingRef.current) {
-      headingRef.current.focus();
-      focusNextRef.current = null;
-    }
+    if (!target) return void 0;
+    if (target === "pill" ? !st.minimized : st.minimized) return void 0;
+    let frame = null;
+    let attempts = 0;
+    const attempt = () => {
+      frame = null;
+      const el = target === "pill" ? pillRef.current : headingRef.current;
+      if (el && !inHiddenDock(el)) {
+        el.focus();
+        if (document.activeElement === el) {
+          focusNextRef.current = null;
+          return;
+        }
+      }
+      attempts += 1;
+      if (attempts >= FOCUS_ATTEMPTS) {
+        focusNextRef.current = null;
+        console.warn("[SetupGuide] could not move focus after minimize/restore", { target });
+        return;
+      }
+      if (typeof window.requestAnimationFrame === "function") frame = { id: window.requestAnimationFrame(attempt), raf: true };
+      else frame = { id: window.setTimeout(attempt, 16), raf: false };
+    };
+    attempt();
+    return () => {
+      if (!frame) return;
+      if (frame.raf) window.cancelAnimationFrame(frame.id);
+      else window.clearTimeout(frame.id);
+    };
   });
   const start = () => emit({ ...st, started: true, minimized: false, currentStepId: nextSetupStep(list, { ...st, currentStepId: null }) });
   const openStep = (id) => {

@@ -30,6 +30,9 @@ guidance in `CLAUDE.md` § Publishing convention.
   - `<aside aria-label="Setup guide">`, polite announcements, Escape minimizes, 44 px controls, reduced
     motion (no pulse animation, no smooth scroll). Tokens only, each with a fallback.
   - Theming hooks (optional): `--setup-guide-dock-width`, `--setup-guide-dock-top`.
+  - Audit follow-ups before release (K-1626): restoring a docked guide waits until the column is shown,
+    then focuses the heading (A4-1); a `visibility: hidden` copy of a `data-guide` key never takes the pulse,
+    with a computed-style fallback where `checkVisibility` is missing (A4-2).
 
 ## v2.47.1 — 2026-11-28
 
