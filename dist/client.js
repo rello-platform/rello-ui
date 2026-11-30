@@ -9910,6 +9910,794 @@ var PercentInput = React45.forwardRef(
   }
 );
 PercentInput.displayName = "PercentInput";
+
+// src/components/setup-guide/SetupGuide.tsx
+import * as React46 from "react";
+import { createPortal } from "react-dom";
+
+// src/lib/setup-guide.ts
+var SETUP_GUIDE_STATE_INITIAL = Object.freeze({
+  version: 1,
+  started: false,
+  currentStepId: null,
+  minimized: false,
+  later: Object.freeze([])
+});
+var MAX_ID_LENGTH = 200;
+var MAX_LATER = 200;
+function freshInitial() {
+  return { version: 1, started: false, currentStepId: null, minimized: false, later: [] };
+}
+function isId(v) {
+  return typeof v === "string" && v.trim() !== "" && v.length <= MAX_ID_LENGTH;
+}
+function parseSetupGuideState(x) {
+  try {
+    if (x === null || typeof x !== "object" || Array.isArray(x)) return freshInitial();
+    const o = x;
+    if (o.version !== 1) return freshInitial();
+    const later = [];
+    if (Array.isArray(o.later)) {
+      for (const id of o.later) {
+        if (later.length >= MAX_LATER) break;
+        if (isId(id) && !later.includes(id)) later.push(id);
+      }
+    }
+    return {
+      version: 1,
+      started: typeof o.started === "boolean" ? o.started : false,
+      currentStepId: isId(o.currentStepId) ? o.currentStepId : null,
+      minimized: typeof o.minimized === "boolean" ? o.minimized : false,
+      later
+    };
+  } catch {
+    return freshInitial();
+  }
+}
+function validSetupSteps(steps) {
+  if (!Array.isArray(steps)) return [];
+  return steps.filter((s) => s !== null && typeof s === "object" && isId(s.id));
+}
+function nextSetupStep(steps, state) {
+  const list = validSetupSteps(steps);
+  if (list.length === 0) return null;
+  const st = parseSetupGuideState(state);
+  const at = st.currentStepId === null ? -1 : list.findIndex((s) => s.id === st.currentStepId);
+  const ordered = [];
+  for (let n = 1; n <= list.length; n++) ordered.push(list[(at + n + list.length) % list.length]);
+  const notDone = (s) => s.done !== true;
+  const first = ordered.find((s) => notDone(s) && !st.later.includes(s.id));
+  if (first) return first.id;
+  const required = ordered.find((s) => s.required === true && notDone(s));
+  return required ? required.id : null;
+}
+
+// src/components/setup-guide/SetupGuide.tsx
+import { Fragment as Fragment12, jsx as jsx83, jsxs as jsxs64 } from "react/jsx-runtime";
+var PHONE_QUERY = "(max-width: 640px)";
+var REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
+var STEP_PARAM = "setup-step";
+var ACTIVE_ATTR = "data-setup-guide-active";
+var OWN_ATTR = "data-setup-guide-own";
+var NOTE_SPACE_VAR = "--setup-guide-note-space";
+var NOTE_GAP = 12;
+var RING_PAD = 6;
+var EMPTY_VIEW = { phase: null, hopKey: null, dir: null, hop: null, section: null, dock: null, bandTop: 0, bandBottom: 0, vw: 0, vh: 0 };
+var DockContext = React46.createContext(null);
+var SetupGuideLayout = React46.forwardRef(function SetupGuideLayout2({ guide, children, className, style, ...rest }, ref) {
+  const [dock, setDock] = React46.useState(null);
+  const [wantsDock, setWantsDock] = React46.useState(false);
+  const value = React46.useMemo(() => ({ dock, setWantsDock }), [dock]);
+  return /* @__PURE__ */ jsxs64(DockContext.Provider, { value, children: [
+    /* @__PURE__ */ jsxs64(
+      "div",
+      {
+        ref,
+        ...rest,
+        "data-setup-guide-layout": "",
+        "data-docked": wantsDock ? "true" : "false",
+        className: cn(className),
+        style: { display: "flex", alignItems: "flex-start", minWidth: 0, ...style },
+        children: [
+          /* @__PURE__ */ jsx83("div", { "data-setup-guide-content": "", style: { flex: "1 1 auto", minWidth: 0 }, children }),
+          /* @__PURE__ */ jsx83(
+            "div",
+            {
+              ref: setDock,
+              "data-setup-guide-dock": "",
+              style: {
+                display: wantsDock ? "block" : "none",
+                flex: "none",
+                boxSizing: "border-box",
+                width: "var(--setup-guide-dock-width, 340px)",
+                position: "sticky",
+                top: "var(--setup-guide-dock-top, 16px)",
+                alignSelf: "flex-start",
+                margin: "var(--setup-guide-dock-top, 16px) 16px var(--setup-guide-dock-top, 16px) 0",
+                zIndex: "calc(var(--z-sticky, 20) + 1)"
+              }
+            }
+          )
+        ]
+      }
+    ),
+    guide
+  ] });
+});
+SetupGuideLayout.displayName = "SetupGuideLayout";
+var useIsoLayoutEffect = typeof window !== "undefined" ? React46.useLayoutEffect : React46.useEffect;
+function readMedia(query) {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  try {
+    return window.matchMedia(query).matches;
+  } catch (err) {
+    console.error("[SetupGuide] matchMedia failed", { query, err });
+    return false;
+  }
+}
+function useMedia(query) {
+  const [matches, setMatches] = React46.useState(() => readMedia(query));
+  React46.useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return void 0;
+    let mql;
+    try {
+      mql = window.matchMedia(query);
+    } catch (err) {
+      console.error("[SetupGuide] matchMedia failed", { query, err });
+      return void 0;
+    }
+    const onChange = () => setMatches(mql.matches);
+    onChange();
+    if (typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", onChange);
+      return () => mql.removeEventListener("change", onChange);
+    }
+    mql.addListener?.(onChange);
+    return () => mql.removeListener?.(onChange);
+  }, [query]);
+  return matches;
+}
+var warnedKeys = /* @__PURE__ */ new Set();
+function isShown(el) {
+  const check = el.checkVisibility;
+  if (typeof check !== "function") return true;
+  try {
+    return check.call(el);
+  } catch {
+    return true;
+  }
+}
+function findGuideEl(key) {
+  if (typeof key !== "string" || key.trim() === "") return null;
+  let nodes;
+  try {
+    nodes = Array.from(document.querySelectorAll(`[data-guide="${key.replace(/["\\]/g, "\\$&")}"]`));
+  } catch (err) {
+    if (!warnedKeys.has(key)) {
+      warnedKeys.add(key);
+      console.error("[SetupGuide] could not look up a data-guide key", { key, err });
+    }
+    return null;
+  }
+  for (const el of nodes) {
+    if (el.closest(`[${OWN_ATTR}]`)) continue;
+    if (isShown(el)) return el;
+  }
+  return null;
+}
+function boxOf(el) {
+  const r = el.getBoundingClientRect();
+  return { top: r.top, left: r.left, width: r.width, height: r.height };
+}
+function visibleBand(el, phoneCardTop) {
+  let top = 0;
+  let bottom = window.innerHeight || document.documentElement.clientHeight || 0;
+  for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+    let overflowY = "";
+    try {
+      overflowY = window.getComputedStyle(p).overflowY;
+    } catch {
+      overflowY = "";
+    }
+    if (overflowY === "auto" || overflowY === "scroll" || overflowY === "hidden" || overflowY === "clip") {
+      const r = p.getBoundingClientRect();
+      if (r.height > 0) {
+        top = Math.max(top, r.top);
+        bottom = Math.min(bottom, r.bottom);
+      }
+    }
+  }
+  if (phoneCardTop !== null && phoneCardTop < bottom) bottom = Math.max(top, phoneCardTop);
+  return { top, bottom };
+}
+function directionFor(el, band) {
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 && r.height === 0) return null;
+  if (r.bottom <= band.top + 1) return "up";
+  if (r.top >= band.bottom - 1) return "down";
+  return null;
+}
+function placeNote(ring, noteH, bandTop, bandBottom) {
+  const above = ring.top - NOTE_GAP - noteH;
+  if (above >= bandTop + 8) return { top: above, arrow: "down" };
+  const below = ring.top + ring.height + NOTE_GAP;
+  if (below + noteH <= bandBottom - 8) return { top: below, arrow: "up" };
+  if (ring.top >= bandTop && ring.top < bandBottom) {
+    const top = bandTop + 8;
+    return { top, arrow: top + noteH + NOTE_GAP <= ring.top ? "down" : "none" };
+  }
+  return { top: above, arrow: "down" };
+}
+var LABEL_W = 104;
+function placeLabel(hop, vw) {
+  const midTop = hop.top + hop.height / 2 - 13;
+  if (hop.left - LABEL_W - 10 >= 4) return { top: midTop, right: vw - (hop.left - 10), text: "Click here \u2192" };
+  if (hop.left + hop.width + 10 + LABEL_W <= vw - 4) return { top: midTop, left: hop.left + hop.width + 10, text: "\u2190 Click here" };
+  if (hop.width >= LABEL_W * 2 + 24) return { top: midTop, right: vw - (hop.left + hop.width - 8), text: "Click here" };
+  const left = Math.max(8, Math.min(hop.left, vw - LABEL_W - 8));
+  if (hop.top >= 34) return { top: hop.top - 30, left, text: "Click here \u2193" };
+  return { top: hop.top + hop.height + 6, left, text: "Click here \u2191" };
+}
+function round(n) {
+  return Math.round(n * 2) / 2;
+}
+function sameBox(a, b) {
+  if (a === null || b === null) return a === b;
+  return round(a.top) === round(b.top) && round(a.left) === round(b.left) && round(a.width) === round(b.width) && round(a.height) === round(b.height);
+}
+function sameView(a, b) {
+  return a.phase === b.phase && a.hopKey === b.hopKey && a.dir === b.dir && round(a.bandTop) === round(b.bandTop) && round(a.bandBottom) === round(b.bandBottom) && a.vw === b.vw && a.vh === b.vh && sameBox(a.hop, b.hop) && sameBox(a.section, b.section) && sameBox(a.dock, b.dock);
+}
+function isOwnRecord(r) {
+  const node = r.target instanceof Element ? r.target : r.target.parentElement;
+  return !!node && !!node.closest(`[${OWN_ATTR}]`);
+}
+function px(n) {
+  return `${Math.round(n)}px`;
+}
+function fadeClipPath(vw, vh, holes) {
+  const pts = ["0px 0px", `${px(vw)} 0px`, `${px(vw)} ${px(vh)}`, `0px ${px(vh)}`, "0px 0px"];
+  for (const h of holes) {
+    const x1 = px(h.left);
+    const y1 = px(h.top);
+    const x2 = px(h.left + h.width);
+    const y2 = px(h.top + h.height);
+    pts.push(`${x1} ${y1}`, `${x1} ${y2}`, `${x2} ${y2}`, `${x2} ${y1}`, `${x1} ${y1}`, "0px 0px");
+  }
+  return `polygon(evenodd, ${pts.join(", ")})`;
+}
+var CSS = `
+[${ACTIVE_ATTR}="find"]{outline:3px solid var(--brand-primary, #3B5998) !important;outline-offset:-3px !important;animation:setup-guide-pulse 1.6s ease-in-out infinite}
+[${ACTIVE_ATTR}="fill"]{scroll-margin-top:var(${NOTE_SPACE_VAR}, 160px)}
+@keyframes setup-guide-pulse{0%,100%{box-shadow:0 0 0 0 var(--brand-primary-light, rgba(59, 89, 152, 0.15))}50%{box-shadow:0 0 0 8px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}}
+.sg-card{box-sizing:border-box;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);border:1px solid var(--card-border, #D1D5DB);border-radius:14px;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));font-size:14px;line-height:1.45;overflow:auto;text-align:left}
+.sg-card *,.sg-card *::before,.sg-card *::after{box-sizing:border-box}
+.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px))}
+.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px)}
+.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);max-height:70vh}
+.sg-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 8px 16px;border-bottom:1px solid var(--neutral-100, #D1D5DB)}
+.sg-hd h2{margin:0;font-size:15px;font-weight:700;color:var(--foreground, #2D3339);outline:none}
+.sg-hd-actions{display:flex;gap:6px;flex-wrap:wrap}
+.sg-bd{display:flex;flex-direction:column;gap:12px;padding:12px 16px 16px}
+.sg-card[data-layout="phone"] .sg-bd{gap:8px;padding:8px 12px 12px}
+.sg-progress-line{margin:0 0 6px;font-size:12px;color:var(--secondary-text, var(--neutral-600, #525B62))}
+.sg-bar{height:6px;border-radius:999px;background:var(--neutral-100, #D1D5DB);overflow:hidden}
+.sg-bar > i{display:block;height:100%;background:var(--brand-primary, #3B5998);transition:width .35s}
+.sg-now{background:var(--background, #FAFBFC);border:1px solid var(--card-border, #D1D5DB);border-radius:10px;padding:12px}
+.sg-kicker{margin:0;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--brand-primary, #3B5998)}
+.sg-now h3{margin:2px 0 6px;font-size:16px;font-weight:700;color:var(--foreground, #2D3339)}
+.sg-now p{margin:0 0 10px;color:var(--secondary-text, var(--neutral-600, #525B62))}
+.sg-row{display:flex;gap:8px;flex-wrap:wrap}
+.sg-why{margin:8px 0 0 !important;font-size:13px}
+.sg-unknown{margin:8px 0 0 !important;font-size:13px;font-weight:600;color:var(--foreground, #2D3339) !important}
+.sg-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;padding:0 16px;border-radius:8px;border:1px solid var(--card-border, #D1D5DB);background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:center}
+.sg-btn:hover{background:var(--neutral-50, #FAFBFC)}
+.sg-btn--primary{background:var(--brand-primary, #3B5998);border-color:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF)}
+.sg-btn--primary:hover{background:var(--brand-primary, #3B5998);opacity:.92}
+.sg-btn:disabled{opacity:.5;cursor:not-allowed}
+.sg-btn--small{padding:0 12px;font-size:13px;color:var(--secondary-text, var(--neutral-600, #525B62))}
+.sg-btn:focus-visible,.sg-step:focus-visible,.sg-pill:focus-visible,.sg-where:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px}
+.sg-where{width:100%;min-height:44px;margin-top:8px;border:1px dashed var(--brand-primary, #3B5998);background:var(--brand-primary-light, rgba(59, 89, 152, 0.15));color:var(--brand-primary, #3B5998);font:inherit;font-size:14px;font-weight:700;border-radius:8px;cursor:pointer}
+.sg-steps{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.sg-step{display:flex;gap:10px;align-items:center;width:100%;min-height:44px;padding:4px 8px;border:0;background:none;border-radius:8px;text-align:left;font:inherit;font-size:13px;color:var(--secondary-text, var(--neutral-600, #525B62));cursor:pointer}
+.sg-step:hover{background:var(--neutral-50, #FAFBFC)}
+.sg-step[aria-current="step"]{background:var(--neutral-50, #FAFBFC);color:var(--foreground, #2D3339);font-weight:600}
+.sg-dot{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:2px solid var(--neutral-200, #BCC3CA);font-size:11px;font-weight:700}
+.sg-step[data-status="done"] .sg-dot{background:var(--brand-primary, #3B5998);border-color:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF)}
+.sg-step[data-status="later"] .sg-dot{border-style:dashed}
+.sg-tag{margin-left:auto;flex:none;font-size:11px;font-weight:700}
+.sg-tag--req{color:var(--warning-text, #92400E)}
+.sg-tag--soft{font-weight:600;color:var(--tertiary-text, var(--neutral-500, #646F77))}
+.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-fade{position:fixed;inset:0;z-index:calc(var(--z-overlay, 40) - 1);background:var(--background, #FAFBFC);opacity:.6;pointer-events:none}
+.sg-ring{position:fixed;z-index:calc(var(--z-overlay, 40) + 1);border:3px solid var(--brand-primary, #3B5998);border-radius:12px;box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15));pointer-events:none}
+.sg-note{position:fixed;z-index:calc(var(--z-overlay, 40) + 2);box-sizing:border-box;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.45;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1));pointer-events:none;text-align:left}
+.sg-note b{display:block}
+.sg-note p{margin:2px 0 0}
+.sg-note ol{margin:4px 0 0;padding-left:20px;list-style:decimal}
+.sg-note::after{content:"";position:absolute;left:24px;border:7px solid transparent}
+.sg-note[data-arrow="down"]::after{bottom:-7px;border-bottom:0;border-top-color:var(--brand-primary, #3B5998)}
+.sg-note[data-arrow="up"]::after{top:-7px;border-top:0;border-bottom-color:var(--brand-primary, #3B5998)}
+.sg-label{position:fixed;z-index:var(--z-tooltip, 70);padding:4px 10px;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1))}
+.sg-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0}
+@media (prefers-reduced-motion: reduce){[${ACTIVE_ATTR}="find"]{animation:none}.sg-bar > i{transition:none}}
+`;
+function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLabel, firstName }) {
+  const dockCtx = React46.useContext(DockContext);
+  const [mounted, setMounted] = React46.useState(false);
+  const isPhone = useMedia(PHONE_QUERY);
+  const reduced = useMedia(REDUCED_QUERY);
+  const [listOpen, setListOpen] = React46.useState(false);
+  const [view, setView] = React46.useState(EMPTY_VIEW);
+  const cardRef = React46.useRef(null);
+  const pillRef = React46.useRef(null);
+  const headingRef = React46.useRef(null);
+  const noteRef = React46.useRef(null);
+  const markedRef = React46.useRef(null);
+  const scrolledForRef = React46.useRef(null);
+  const frameRef = React46.useRef(null);
+  const focusNextRef = React46.useRef(null);
+  const stuckHrefRef = React46.useRef(null);
+  const aliveRef = React46.useRef(false);
+  const listId = React46.useId();
+  const headingId = React46.useId();
+  const st = React46.useMemo(() => parseSetupGuideState(state), [state]);
+  const list = React46.useMemo(() => validSetupSteps(steps), [steps]);
+  const current = React46.useMemo(() => {
+    if (!st.started) return null;
+    const saved = st.currentStepId === null ? void 0 : list.find((s) => s.id === st.currentStepId);
+    if (saved) return saved;
+    const nextId = nextSetupStep(list, { ...st, currentStepId: null });
+    return nextId === null ? null : list.find((s) => s.id === nextId) ?? null;
+  }, [list, st]);
+  const docked = mounted && !isPhone && !st.minimized && dockCtx !== null;
+  const showTargets = mounted && current !== null && !st.minimized;
+  const emit = React46.useCallback(
+    (next) => {
+      try {
+        onStateChange(next);
+      } catch (err) {
+        console.error("[SetupGuide] onStateChange threw", { stepId: next.currentStepId, err });
+      }
+    },
+    [onStateChange]
+  );
+  const latestRef = React46.useRef({ list, st, current, showTargets, isPhone, reduced, docked, emit });
+  useIsoLayoutEffect(() => {
+    latestRef.current = { list, st, current, showTargets, isPhone, reduced, docked, emit };
+  });
+  const syncMark = React46.useCallback((el, kind) => {
+    const prev = markedRef.current;
+    if (prev && (prev.el !== el || prev.kind !== kind)) {
+      prev.el.removeAttribute(ACTIVE_ATTR);
+      prev.el.style.removeProperty(NOTE_SPACE_VAR);
+      markedRef.current = null;
+    }
+    if (el) {
+      if (el.getAttribute(ACTIVE_ATTR) !== kind) el.setAttribute(ACTIVE_ATTR, kind);
+      markedRef.current = { el, kind };
+    }
+  }, []);
+  const consumeStepParam = React46.useCallback((L) => {
+    let href;
+    try {
+      href = window.location.href;
+    } catch {
+      return;
+    }
+    if (stuckHrefRef.current === href) return;
+    let url;
+    try {
+      url = new URL(href);
+    } catch (err) {
+      stuckHrefRef.current = href;
+      console.error("[SetupGuide] could not read the page URL", { err });
+      return;
+    }
+    if (!url.searchParams.has(STEP_PARAM)) return;
+    if (L.list.length === 0) return;
+    const id = url.searchParams.get(STEP_PARAM) ?? "";
+    url.searchParams.delete(STEP_PARAM);
+    try {
+      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+      stuckHrefRef.current = null;
+    } catch (err) {
+      stuckHrefRef.current = href;
+      console.error("[SetupGuide] could not remove ?setup-step from the URL", { stepId: id, err });
+    }
+    const known = L.list.some((s2) => s2.id === id);
+    const s = L.st;
+    L.emit({
+      ...s,
+      started: true,
+      minimized: false,
+      currentStepId: known ? id : s.currentStepId ?? nextSetupStep(L.list, { ...s, currentStepId: null })
+    });
+  }, []);
+  const scrollToTarget = React46.useCallback((el, block) => {
+    if (typeof el.scrollIntoView !== "function") return;
+    const behavior = latestRef.current.reduced ? "auto" : "smooth";
+    try {
+      el.scrollIntoView({ block, behavior });
+    } catch (err) {
+      console.error("[SetupGuide] scrollIntoView failed", { err });
+    }
+  }, []);
+  const schedule = React46.useRef(() => void 0);
+  const measure = React46.useCallback(() => {
+    if (!aliveRef.current) return;
+    const L = latestRef.current;
+    consumeStepParam(L);
+    const step = L.showTargets ? L.current : null;
+    let section = null;
+    let hop = null;
+    let hopKey = null;
+    if (step) {
+      section = findGuideEl(step.section);
+      if (!section) {
+        const path = Array.isArray(step.findPath) ? step.findPath : [];
+        for (let i = path.length - 1; i >= 0; i--) {
+          const el = findGuideEl(path[i]);
+          if (el) {
+            hop = el;
+            hopKey = path[i];
+            break;
+          }
+        }
+      }
+    }
+    syncMark(section ?? hop, section ? "fill" : "find");
+    const target = section ?? hop;
+    const card2 = cardRef.current;
+    const phoneCardTop = L.isPhone && card2 ? card2.getBoundingClientRect().top : null;
+    const band = target ? visibleBand(target, phoneCardTop) : { top: 0, bottom: window.innerHeight || 0 };
+    const next = {
+      phase: step ? section ? "fill" : "find" : null,
+      hopKey,
+      dir: target ? directionFor(target, band) : null,
+      hop: hop ? boxOf(hop) : null,
+      section: section ? boxOf(section) : null,
+      dock: L.docked && card2 ? boxOf(card2) : null,
+      bandTop: band.top,
+      bandBottom: band.bottom,
+      vw: window.innerWidth || 0,
+      vh: window.innerHeight || 0
+    };
+    setView((prev) => sameView(prev, next) ? prev : next);
+    if (!step || !section) {
+      scrolledForRef.current = null;
+    } else if (scrolledForRef.current !== step.id) {
+      scrolledForRef.current = step.id;
+      const el = section;
+      const run = () => {
+        if (!aliveRef.current) return;
+        const noteH = noteRef.current?.offsetHeight ?? 0;
+        if (noteH > 0) el.style.setProperty(NOTE_SPACE_VAR, px(noteH + NOTE_GAP * 2));
+        scrollToTarget(el, latestRef.current.isPhone ? "start" : "nearest");
+        schedule.current();
+      };
+      if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(run);
+      else window.setTimeout(run, 16);
+    }
+  }, [consumeStepParam, scrollToTarget, syncMark]);
+  schedule.current = () => {
+    if (!aliveRef.current || frameRef.current) return;
+    const run = () => {
+      frameRef.current = null;
+      measure();
+    };
+    if (typeof window.requestAnimationFrame === "function") frameRef.current = { id: window.requestAnimationFrame(run), raf: true };
+    else frameRef.current = { id: window.setTimeout(run, 16), raf: false };
+  };
+  React46.useEffect(() => {
+    setMounted(true);
+  }, []);
+  React46.useEffect(() => {
+    if (!mounted) return void 0;
+    aliveRef.current = true;
+    const onChange = () => schedule.current();
+    let observer = null;
+    if (typeof MutationObserver === "function") {
+      observer = new MutationObserver((records) => {
+        if (records.every(isOwnRecord)) return;
+        onChange();
+      });
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["data-guide", "hidden", "class", "style", "open", "aria-expanded", "aria-hidden"]
+      });
+    }
+    window.addEventListener("scroll", onChange, { passive: true });
+    document.addEventListener("scroll", onChange, { passive: true, capture: true });
+    window.addEventListener("resize", onChange);
+    window.addEventListener("popstate", onChange);
+    onChange();
+    return () => {
+      aliveRef.current = false;
+      observer?.disconnect();
+      window.removeEventListener("scroll", onChange);
+      document.removeEventListener("scroll", onChange, { capture: true });
+      window.removeEventListener("resize", onChange);
+      window.removeEventListener("popstate", onChange);
+      const f = frameRef.current;
+      if (f) {
+        if (f.raf) window.cancelAnimationFrame(f.id);
+        else window.clearTimeout(f.id);
+        frameRef.current = null;
+      }
+      const marked = markedRef.current;
+      if (marked) {
+        marked.el.removeAttribute(ACTIVE_ATTR);
+        marked.el.style.removeProperty(NOTE_SPACE_VAR);
+        markedRef.current = null;
+      }
+    };
+  }, [mounted]);
+  useIsoLayoutEffect(() => {
+    if (mounted) schedule.current();
+  });
+  React46.useEffect(() => {
+    if (!dockCtx) return void 0;
+    dockCtx.setWantsDock(docked);
+    return void 0;
+  }, [dockCtx, docked]);
+  React46.useEffect(() => {
+    if (!dockCtx) return void 0;
+    return () => dockCtx.setWantsDock(false);
+  }, [dockCtx]);
+  React46.useEffect(() => {
+    const target = focusNextRef.current;
+    if (!target) return;
+    if (target === "pill" && st.minimized && pillRef.current) {
+      pillRef.current.focus();
+      focusNextRef.current = null;
+    } else if (target === "card" && !st.minimized && headingRef.current) {
+      headingRef.current.focus();
+      focusNextRef.current = null;
+    }
+  });
+  const start = () => emit({ ...st, started: true, minimized: false, currentStepId: nextSetupStep(list, { ...st, currentStepId: null }) });
+  const openStep = (id) => {
+    setListOpen(false);
+    emit({ ...st, started: true, minimized: false, currentStepId: id });
+  };
+  const takeMeThere = (step) => {
+    try {
+      onNavigate(step.href);
+    } catch (err) {
+      console.error("[SetupGuide] onNavigate threw", { stepId: step.id, href: step.href, err });
+    }
+  };
+  const markDone = (step) => {
+    if (step.done !== true) return;
+    const later = st.later.filter((x) => x !== step.id);
+    emit({ ...st, later, currentStepId: nextSetupStep(list, { ...st, later, currentStepId: step.id }) });
+  };
+  const putOff = (step) => {
+    if (step.required === true) return;
+    const later = st.later.includes(step.id) ? st.later : [...st.later, step.id];
+    emit({ ...st, later, currentStepId: nextSetupStep(list, { ...st, later, currentStepId: step.id }) });
+  };
+  const minimize = () => {
+    focusNextRef.current = "pill";
+    setListOpen(false);
+    emit({ ...st, minimized: true });
+  };
+  const restore = () => {
+    focusNextRef.current = "card";
+    emit({ ...st, minimized: false });
+  };
+  const retry = () => {
+    try {
+      onRefresh?.();
+    } catch (err) {
+      console.error("[SetupGuide] onRefresh threw", { stepId: current?.id, err });
+    }
+  };
+  const seeIt = () => {
+    const el = markedRef.current?.el;
+    if (!el) return;
+    scrollToTarget(el, isPhone ? "start" : "center");
+    schedule.current();
+  };
+  if (!mounted || list.length === 0 || typeof document === "undefined") return null;
+  const total = list.length;
+  const doneN = list.filter((s) => s.done === true).length;
+  const requiredLeft = list.filter((s) => s.required === true && s.done === false).length;
+  const notChecked = list.filter((s) => s.done === "unknown").length;
+  const progressText = `${doneN} of ${total} done` + (requiredLeft > 0 ? ` \xB7 ${requiredLeft} required left` : "") + (notChecked > 0 ? ` \xB7 ${notChecked} not checked` : "");
+  const pillText = `Setup guide \xB7 ${doneN} of ${total}` + (requiredLeft > 0 ? ` \xB7 ${requiredLeft} required left` : "") + (notChecked > 0 ? ` \xB7 ${notChecked} not checked` : "");
+  const atFill = current !== null && view.phase === "fill";
+  const stepIndex = current ? list.findIndex((s) => s.id === current.id) : -1;
+  let how = "";
+  if (current) {
+    if (atFill) how = "Fill in the highlighted part of this page.";
+    else if (view.hopKey) how = `${current.coach?.find ?? ""} Click the highlighted item.`.trim();
+    else how = `${current.coach?.find ?? ""} "Take me there" goes straight to it.`.trim();
+  }
+  const announcement = !st.started ? "" : current ? `Step ${stepIndex + 1} of ${total}: ${current.title}. ${how}` : "Setup finished.";
+  const layout = isPhone ? "phone" : docked ? "docked" : "floating";
+  const showList = !isPhone || listOpen;
+  let now;
+  if (!st.started) {
+    now = /* @__PURE__ */ jsxs64("div", { className: "sg-now", children: [
+      /* @__PURE__ */ jsx83("p", { className: "sg-kicker", children: planLabel && planLabel.trim() !== "" ? planLabel : "Welcome" }),
+      /* @__PURE__ */ jsx83("h3", { children: firstName && firstName.trim() !== "" ? `Welcome, ${firstName.trim()}` : "Welcome" }),
+      /* @__PURE__ */ jsx83("p", { children: "I'll walk you to each page you need and show you what to fill in, so you'll know where everything is." }),
+      /* @__PURE__ */ jsx83("div", { className: "sg-row", children: /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn sg-btn--primary", onClick: start, children: "Show me around" }) })
+    ] });
+  } else if (!current) {
+    const optionalLeft = list.filter((s) => s.done !== true).length;
+    now = /* @__PURE__ */ jsxs64("div", { className: "sg-now", children: [
+      /* @__PURE__ */ jsx83("p", { className: "sg-kicker", children: "Setup finished" }),
+      /* @__PURE__ */ jsx83("h3", { children: optionalLeft > 0 ? "The required steps are done" : "You're all set" }),
+      /* @__PURE__ */ jsx83("p", { children: optionalLeft > 0 ? `${optionalLeft} optional step${optionalLeft === 1 ? " is" : "s are"} left. Pick one below whenever you're ready.` : "Everything is saved where it lives, so you can change it there any time." })
+    ] });
+  } else {
+    const isDone = current.done === true;
+    const showDone = atFill || isDone;
+    const missing = Array.isArray(current.missing) ? current.missing.filter((m) => typeof m === "string" && m.trim() !== "") : [];
+    now = /* @__PURE__ */ jsxs64("div", { className: "sg-now", children: [
+      /* @__PURE__ */ jsxs64("p", { className: "sg-kicker", children: [
+        "Step ",
+        stepIndex + 1,
+        " of ",
+        total,
+        " \xB7 ",
+        current.required ? "Required" : "Optional"
+      ] }),
+      /* @__PURE__ */ jsx83("h3", { children: current.title }),
+      /* @__PURE__ */ jsx83("p", { children: how }),
+      /* @__PURE__ */ jsxs64("div", { className: "sg-row", children: [
+        showDone ? /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn sg-btn--primary", disabled: !isDone, onClick: () => markDone(current), children: "Done, next step" }) : null,
+        !atFill ? /* @__PURE__ */ jsx83(
+          "button",
+          {
+            type: "button",
+            className: cn("sg-btn", showDone ? "" : "sg-btn--primary"),
+            onClick: () => takeMeThere(current),
+            children: "Take me there"
+          }
+        ) : null,
+        current.required ? null : /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn", onClick: () => putOff(current), children: "Do this later" })
+      ] }),
+      current.done === "unknown" ? /* @__PURE__ */ jsxs64("div", { children: [
+        /* @__PURE__ */ jsx83("p", { className: "sg-unknown", role: "status", children: "We couldn't check this step just now." }),
+        onRefresh ? /* @__PURE__ */ jsx83("div", { className: "sg-row", style: { marginTop: 8 }, children: /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn", onClick: retry, children: "Retry" }) }) : null
+      ] }) : null,
+      atFill && current.done === false ? /* @__PURE__ */ jsx83("p", { className: "sg-why", children: missing.length > 0 ? `Still needed: ${missing.join(", ")}.` : "Fill in and save this part to continue." }) : null,
+      view.dir ? /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-where", onClick: seeIt, children: view.dir === "up" ? "\u2191 Scroll up to see it" : "\u2193 Scroll down to see it" }) : null
+    ] });
+  }
+  const card = st.minimized ? null : /* @__PURE__ */ jsxs64(
+    "aside",
+    {
+      ref: cardRef,
+      "aria-label": "Setup guide",
+      className: "sg-card",
+      "data-layout": layout,
+      ...{ [OWN_ATTR]: "" },
+      onKeyDown: (e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          minimize();
+        }
+      },
+      children: [
+        /* @__PURE__ */ jsxs64("div", { className: "sg-hd", children: [
+          /* @__PURE__ */ jsx83("h2", { ref: headingRef, id: headingId, tabIndex: -1, children: "Setup guide" }),
+          /* @__PURE__ */ jsxs64("div", { className: "sg-hd-actions", children: [
+            isPhone ? /* @__PURE__ */ jsx83(
+              "button",
+              {
+                type: "button",
+                className: "sg-btn sg-btn--small",
+                "aria-expanded": listOpen,
+                "aria-controls": listId,
+                onClick: () => setListOpen((v) => !v),
+                children: listOpen ? "Hide steps" : "Steps"
+              }
+            ) : null,
+            /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn sg-btn--small", onClick: minimize, children: "Minimize" })
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxs64("div", { className: "sg-bd", children: [
+          /* @__PURE__ */ jsxs64("div", { children: [
+            /* @__PURE__ */ jsx83("p", { className: "sg-progress-line", children: progressText }),
+            /* @__PURE__ */ jsx83(
+              "div",
+              {
+                className: "sg-bar",
+                role: "progressbar",
+                "aria-label": "Setup progress",
+                "aria-valuemin": 0,
+                "aria-valuemax": total,
+                "aria-valuenow": doneN,
+                "aria-valuetext": progressText,
+                children: /* @__PURE__ */ jsx83("i", { style: { width: `${total === 0 ? 0 : Math.round(doneN / total * 100)}%` } })
+              }
+            )
+          ] }),
+          now,
+          /* @__PURE__ */ jsx83("ol", { id: listId, className: "sg-steps", hidden: !showList, "aria-label": "Setup steps", children: list.map((s, n) => {
+            const status = s.done === true ? "done" : st.later.includes(s.id) ? "later" : s.done === "unknown" ? "unknown" : "todo";
+            return /* @__PURE__ */ jsx83("li", { children: /* @__PURE__ */ jsxs64(
+              "button",
+              {
+                type: "button",
+                className: "sg-step",
+                "data-status": status,
+                "aria-current": current?.id === s.id ? "step" : void 0,
+                onClick: () => openStep(s.id),
+                children: [
+                  /* @__PURE__ */ jsx83("span", { className: "sg-dot", "aria-hidden": "true", children: status === "done" ? "\u2713" : n + 1 }),
+                  /* @__PURE__ */ jsx83("span", { children: s.title }),
+                  status === "done" ? /* @__PURE__ */ jsx83("span", { className: "sg-tag sg-tag--soft", children: "Done" }) : status === "unknown" ? /* @__PURE__ */ jsx83("span", { className: "sg-tag sg-tag--soft", children: "Not checked" }) : status === "later" ? /* @__PURE__ */ jsx83("span", { className: "sg-tag sg-tag--soft", children: "Later" }) : s.required ? /* @__PURE__ */ jsx83("span", { className: "sg-tag sg-tag--req", children: "Required" }) : null
+                ]
+              }
+            ) }, s.id);
+          }) })
+        ] })
+      ]
+    }
+  );
+  const overlays = [];
+  if (current && !st.minimized) {
+    if (view.phase === "find" && view.hop && !view.dir) {
+      const place = placeLabel(view.hop, view.vw);
+      overlays.push(
+        /* @__PURE__ */ jsx83("div", { className: "sg-label", "aria-hidden": "true", "data-setup-guide-label": "", style: { top: place.top, left: place.left, right: place.right }, children: place.text }, "label")
+      );
+    }
+    if (view.phase === "fill" && view.section) {
+      const s = view.section;
+      const ring = { top: s.top - RING_PAD, left: s.left - RING_PAD, width: s.width + RING_PAD * 2, height: s.height + RING_PAD * 2 };
+      const holes = view.dock ? [ring, view.dock] : [ring];
+      overlays.push(
+        /* @__PURE__ */ jsx83("div", { className: "sg-fade", "aria-hidden": "true", "data-setup-guide-fade": "", style: { clipPath: fadeClipPath(view.vw, view.vh, holes) } }, "fade"),
+        /* @__PURE__ */ jsx83("div", { className: "sg-ring", "aria-hidden": "true", "data-setup-guide-ring": "", style: { top: ring.top, left: ring.left, width: ring.width, height: ring.height } }, "ring")
+      );
+      const noteH = noteRef.current?.offsetHeight || 140;
+      const place = placeNote(ring, noteH, view.bandTop, view.bandBottom);
+      const width = isPhone ? Math.max(0, view.vw - 24) : Math.max(220, Math.min(440, s.width, view.vw - 16));
+      const left = isPhone ? 12 : Math.max(8, Math.min(s.left, view.vw - width - 8));
+      const todo = Array.isArray(current.coach?.todo) ? current.coach.todo : [];
+      overlays.push(
+        /* @__PURE__ */ jsxs64(
+          "div",
+          {
+            ref: noteRef,
+            className: "sg-note",
+            role: "note",
+            "aria-label": `Setup guide: ${current.title}`,
+            "data-arrow": place.arrow,
+            style: { top: place.top, left, width },
+            children: [
+              /* @__PURE__ */ jsx83("b", { children: current.title }),
+              current.coach?.tip ? /* @__PURE__ */ jsx83("p", { children: current.coach.tip }) : null,
+              todo.length > 0 ? /* @__PURE__ */ jsx83("ol", { children: todo.map((t, i) => /* @__PURE__ */ jsx83("li", { children: t }, i)) }) : null
+            ]
+          },
+          "note"
+        )
+      );
+    }
+  }
+  const bodyLayer = /* @__PURE__ */ jsxs64("div", { "data-setup-guide-root": "", ...{ [OWN_ATTR]: "" }, children: [
+    /* @__PURE__ */ jsx83("style", { children: CSS }),
+    /* @__PURE__ */ jsx83("div", { className: "sg-sr", role: "status", "aria-live": "polite", children: announcement }),
+    overlays,
+    layout !== "docked" ? card : null,
+    st.minimized ? /* @__PURE__ */ jsx83("button", { ref: pillRef, type: "button", className: "sg-pill", onClick: restore, children: pillText }) : null
+  ] });
+  return /* @__PURE__ */ jsxs64(Fragment12, { children: [
+    createPortal(bodyLayer, document.body),
+    layout === "docked" && card && dockCtx?.dock ? createPortal(card, dockCtx.dock) : null
+  ] });
+}
+SetupGuide.displayName = "SetupGuide";
 export {
   APP_ICONS,
   APP_ILLUSTRATIONS,
@@ -10068,6 +10856,8 @@ export {
   SelectValue,
   SelfPacedIcon,
   SessionRetryBanner,
+  SetupGuide,
+  SetupGuideLayout,
   SetupProgressCard,
   SignalIcon,
   Skeleton,

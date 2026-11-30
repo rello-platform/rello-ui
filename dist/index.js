@@ -337,8 +337,66 @@ function caretAfterFormat(rawBefore, caret, formatted, isSignificant = (c) => /\
   }
   return formatted.length;
 }
+
+// src/lib/setup-guide.ts
+var SETUP_GUIDE_STATE_INITIAL = Object.freeze({
+  version: 1,
+  started: false,
+  currentStepId: null,
+  minimized: false,
+  later: Object.freeze([])
+});
+var MAX_ID_LENGTH = 200;
+var MAX_LATER = 200;
+function freshInitial() {
+  return { version: 1, started: false, currentStepId: null, minimized: false, later: [] };
+}
+function isId(v) {
+  return typeof v === "string" && v.trim() !== "" && v.length <= MAX_ID_LENGTH;
+}
+function parseSetupGuideState(x) {
+  try {
+    if (x === null || typeof x !== "object" || Array.isArray(x)) return freshInitial();
+    const o = x;
+    if (o.version !== 1) return freshInitial();
+    const later = [];
+    if (Array.isArray(o.later)) {
+      for (const id of o.later) {
+        if (later.length >= MAX_LATER) break;
+        if (isId(id) && !later.includes(id)) later.push(id);
+      }
+    }
+    return {
+      version: 1,
+      started: typeof o.started === "boolean" ? o.started : false,
+      currentStepId: isId(o.currentStepId) ? o.currentStepId : null,
+      minimized: typeof o.minimized === "boolean" ? o.minimized : false,
+      later
+    };
+  } catch {
+    return freshInitial();
+  }
+}
+function validSetupSteps(steps) {
+  if (!Array.isArray(steps)) return [];
+  return steps.filter((s) => s !== null && typeof s === "object" && isId(s.id));
+}
+function nextSetupStep(steps, state) {
+  const list = validSetupSteps(steps);
+  if (list.length === 0) return null;
+  const st = parseSetupGuideState(state);
+  const at = st.currentStepId === null ? -1 : list.findIndex((s) => s.id === st.currentStepId);
+  const ordered = [];
+  for (let n = 1; n <= list.length; n++) ordered.push(list[(at + n + list.length) % list.length]);
+  const notDone = (s) => s.done !== true;
+  const first = ordered.find((s) => notDone(s) && !st.later.includes(s.id));
+  if (first) return first.id;
+  const required = ordered.find((s) => s.required === true && notDone(s));
+  return required ? required.id : null;
+}
 export {
   DEFAULT_TEAM_COPY,
+  SETUP_GUIDE_STATE_INITIAL,
   STAGES,
   STAGE_COLORS,
   STAGE_LABELS,
@@ -362,9 +420,11 @@ export {
   getTrialTimeRemaining,
   hexAlphaToPercent,
   isoDateToUs,
+  nextSetupStep,
   normalizeEmail,
   normalizeUrl,
   parseDecimal,
+  parseSetupGuideState,
   parseTrialEndsAt,
   parseUsDate,
   renderUpsellCopy,

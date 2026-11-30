@@ -246,6 +246,29 @@ describe("SetupGuide — Fill", () => {
     }
   });
 
+  it("phone, section at the top of the page: the note stays on screen (pinned at the top), never behind the bottom card", async () => {
+    setMedia({ phone: true });
+    const section = addTarget("section:lenders");
+    section.scrollIntoView = vi.fn();
+    rect(section, 160, 400);
+    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
+    rect(guideCard(), 500, 268, 12, 351);
+    fireEvent.scroll(window);
+    const note = await screen.findByRole("note", { name: "Setup guide: Title lenders" });
+    await waitFor(() => expect(note.style.top).toBe("8px"));
+  });
+
+  it("computer, room above the section: the note sits above it, pointing down", async () => {
+    const section = addTarget("section:lenders");
+    section.scrollIntoView = vi.fn();
+    rect(section, 400, 200);
+    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} layout />);
+    const note = await screen.findByRole("note", { name: "Setup guide: Title lenders" });
+    // ring top 394 − gap 12 − the note's height (jsdom has no layout, so the 140 px estimate).
+    await waitFor(() => expect(note.style.top).toBe("242px"));
+    expect(note).toHaveAttribute("data-arrow", "down");
+  });
+
   it("scrolls the section into view when the step arrives (to the top on a phone)", async () => {
     setMedia({ phone: true });
     const section = addTarget("section:lenders");

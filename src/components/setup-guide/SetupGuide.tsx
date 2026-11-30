@@ -75,11 +75,14 @@ interface TargetView {
   section: Box | null;
   /** The docked card, cut out of the fade so the guide itself never dims. */
   dock: Box | null;
+  /** The visible band the target is measured against (window, clipping panels, the phone card's top). */
+  bandTop: number;
+  bandBottom: number;
   vw: number;
   vh: number;
 }
 
-const EMPTY_VIEW: TargetView = { phase: null, hopKey: null, dir: null, hop: null, section: null, dock: null, vw: 0, vh: 0 };
+const EMPTY_VIEW: TargetView = { phase: null, hopKey: null, dir: null, hop: null, section: null, dock: null, bandTop: 0, bandBottom: 0, vw: 0, vh: 0 };
 
 /* ─── The dock (computer layout) ─── */
 
@@ -248,13 +251,51 @@ function visibleBand(el: Element, phoneCardTop: number | null): { top: number; b
 }
 
 /** "up" / "down" only when `el` is ENTIRELY out of the visible band (K-1623). Partly visible → null. */
-function directionFor(el: Element, phoneCardTop: number | null): Direction | null {
+function directionFor(el: Element, band: { top: number; bottom: number }): Direction | null {
   const r = el.getBoundingClientRect();
   if (r.width === 0 && r.height === 0) return null;
-  const band = visibleBand(el, phoneCardTop);
   if (r.bottom <= band.top + 1) return "up";
   if (r.top >= band.bottom - 1) return "down";
   return null;
+}
+
+type NotePlace = { top: number; arrow: "down" | "up" | "none" };
+
+/**
+ * The coach note goes above the section. With no room above: below it, if that fits in what is visible; otherwise
+ * (a section at the top of the page on a phone) pinned to the top of the visible area while the section's top is on
+ * screen, so the tip is never hidden behind the bottom card or off the top of the screen.
+ */
+function placeNote(ring: Box, noteH: number, bandTop: number, bandBottom: number): NotePlace {
+  const above = ring.top - NOTE_GAP - noteH;
+  if (above >= bandTop + 8) return { top: above, arrow: "down" };
+  const below = ring.top + ring.height + NOTE_GAP;
+  if (below + noteH <= bandBottom - 8) return { top: below, arrow: "up" };
+  if (ring.top >= bandTop && ring.top < bandBottom) {
+    const top = bandTop + 8;
+    return { top, arrow: top + noteH + NOTE_GAP <= ring.top ? "down" : "none" };
+  }
+  return { top: above, arrow: "down" };
+}
+
+/** The widest "Click here" label (12px bold + padding), used only to decide where it fits. */
+const LABEL_W = 104;
+
+type LabelPlace = { top: number; left?: number; right?: number; text: string };
+
+/**
+ * "Click here" sits beside the pulsing item (left, then right), so it never covers the next menu item. A wide item
+ * (a full-width menu row on a phone) gets it inside its empty right end. Anchored by the edge nearest the item, so
+ * the label's real width never matters.
+ */
+function placeLabel(hop: Box, vw: number): LabelPlace {
+  const midTop = hop.top + hop.height / 2 - 13;
+  if (hop.left - LABEL_W - 10 >= 4) return { top: midTop, right: vw - (hop.left - 10), text: "Click here →" };
+  if (hop.left + hop.width + 10 + LABEL_W <= vw - 4) return { top: midTop, left: hop.left + hop.width + 10, text: "← Click here" };
+  if (hop.width >= LABEL_W * 2 + 24) return { top: midTop, right: vw - (hop.left + hop.width - 8), text: "Click here" };
+  const left = Math.max(8, Math.min(hop.left, vw - LABEL_W - 8));
+  if (hop.top >= 34) return { top: hop.top - 30, left, text: "Click here ↓" };
+  return { top: hop.top + hop.height + 6, left, text: "Click here ↑" };
 }
 
 function round(n: number): number {
@@ -271,6 +312,8 @@ function sameView(a: TargetView, b: TargetView): boolean {
     a.phase === b.phase &&
     a.hopKey === b.hopKey &&
     a.dir === b.dir &&
+    round(a.bandTop) === round(b.bandTop) &&
+    round(a.bandBottom) === round(b.bandBottom) &&
     a.vw === b.vw &&
     a.vh === b.vh &&
     sameBox(a.hop, b.hop) &&
@@ -351,7 +394,7 @@ const CSS = `
 .sg-note{position:fixed;z-index:calc(var(--z-overlay, 40) + 2);box-sizing:border-box;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.45;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1));pointer-events:none;text-align:left}
 .sg-note b{display:block}
 .sg-note p{margin:2px 0 0}
-.sg-note ol{margin:4px 0 0;padding-left:20px}
+.sg-note ol{margin:4px 0 0;padding-left:20px;list-style:decimal}
 .sg-note::after{content:"";position:absolute;left:24px;border:7px solid transparent}
 .sg-note[data-arrow="down"]::after{bottom:-7px;border-bottom:0;border-top-color:var(--brand-primary, #3B5998)}
 .sg-note[data-arrow="up"]::after{top:-7px;border-top:0;border-bottom-color:var(--brand-primary, #3B5998)}
@@ -514,13 +557,16 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     const target = section ?? hop;
     const card = cardRef.current;
     const phoneCardTop = L.isPhone && card ? card.getBoundingClientRect().top : null;
+    const band = target ? visibleBand(target, phoneCardTop) : { top: 0, bottom: window.innerHeight || 0 };
     const next: TargetView = {
       phase: step ? (section ? "fill" : "find") : null,
       hopKey,
-      dir: target ? directionFor(target, phoneCardTop) : null,
+      dir: target ? directionFor(target, band) : null,
       hop: hop ? boxOf(hop) : null,
       section: section ? boxOf(section) : null,
       dock: L.docked && card ? boxOf(card) : null,
+      bandTop: band.top,
+      bandBottom: band.bottom,
       vw: window.innerWidth || 0,
       vh: window.innerHeight || 0,
     };
@@ -892,19 +938,10 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   const overlays: React.ReactNode[] = [];
   if (current && !st.minimized) {
     if (view.phase === "find" && view.hop && !view.dir) {
-      const above = view.hop.top >= 34;
+      const place = placeLabel(view.hop, view.vw);
       overlays.push(
-        <div
-          key="label"
-          className="sg-label"
-          aria-hidden="true"
-          data-setup-guide-label=""
-          style={{
-            top: above ? view.hop.top - 30 : view.hop.top + view.hop.height + 6,
-            left: Math.max(8, Math.min(view.hop.left, view.vw - 120)),
-          }}
-        >
-          {above ? "Click here ↓" : "Click here ↑"}
+        <div key="label" className="sg-label" aria-hidden="true" data-setup-guide-label="" style={{ top: place.top, left: place.left, right: place.right }}>
+          {place.text}
         </div>,
       );
     }
@@ -917,9 +954,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
         <div key="ring" className="sg-ring" aria-hidden="true" data-setup-guide-ring="" style={{ top: ring.top, left: ring.left, width: ring.width, height: ring.height }} />,
       );
       const noteH = noteRef.current?.offsetHeight || 140;
-      const roomAbove = ring.top - NOTE_GAP - noteH >= 8;
-      const fitsBelow = ring.top + ring.height + NOTE_GAP + noteH <= view.vh - 8;
-      const placeAbove = roomAbove || !fitsBelow;
+      const place = placeNote(ring, noteH, view.bandTop, view.bandBottom);
       const width = isPhone ? Math.max(0, view.vw - 24) : Math.max(220, Math.min(440, s.width, view.vw - 16));
       const left = isPhone ? 12 : Math.max(8, Math.min(s.left, view.vw - width - 8));
       const todo = Array.isArray(current.coach?.todo) ? current.coach.todo : [];
@@ -930,8 +965,8 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
           className="sg-note"
           role="note"
           aria-label={`Setup guide: ${current.title}`}
-          data-arrow={placeAbove ? "down" : "up"}
-          style={{ top: placeAbove ? ring.top - NOTE_GAP - noteH : ring.top + ring.height + NOTE_GAP, left, width }}
+          data-arrow={place.arrow}
+          style={{ top: place.top, left, width }}
         >
           <b>{current.title}</b>
           {current.coach?.tip ? <p>{current.coach.tip}</p> : null}

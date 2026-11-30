@@ -5,6 +5,32 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.48.0 — 2026-11-30
+
+**Added: the shared Setup Guide** (PFP GATEWAY K-1622 + K-1623; pattern `PLATFORM-SETUP-GUIDE/PATTERN-SETUP-GUIDE-ALL-APPS-261130.md`)
+
+- Root entry (server-safe): `type SetupDone`, `interface SetupGuideStep`, `interface SetupGuideState`,
+  `SETUP_GUIDE_STATE_INITIAL` (frozen), `parseSetupGuideState(x)` (never throws; bad input → the initial
+  state; a wrong-typed field → that field's initial value) and `nextSetupStep(steps, state)` (the next step
+  after the current one, wrapping round, that isn't done or put off; then any required step not done;
+  `null` = finished; only `done === true` counts as done).
+- Client entry: `<SetupGuide>` (props `steps`, `state`, `onStateChange`, `onNavigate`, `onRefresh?`,
+  `planLabel?`, `firstName?`) and `<SetupGuideLayout guide={…}>` (the app's content and the guide side by side).
+  - The app owns the data. The guide never writes data and never marks a step done: "Done, next step" is
+    enabled only at `done === true`; `"unknown"` shows "We couldn't check this step just now" and Retry.
+  - Required steps have no "Do this later".
+  - Find: pulses the deepest `findPath` key present (`[data-guide="<key>"]`), following the person's clicks,
+    with a "Click here" label beside it. Fill: outlines `[data-guide="<section>"]`, puts the coach note
+    above it and fades the rest of the page; every overlay is `pointer-events: none`.
+  - Computer (> 640 px): docked in a sticky ~340 px column inside `<SetupGuideLayout>` (a floating card
+    without one). Phone: a short card along the bottom with "Steps". Minimized: a corner button.
+  - "↑ Scroll up to see it" / "↓ Scroll down to see it" only when the target is entirely out of view
+    (on a phone the view ends at the card's top).
+  - `?setup-step=<id>` opens that step, then is removed from the URL.
+  - `<aside aria-label="Setup guide">`, polite announcements, Escape minimizes, 44 px controls, reduced
+    motion (no pulse animation, no smooth scroll). Tokens only, each with a fallback.
+  - Theming hooks (optional): `--setup-guide-dock-width`, `--setup-guide-dock-top`.
+
 ## v2.47.1 — 2026-11-28
 
 **Fixed: UnderlineTabBar keyboard skip** (HOME INSIGHT HA-60)
