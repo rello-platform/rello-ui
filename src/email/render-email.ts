@@ -127,6 +127,12 @@ export interface RelloEmailSigner {
   phone?: string | null;
   /** Shown in the round badge; derived from `name` when omitted. */
   initials?: string | null;
+  /**
+   * v2.50.0: the signer's photo, drawn as a 48 px round image (alt = name) in place of the initials.
+   * Drawn only when a clean https URL whose path ends .png, .jpg, .jpeg or .gif (the brand-logo rule);
+   * anything else keeps the initials circle exactly. The text part never carries it.
+   */
+  photoUrl?: string | null;
   /** The line above the signer, e.g. "Questions? Just reply. It comes straight to me." */
   replyLine?: string | null;
 }
@@ -203,6 +209,9 @@ export interface RelloEmailInput {
    * "<app> · Platform alert"; pro "<app> · <company>", else "<app>"; consumer
    * "From <company>", else under a brand "From <brand name>" (no kicker when
    * it has no name), else the app's name. Under a brand, pro mail's <app> is "Rello".
+   * v2.50.0: when the header prints a name as text (a brand with no usable logo), a
+   * default that contains that name is skipped for the next one, else no kicker. A
+   * kicker passed here is always printed as given.
    */
   kicker?: string | null;
   headline: string;
@@ -886,6 +895,18 @@ export function resolveRelloEmailBrand(args: {
   };
 }
 
+/**
+ * v2.50.0: true when `name` appears in `text` as whole words, ignoring case, spacing and C0/C1
+ * controls (plainName on both). An empty name is never contained.
+ */
+function containsName(text: string, name: string): boolean {
+  const needle = plainName(name).toLowerCase();
+  if (!needle) return false;
+  const hay = plainName(text).toLowerCase();
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, "u").test(hay);
+}
+
 function initialsOf(name: string): string {
   return name
     .split(" ")
@@ -954,19 +975,21 @@ export function renderRelloEmail(input: RelloEmailInput): RenderedRelloEmail {
   // Rello. "From <company>"; with no company, under a brand, "From <brand>" (KA ruling a1-664; textName:
   // controls removed), and a nameless brand gets no kicker; with no brand, the app's name as before.
   // Pro and admin defaults are unchanged.
+  //
+  // v2.50.0 (TRANS-EMAIL 731): the defaults are tried in that order, and when the header prints a name
+  // as TEXT (a brand with no usable logo) any default containing that name as whole words is skipped:
+  // "Rello · Summit Peak" under a "Summit Peak" header becomes "Rello"; "From Summit Peak" becomes no
+  // kicker. With a logo, or no brand, the first default wins exactly as before. A caller's kicker wins.
+  const defaultKickers: string[] =
+    audience === "admin"
+      ? [`${app} · Platform alert`]
+      : audience === "consumer"
+        ? [consumerCompany && `From ${consumerCompany}`, brand ? textName && `From ${textName}` : app]
+        : [company && `${app} · ${company}`, app];
+  const headerTextName = brand && !logoUrl ? logoAlt : "";
   const kicker =
     line(input.kicker) ||
-    (audience === "admin"
-      ? `${app} · Platform alert`
-      : audience === "consumer"
-        ? consumerCompany
-          ? `From ${consumerCompany}`
-          : brand
-            ? textName && `From ${textName}`
-            : app
-        : company
-          ? `${app} · ${company}`
-          : app);
+    (defaultKickers.find((k) => k !== "" && !containsName(k, headerTextName)) ?? "");
 
   const badgeLabel = line(input.badge?.label);
   const paragraphs = (input.paragraphs ?? []).map(block).filter(Boolean);
@@ -999,6 +1022,7 @@ export function renderRelloEmail(input: RelloEmailInput): RenderedRelloEmail {
         nmls: line(input.signer?.nmls),
         phone: line(input.signer?.phone),
         initials: line(input.signer?.initials).slice(0, 3) || initialsOf(signerName),
+        photoUrl: brandLogoUrl(input.signer?.photoUrl),
         replyLine: line(input.signer?.replyLine),
       }
     : null;
@@ -1215,7 +1239,10 @@ export function renderRelloEmail(input: RelloEmailInput): RenderedRelloEmail {
       `<tr><td style="padding:20px 32px 22px;font-size:15px;line-height:1.6;color:#1f2937;">` +
         (signer.replyLine ? `<p style="margin:0 0 12px;">${ew(signer.replyLine)}</p>` : "") +
         `<table role="presentation" cellpadding="0" cellspacing="0"><tr>` +
-        `<td width="52" valign="top"><div style="width:40px;height:40px;border-radius:20px;background:${pal.avatarBackground};text-align:center;line-height:40px;font-size:14px;font-weight:700;color:${pal.avatarText};">${e(signer.initials)}</div></td>` +
+        (signer.photoUrl
+          ? // v2.50.0: the photo on the avatar colour, so a transparent image is never white on white.
+            `<td width="60" valign="top"><img src="${e(signer.photoUrl)}" width="48" height="48" alt="${e(signer.name)}" style="display:block;width:48px;height:48px;border-radius:24px;object-fit:cover;background:${pal.avatarBackground};border:0;outline:none;text-decoration:none;"></td>`
+          : `<td width="52" valign="top"><div style="width:40px;height:40px;border-radius:20px;background:${pal.avatarBackground};text-align:center;line-height:40px;font-size:14px;font-weight:700;color:${pal.avatarText};">${e(signer.initials)}</div></td>`) +
         `<td valign="top" style="font-size:14px;line-height:1.5;"><b>${escapeSignerName(signer.name)}</b>` +
         (signerMeta ? `<br><span style="color:${pal.secondaryText};">${ew(signerMeta)}</span>` : "") +
         (signer.phone ? `<br><span style="color:${pal.secondaryText};">${ew(signer.phone)}</span>` : "") +

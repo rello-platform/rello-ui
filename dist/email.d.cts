@@ -117,6 +117,12 @@ interface RelloEmailSigner {
     phone?: string | null;
     /** Shown in the round badge; derived from `name` when omitted. */
     initials?: string | null;
+    /**
+     * v2.50.0: the signer's photo, drawn as a 48 px round image (alt = name) in place of the initials.
+     * Drawn only when a clean https URL whose path ends .png, .jpg, .jpeg or .gif (the brand-logo rule);
+     * anything else keeps the initials circle exactly. The text part never carries it.
+     */
+    photoUrl?: string | null;
     /** The line above the signer, e.g. "Questions? Just reply. It comes straight to me." */
     replyLine?: string | null;
 }
@@ -188,6 +194,9 @@ interface RelloEmailInput {
      * "<app> · Platform alert"; pro "<app> · <company>", else "<app>"; consumer
      * "From <company>", else under a brand "From <brand name>" (no kicker when
      * it has no name), else the app's name. Under a brand, pro mail's <app> is "Rello".
+     * v2.50.0: when the header prints a name as text (a brand with no usable logo), a
+     * default that contains that name is skipped for the next one, else no kicker. A
+     * kicker passed here is always printed as given.
      */
     kicker?: string | null;
     headline: string;

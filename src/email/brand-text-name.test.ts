@@ -79,10 +79,12 @@ describe("TE-1207: under a brand the text part opens with the brand's name, then
   it("a consumer brand with no name: the company names the sender, else the signer, else nobody (TE-1341)", () => {
     for (const brand of [{ name: "" }, { name: "   " }, { name: "\n" }, { name: undefined as unknown as string }, { name: 7 as unknown as string }]) {
       const base = baselineInput("home-scout", "consumer");
-      // The company, in the header and as text line 1; the kicker follows.
+      // The company, in the header and as text line 1. v2.50.0: the default "From <company>" would
+      // repeat the header's name, so there is no kicker; the headline follows.
       const r = renderRelloEmail({ ...base, brand });
       expect(headerName(r.html)).toBe("ClearPath Utah Mortgage");
-      expect(r.text.split("\n").slice(0, 2)).toEqual(["ClearPath Utah Mortgage", kickerOf(r.html)]);
+      expect(r.html).not.toContain("letter-spacing:.1em;text-transform:uppercase");
+      expect(r.text.split("\n").slice(0, 3)).toEqual(["ClearPath Utah Mortgage", "", base.headline]);
       // No company: the signer.
       const s = renderRelloEmail({ ...base, companyName: null, brand });
       expect(headerName(s.html)).toBe("Kelly Sansom");

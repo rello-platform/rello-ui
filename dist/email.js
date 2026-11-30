@@ -632,6 +632,13 @@ function resolveRelloEmailBrand(args) {
     level: "tenant"
   };
 }
+function containsName(text, name) {
+  const needle = plainName(name).toLowerCase();
+  if (!needle) return false;
+  const hay = plainName(text).toLowerCase();
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, "u").test(hay);
+}
 function initialsOf(name) {
   return name.split(" ").filter(Boolean).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("");
 }
@@ -663,7 +670,9 @@ function renderRelloEmail(input) {
   const preheader = line(input.preheader);
   const headline = line(input.headline);
   const detail = line(input.detail);
-  const kicker = line(input.kicker) || (audience === "admin" ? `${app} \xB7 Platform alert` : audience === "consumer" ? consumerCompany ? `From ${consumerCompany}` : brand ? textName && `From ${textName}` : app : company ? `${app} \xB7 ${company}` : app);
+  const defaultKickers = audience === "admin" ? [`${app} \xB7 Platform alert`] : audience === "consumer" ? [consumerCompany && `From ${consumerCompany}`, brand ? textName && `From ${textName}` : app] : [company && `${app} \xB7 ${company}`, app];
+  const headerTextName = brand && !logoUrl ? logoAlt : "";
+  const kicker = line(input.kicker) || (defaultKickers.find((k) => k !== "" && !containsName(k, headerTextName)) ?? "");
   const badgeLabel = line(input.badge?.label);
   const paragraphs = (input.paragraphs ?? []).map(block).filter(Boolean);
   const cardTitle = line(input.card?.title);
@@ -685,6 +694,7 @@ function renderRelloEmail(input) {
     nmls: line(input.signer?.nmls),
     phone: line(input.signer?.phone),
     initials: line(input.signer?.initials).slice(0, 3) || initialsOf(signerName),
+    photoUrl: brandLogoUrl(input.signer?.photoUrl),
     replyLine: line(input.signer?.replyLine)
   } : null;
   const signerMeta = signer ? [signer.title, signer.nmls ? `NMLS #${signer.nmls}` : ""].filter(Boolean).join(" \xB7 ") : "";
@@ -772,7 +782,10 @@ function renderRelloEmail(input) {
   }
   if (signer) {
     rows.push(
-      `<tr><td style="padding:20px 32px 22px;font-size:15px;line-height:1.6;color:#1f2937;">` + (signer.replyLine ? `<p style="margin:0 0 12px;">${ew(signer.replyLine)}</p>` : "") + `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="52" valign="top"><div style="width:40px;height:40px;border-radius:20px;background:${pal.avatarBackground};text-align:center;line-height:40px;font-size:14px;font-weight:700;color:${pal.avatarText};">${e(signer.initials)}</div></td><td valign="top" style="font-size:14px;line-height:1.5;"><b>${escapeSignerName(signer.name)}</b>` + (signerMeta ? `<br><span style="color:${pal.secondaryText};">${ew(signerMeta)}</span>` : "") + (signer.phone ? `<br><span style="color:${pal.secondaryText};">${ew(signer.phone)}</span>` : "") + `</td></tr></table></td></tr>`
+      `<tr><td style="padding:20px 32px 22px;font-size:15px;line-height:1.6;color:#1f2937;">` + (signer.replyLine ? `<p style="margin:0 0 12px;">${ew(signer.replyLine)}</p>` : "") + `<table role="presentation" cellpadding="0" cellspacing="0"><tr>` + (signer.photoUrl ? (
+        // v2.50.0: the photo on the avatar colour, so a transparent image is never white on white.
+        `<td width="60" valign="top"><img src="${e(signer.photoUrl)}" width="48" height="48" alt="${e(signer.name)}" style="display:block;width:48px;height:48px;border-radius:24px;object-fit:cover;background:${pal.avatarBackground};border:0;outline:none;text-decoration:none;"></td>`
+      ) : `<td width="52" valign="top"><div style="width:40px;height:40px;border-radius:20px;background:${pal.avatarBackground};text-align:center;line-height:40px;font-size:14px;font-weight:700;color:${pal.avatarText};">${e(signer.initials)}</div></td>`) + `<td valign="top" style="font-size:14px;line-height:1.5;"><b>${escapeSignerName(signer.name)}</b>` + (signerMeta ? `<br><span style="color:${pal.secondaryText};">${ew(signerMeta)}</span>` : "") + (signer.phone ? `<br><span style="color:${pal.secondaryText};">${ew(signer.phone)}</span>` : "") + `</td></tr></table></td></tr>`
     );
   }
   const footerParts = [

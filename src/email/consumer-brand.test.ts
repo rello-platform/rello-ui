@@ -260,8 +260,9 @@ describe("brand: nothing is gated", () => {
         expect(r.html, `${JSON.stringify(brand)} ${piece}`).toContain(piece);
       }
       // v2.37.0 (TE-1207): a named brand opens the text with its name, then the kicker line. TE-1341: a
-      // nameless consumer brand opens with the company's name instead, so every case drops two lines.
-      const drop = 2;
+      // nameless consumer brand opens with the company's name instead. v2.50.0: there the default
+      // "From <company>" would repeat that name, so it has no kicker line and drops one line, not two.
+      const drop = brand.name ? 2 : 1;
       expect(r.text.split("\n").slice(drop).join("\n")).toBe(plain.text.split("\n").slice(1).join("\n"));
     }
   });
