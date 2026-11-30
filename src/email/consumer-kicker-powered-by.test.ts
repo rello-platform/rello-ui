@@ -77,13 +77,17 @@ describe("consumer kicker: the sender, never Rello by default", () => {
         expect(header(r.html)).not.toMatch(ANY_PLATFORM_NAME);
       }
     }
-    const escaped = renderRelloEmail(consumer("home-scout", { brand: { name: `A & B "Homes" <x>` }, companyName: null }));
+    // Under a logo (v2.50.0: with the name as header text, "From <brand>" would repeat it and is dropped).
+    const escaped = renderRelloEmail(consumer("home-scout", { brand: { name: `A & B "Homes" <x>`, logoUrl: BRAND.logoUrl }, companyName: null }));
     expect(kickerHtml(escaped.html)).toBe("From A &amp; B &quot;Homes&quot; &lt;x&gt;");
     expect(escaped.text.split("\n").slice(0, 2)).toEqual([`A & B "Homes" <x>`, `From A & B "Homes" <x>`]);
+    const asText = renderRelloEmail(consumer("home-scout", { brand: { name: `A & B "Homes" <x>` }, companyName: null }));
+    expect(kickerHtml(asText.html)).toBeNull();
   });
 
   it("the brand name in the kicker loses its control characters, as the text part's name line does", () => {
-    const r = renderRelloEmail(consumer("home-scout", { brand: { name: "Summit\u0000 Peak\u0085" }, companyName: null }));
+    // Under a logo, so the default kicker prints (v2.50.0 drops it when the name is header text).
+    const r = renderRelloEmail(consumer("home-scout", { brand: { name: "Summit\u0000 Peak\u0085", logoUrl: BRAND.logoUrl }, companyName: null }));
     expect(kickerHtml(r.html)).toBe("From Summit Peak");
     expect(r.text.split("\n").slice(0, 2)).toEqual(["Summit Peak", "From Summit Peak"]);
   });
@@ -293,9 +297,13 @@ describe("TE-1341: the consumer header names one cleaned sender, the same in HTM
     ["ESC, CSI, DEL", "\u001b[31mSummit\u009b\u007f Peak", "Summit Peak Mortgage", "Jane Doe", "[31mSummit Peak", "From Summit Peak Mortgage"],
   ];
 
+  // v2.50.0: with no logo the header prints the name as text, and a default kicker containing that name
+  // is dropped. In these rows the kicker equals the header's name, so with no logo there is none.
+  const REPEATS_NAME = new Set(["control brand, clean company", "NUL + NEL in both", "é, NUL, emoji, NEL", "tab"]);
   for (const logoUrl of [BRAND.logoUrl, null]) {
     for (const app of ["home-scout", "newsletter-studio", "open-house-hub"] as const) {
-      for (const [label, name, companyName, signerName, wantName, wantKicker] of WITNESSES) {
+      for (const [label, name, companyName, signerName, wantName, logoKicker] of WITNESSES) {
+        const wantKicker = !logoUrl && REPEATS_NAME.has(label) ? null : logoKicker;
         it(`${app}, ${logoUrl ? "logo" : "no logo"}, ${label}`, () => {
           const base = consumer(app);
           const signer = signerName === null ? null : { ...base.signer!, name: signerName };

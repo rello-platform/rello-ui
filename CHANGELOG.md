@@ -5,6 +5,24 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.50.0 — 2026-11-30
+
+**Email: the signer's photo, and a header that never says the sender's name twice** (TRANS-EMAIL 731)
+
+- `RelloEmailSigner.photoUrl` (optional). Drawn as a 48 px round image (`width`/`height` set, `alt` = the
+  signer's name, on the avatar colour so a transparent photo is never white on white) in place of the
+  initials, only when it passes the brand-logo rule (a clean https URL whose path ends .png, .jpg, .jpeg or
+  .gif). Anything else keeps the initials circle byte for byte. The text part is unchanged.
+- Default kicker: when the header prints a name as TEXT (a brand with no usable logo), a default kicker that
+  contains that name as whole words (case, spacing and control characters ignored) is skipped for the next
+  default, else there is no kicker.
+  - Pro: "Rello · Summit Peak" under a "Summit Peak" header becomes "Rello".
+  - Consumer: "From Summit Peak" becomes no kicker; "From Reyes Home Loans" under "Dana Reyes" stays.
+  - A header with a logo, mail with no brand, and a kicker the caller passes are exactly as before.
+- Golden check: 25,920 renders of v2.49.0 vs v2.50.0 differ only by the photo cell (6,480) or the removed
+  repeat kicker (2,080); 0 other differences. Four existing tests had pinned the repeat; they now pin its
+  absence, and their escaping/control checks moved under a logo where the kicker still prints.
+
 ## v2.49.0 — 2026-11-30
 
 **Setup Guide: what's still needed is a way there; the current step does something** (PFP GATEWAY K-1716)
