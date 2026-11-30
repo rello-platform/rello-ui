@@ -40,9 +40,11 @@ interface HarnessProps {
   planLabel?: string;
   firstName?: string;
   layout?: boolean;
+  /** K-1731: omitted → the component's own default ("direct"). */
+  wayThere?: "direct" | "menu";
 }
 
-function Harness({ steps, initial, onChange, onNavigate, onRefresh, planLabel, firstName, layout }: HarnessProps) {
+function Harness({ steps, initial, onChange, onNavigate, onRefresh, planLabel, firstName, layout, wayThere }: HarnessProps) {
   const [state, setState] = React.useState<SetupGuideState>({ ...SETUP_GUIDE_STATE_INITIAL, later: [], ...initial });
   const guide = (
     <SetupGuide
@@ -56,6 +58,7 @@ function Harness({ steps, initial, onChange, onNavigate, onRefresh, planLabel, f
       onRefresh={onRefresh}
       planLabel={planLabel}
       firstName={firstName}
+      {...(wayThere ? { wayThere } : {})}
     />
   );
   return layout ? (
@@ -173,7 +176,7 @@ describe("SetupGuide — R2: Done only when the app says done === true", () => {
 
   it("no Done button while still finding the page for a step that isn't done", async () => {
     addTarget("menu", "button");
-    render(<Harness steps={steps3(false)} initial={{ started: true, currentStepId: "license" }} />);
+    render(<Harness wayThere="menu" steps={steps3(false)} initial={{ started: true, currentStepId: "license" }} />);
     await waitFor(() => expect(screen.getByText("Find license in your menu. Click the highlighted item.")).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Done, next step" })).toBeNull();
     expect(screen.getByRole("button", { name: "Take me there" })).toBeInTheDocument();
@@ -199,7 +202,7 @@ describe("SetupGuide — R3: required steps have no skip", () => {
 
 describe("SetupGuide — Find: the pulse follows the clicks", () => {
   it("pulses the deepest findPath key present, hop by hop, then outlines the section", async () => {
-    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
+    render(<Harness wayThere="menu" steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
     const menu = addTarget("menu", "button");
     await waitFor(() => expect(menu).toHaveAttribute(ACTIVE, "find"));
     expect(document.querySelector("[data-setup-guide-label]")).toHaveTextContent(/Click here/);
@@ -224,7 +227,7 @@ describe("SetupGuide — Find: the pulse follows the clicks", () => {
 
   it("a target that never appears: the card still says where to go and offers 'Take me there'", async () => {
     const onNavigate = vi.fn();
-    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} onNavigate={onNavigate} />);
+    render(<Harness wayThere="menu" steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} onNavigate={onNavigate} />);
     expect(screen.getByText('Find lenders in your menu. "Take me there" goes straight to it.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Take me there" }));
     expect(onNavigate).toHaveBeenCalledWith("/app/lenders");
@@ -338,7 +341,7 @@ describe("SetupGuide — R7 + K-1623: the scroll hint, only when the target is e
   it("the pulsing menu button scrolled off the top → '↑ Scroll up to see it' (and no 'Click here' label)", async () => {
     const menu = addTarget("menu", "button");
     rect(menu, -120, 44);
-    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
+    render(<Harness wayThere="menu" steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
     expect(await screen.findByRole("button", { name: "↑ Scroll up to see it" })).toBeInTheDocument();
     expect(document.querySelector("[data-setup-guide-label]")).toBeNull();
   });
@@ -482,11 +485,12 @@ describe("SetupGuide — cleanup on unmount", () => {
     const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
     const winRemove = vi.spyOn(window, "removeEventListener");
     const docRemove = vi.spyOn(document, "removeEventListener");
-    const menu = addTarget("menu", "button");
+    // K-1731: the default way there marks only the section (no menu pulse), so the section's mark is the one to clean.
+    const section = addTarget("section:lenders");
     const { unmount } = render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
-    await waitFor(() => expect(menu).toHaveAttribute(ACTIVE, "find"));
+    await waitFor(() => expect(section).toHaveAttribute(ACTIVE, "fill"));
     act(() => unmount());
-    expect(menu).not.toHaveAttribute(ACTIVE);
+    expect(section).not.toHaveAttribute(ACTIVE);
     expect(disconnect).toHaveBeenCalled();
     const winEvents = winRemove.mock.calls.map((c) => c[0]);
     expect(winEvents).toEqual(expect.arrayContaining(["scroll", "resize", "popstate"]));
@@ -556,7 +560,7 @@ describe("A4-2 / X3 — a hidden duplicate of a key never takes the pulse", () =
     const hidden = addTarget("menu", "button");
     hidden.style.visibility = "hidden";
     const real = addTarget("menu", "button");
-    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
+    render(<Harness wayThere="menu" steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
     await waitFor(() => expect(real).toHaveAttribute(ACTIVE, "find"));
     expect(hidden).not.toHaveAttribute(ACTIVE);
   });
@@ -569,7 +573,7 @@ describe("A4-2 / X3 — a hidden duplicate of a key never takes the pulse", () =
     wrap.appendChild(hidden);
     page.appendChild(wrap);
     const real = addTarget("menu", "button");
-    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
+    render(<Harness wayThere="menu" steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
     await waitFor(() => expect(real).toHaveAttribute(ACTIVE, "find"));
     expect(hidden).not.toHaveAttribute(ACTIVE);
   });
@@ -581,7 +585,7 @@ describe("A4-2 / X3 — a hidden duplicate of a key never takes the pulse", () =
     const realCheck = vi.fn(() => true);
     Object.assign(hidden, { checkVisibility: hiddenCheck });
     Object.assign(real, { checkVisibility: realCheck });
-    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
+    render(<Harness wayThere="menu" steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
     await waitFor(() => expect(real).toHaveAttribute(ACTIVE, "find"));
     expect(hidden).not.toHaveAttribute(ACTIVE);
     expect(hiddenCheck).toHaveBeenCalledWith(expect.objectContaining({ visibilityProperty: true }));
@@ -603,7 +607,7 @@ describe("A4-4 — rules the audit's mutants showed were untested", () => {
   });
 
   it("X7: a same-key element inside the guide's own nodes is never used, even first in the page", async () => {
-    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
+    render(<Harness wayThere="menu" steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
     const own = document.createElement("div");
     own.setAttribute("data-guide", "menu");
     guideCard().appendChild(own);
@@ -706,5 +710,52 @@ describe("K-1716 — what's still needed is a way there; the current step does s
     fireEvent.click(within(list).getByRole("button", { name: /Title lenders/ }));
     expect(onNavigate).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ currentStepId: "lenders" }));
+  });
+});
+
+describe("K-1731 — 'Take me there' goes straight there; no menu-teaching hop by default", () => {
+  it("default: the menu and menu item on the page never pulse, there is no 'Click here', and the card says what to do on arrival", async () => {
+    const menu = addTarget("menu", "button");
+    const nav = addTarget("nav:license", "button");
+    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "license" }} />);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(menu).not.toHaveAttribute(ACTIVE);
+    expect(nav).not.toHaveAttribute(ACTIVE);
+    expect(document.querySelector(`[${ACTIVE}]`)).toBeNull();
+    expect(document.querySelector("[data-setup-guide-label]")).toBeNull();
+    expect(within(guideCard()).queryByText(/Click the highlighted item|Click here/)).toBeNull();
+    // The coach line, as written: what to do once there. No "in your menu" hop instructions are added.
+    expect(within(guideCard()).getByText("Find license in your menu.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Take me there" })).toBeInTheDocument();
+  });
+
+  it("'Take me there' navigates straight to the step's page; on arrival the section is outlined, with the coach note", async () => {
+    const menu = addTarget("menu", "button");
+    const onNavigate = vi.fn();
+    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "license" }} onNavigate={onNavigate} />);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(menu).not.toHaveAttribute(ACTIVE); // no "Click here" hop before going
+    fireEvent.click(screen.getByRole("button", { name: "Take me there" }));
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(onNavigate).toHaveBeenCalledWith("/app/license");
+    // The app's router lands on the page: its section appears.
+    const section = addTarget("section:license");
+    await waitFor(() => expect(section).toHaveAttribute(ACTIVE, "fill"));
+    expect(document.querySelector("[data-setup-guide-ring]")).not.toBeNull();
+    expect(screen.getByRole("note", { name: "Setup guide: Title license" })).toBeInTheDocument();
+    expect(document.querySelector(`[${ACTIVE}="find"]`)).toBeNull();
+  });
+
+  it("a step with no coach line still says what the button does", () => {
+    const s = [mkStep("license", true, false, { coach: { find: "", tip: "t", todo: [] } })];
+    render(<Harness steps={s} initial={{ started: true, currentStepId: "license" }} />);
+    expect(within(guideCard()).getByText('"Take me there" goes straight to it.')).toBeInTheDocument();
+  });
+
+  it("wayThere=\"menu\" (opt-in) keeps the hop-by-hop pulse", async () => {
+    const menu = addTarget("menu", "button");
+    render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "license" }} wayThere="menu" />);
+    await waitFor(() => expect(menu).toHaveAttribute(ACTIVE, "find"));
+    expect(document.querySelector("[data-setup-guide-label]")).toHaveTextContent(/Click here/);
   });
 });

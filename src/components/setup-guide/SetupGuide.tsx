@@ -20,7 +20,12 @@ import {
  * The guide never writes data and never marks a step done (R2). It finds the places it points at by the
  * `data-guide="<key>"` attribute the app puts on its menu button, menu items, tabs and sections.
  *
- *   - Find: pulses the deepest key of `findPath` present on the page, so the pulse follows the person's clicks.
+ *   - Way there (K-1731, v2.50.0): "Take me there" calls `onNavigate(href)` and the step's section is outlined when it
+ *     arrives. By default (`wayThere="direct"`) nothing in the app's menu pulses: Kelly's first walk found the
+ *     menu-teaching hop confusing (it pulsed "Click here" toward a page that looked like the one already open). The
+ *     card shows `coach.find` as written, so an app writes it as what to do on arrival.
+ *   - Find (opt-in, `wayThere="menu"`): pulses the deepest key of `findPath` present on the page, so the pulse
+ *     follows the person's clicks.
  *   - Fill: outlines `[data-guide="<section>"]`, shows the coach note above it and fades the rest of the page.
  *     Nothing is ever blocked: every overlay is `pointer-events: none` (R8).
  *   - Computer (> 640 px): docked in its own column when inside `<SetupGuideLayout>`; otherwise a floating card.
@@ -43,6 +48,12 @@ const RING_PAD = 6;
 
 /* ─── Types ─── */
 
+/**
+ * K-1731: how the guide gets someone to a step's page. "direct" (the default): "Take me there" navigates and nothing in
+ * the menu pulses. "menu": the pattern's original Find phase, pulsing `findPath` hop by hop until the section appears.
+ */
+export type SetupGuideWayThere = "direct" | "menu";
+
 export interface SetupGuideProps {
   /** The steps this person sees (already filtered by plan and role), each with `done` read from saved data. */
   steps: SetupGuideStep[];
@@ -57,6 +68,8 @@ export interface SetupGuideProps {
   planLabel?: string;
   /** "Welcome, <firstName>". */
   firstName?: string;
+  /** K-1731: "direct" (default) goes straight to the page; "menu" also pulses the way there through the menu. */
+  wayThere?: SetupGuideWayThere;
 }
 
 interface Box {
@@ -448,10 +461,11 @@ interface Latest {
   isPhone: boolean;
   reduced: boolean;
   docked: boolean;
+  menuHops: boolean;
   emit: (next: SetupGuideState) => void;
 }
 
-function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLabel, firstName }: SetupGuideProps) {
+function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLabel, firstName, wayThere }: SetupGuideProps) {
   const dockCtx = React.useContext(DockContext);
   const [mounted, setMounted] = React.useState(false);
   const isPhone = useMedia(PHONE_QUERY);
@@ -485,6 +499,8 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
 
   const docked = mounted && !isPhone && !st.minimized && dockCtx !== null;
   const showTargets = mounted && current !== null && !st.minimized;
+  // K-1731: only an explicit "menu" pulses the way there; anything else (omitted, a typo) goes straight there.
+  const menuHops = wayThere === "menu";
 
   const emit = React.useCallback(
     (next: SetupGuideState) => {
@@ -497,9 +513,9 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     [onStateChange],
   );
 
-  const latestRef = React.useRef<Latest>({ list, st, current, showTargets, isPhone, reduced, docked, emit });
+  const latestRef = React.useRef<Latest>({ list, st, current, showTargets, isPhone, reduced, docked, menuHops, emit });
   useIsoLayoutEffect(() => {
-    latestRef.current = { list, st, current, showTargets, isPhone, reduced, docked, emit };
+    latestRef.current = { list, st, current, showTargets, isPhone, reduced, docked, menuHops, emit };
   });
 
   /* Mark the app element the guide points at (and un-mark the last one). */
@@ -577,7 +593,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     let hopKey: string | null = null;
     if (step) {
       section = findGuideEl(step.section);
-      if (!section) {
+      if (!section && L.menuHops) {
         const path = Array.isArray(step.findPath) ? step.findPath : [];
         for (let i = path.length - 1; i >= 0; i--) {
           const el = findGuideEl(path[i]);
@@ -839,7 +855,9 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   const stepIndex = current ? list.findIndex((s) => s.id === current.id) : -1;
   let how = "";
   if (current) {
+    const find = typeof current.coach?.find === "string" ? current.coach.find.trim() : "";
     if (atFill) how = "Fill in the highlighted part of this page.";
+    else if (!menuHops) how = find !== "" ? find : '"Take me there" goes straight to it.';
     else if (view.hopKey) how = `${current.coach?.find ?? ""} Click the highlighted item.`.trim();
     else how = `${current.coach?.find ?? ""} "Take me there" goes straight to it.`.trim();
   }
