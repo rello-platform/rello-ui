@@ -125,3 +125,14 @@ export {
   parseDecimal,
   caretAfterFormat,
 } from "./lib/formatted-input";
+
+/* ─── Setup Guide data contract (pure types + helpers; v2.48.0, K-1622). <SetupGuide> lives in /client ─── */
+
+export {
+  SETUP_GUIDE_STATE_INITIAL,
+  parseSetupGuideState,
+  nextSetupStep,
+  type SetupDone,
+  type SetupGuideStep,
+  type SetupGuideState,
+} from "./lib/setup-guide";

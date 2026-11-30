@@ -1,0 +1,975 @@
+"use client";
+
+import * as React from "react";
+import { createPortal } from "react-dom";
+import { cn } from "../../lib/cn";
+import {
+  nextSetupStep,
+  parseSetupGuideState,
+  validSetupSteps,
+  type SetupGuideState,
+  type SetupGuideStep,
+} from "../../lib/setup-guide";
+
+/**
+ * The Setup Guide (v2.48.0, PFP GATEWAY K-1622 + K-1623). One welcome / setup guide for every app:
+ * PLATFORM-SETUP-GUIDE/PATTERN-SETUP-GUIDE-ALL-APPS-261130.md. Approved mockup v6.
+ *
+ * The app owns the data: it reads each step's `done` from its own saved records, saves `state`, and navigates.
+ * The guide never writes data and never marks a step done (R2). It finds the places it points at by the
+ * `data-guide="<key>"` attribute the app puts on its menu button, menu items, tabs and sections.
+ *
+ *   - Find: pulses the deepest key of `findPath` present on the page, so the pulse follows the person's clicks.
+ *   - Fill: outlines `[data-guide="<section>"]`, shows the coach note above it and fades the rest of the page.
+ *     Nothing is ever blocked: every overlay is `pointer-events: none` (R8).
+ *   - Computer (> 640 px): docked in its own column when inside `<SetupGuideLayout>`; otherwise a floating card.
+ *     Phone (≤ 640 px): a short card along the bottom (R6). Minimized: a corner button.
+ */
+
+/* ─── Constants ─── */
+
+const PHONE_QUERY = "(max-width: 640px)";
+const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
+/** The query parameter a home card's "Show me" link carries. Read once, then removed from the URL. */
+const STEP_PARAM = "setup-step";
+/** Set on the app element the guide is pointing at: "find" (pulsing) or "fill" (the outlined section). */
+const ACTIVE_ATTR = "data-setup-guide-active";
+/** Marks the guide's own nodes, so its own renders are not mistaken for the app's page changing. */
+const OWN_ATTR = "data-setup-guide-own";
+const NOTE_SPACE_VAR = "--setup-guide-note-space";
+const NOTE_GAP = 12;
+const RING_PAD = 6;
+
+/* ─── Types ─── */
+
+export interface SetupGuideProps {
+  /** The steps this person sees (already filtered by plan and role), each with `done` read from saved data. */
+  steps: SetupGuideStep[];
+  /** The guide's saved state. Update it in `onStateChange` straight away; save it in the background. */
+  state: SetupGuideState;
+  onStateChange: (next: SetupGuideState) => void;
+  /** "Take me there": go to this step's page. */
+  onNavigate: (href: string) => void;
+  /** Re-read step progress. Shown as "Retry" on a step the app couldn't check (`done: "unknown"`). */
+  onRefresh?: () => void;
+  /** Shown above the welcome, as written (e.g. "Rates package"). */
+  planLabel?: string;
+  /** "Welcome, <firstName>". */
+  firstName?: string;
+}
+
+interface Box {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+type Direction = "up" | "down";
+
+interface TargetView {
+  phase: "find" | "fill" | null;
+  hopKey: string | null;
+  dir: Direction | null;
+  hop: Box | null;
+  section: Box | null;
+  /** The docked card, cut out of the fade so the guide itself never dims. */
+  dock: Box | null;
+  vw: number;
+  vh: number;
+}
+
+const EMPTY_VIEW: TargetView = { phase: null, hopKey: null, dir: null, hop: null, section: null, dock: null, vw: 0, vh: 0 };
+
+/* ─── The dock (computer layout) ─── */
+
+interface DockContextValue {
+  dock: HTMLElement | null;
+  setWantsDock: (wants: boolean) => void;
+}
+
+const DockContext = React.createContext<DockContextValue | null>(null);
+
+export interface SetupGuideLayoutProps extends React.HTMLAttributes<HTMLDivElement> {
+  /** The `<SetupGuide>`. On a computer it docks in a column beside `children`; on a phone it is the bottom card. */
+  guide: React.ReactNode;
+  /** The app's page content. It narrows to make room for the column while the guide is open. */
+  children?: React.ReactNode;
+}
+
+/**
+ * Puts the app's content and the Setup guide side by side on a computer, so the guide never covers the page
+ * (mockup v6, K-1623). The column is sticky to the top of the scrolling area (`--setup-guide-dock-top`, default
+ * 16px) and about 340 px wide (`--setup-guide-dock-width`). It exists only while the guide is open on a computer:
+ * minimized, or on a phone, the column goes away and the content takes the full width.
+ *
+ * Sticky needs no `overflow: hidden/auto` between this wrapper and the element that scrolls.
+ */
+const SetupGuideLayout = React.forwardRef<HTMLDivElement, SetupGuideLayoutProps>(function SetupGuideLayout(
+  { guide, children, className, style, ...rest },
+  ref,
+) {
+  const [dock, setDock] = React.useState<HTMLDivElement | null>(null);
+  const [wantsDock, setWantsDock] = React.useState(false);
+  const value = React.useMemo<DockContextValue>(() => ({ dock, setWantsDock }), [dock]);
+  return (
+    <DockContext.Provider value={value}>
+      <div
+        ref={ref}
+        {...rest}
+        data-setup-guide-layout=""
+        data-docked={wantsDock ? "true" : "false"}
+        className={cn(className)}
+        style={{ display: "flex", alignItems: "flex-start", minWidth: 0, ...style }}
+      >
+        <div data-setup-guide-content="" style={{ flex: "1 1 auto", minWidth: 0 }}>
+          {children}
+        </div>
+        <div
+          ref={setDock}
+          data-setup-guide-dock=""
+          style={{
+            display: wantsDock ? "block" : "none",
+            flex: "none",
+            boxSizing: "border-box",
+            width: "var(--setup-guide-dock-width, 340px)",
+            position: "sticky",
+            top: "var(--setup-guide-dock-top, 16px)",
+            alignSelf: "flex-start",
+            margin: "var(--setup-guide-dock-top, 16px) 16px var(--setup-guide-dock-top, 16px) 0",
+            zIndex: "calc(var(--z-sticky, 20) + 1)",
+          }}
+        />
+      </div>
+      {guide}
+    </DockContext.Provider>
+  );
+});
+SetupGuideLayout.displayName = "SetupGuideLayout";
+
+/* ─── DOM helpers (browser only; called from effects and handlers) ─── */
+
+const useIsoLayoutEffect = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
+
+function readMedia(query: string): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  try {
+    return window.matchMedia(query).matches;
+  } catch (err) {
+    console.error("[SetupGuide] matchMedia failed", { query, err });
+    return false;
+  }
+}
+
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = React.useState(() => readMedia(query));
+  React.useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
+    let mql: MediaQueryList;
+    try {
+      mql = window.matchMedia(query);
+    } catch (err) {
+      console.error("[SetupGuide] matchMedia failed", { query, err });
+      return undefined;
+    }
+    const onChange = () => setMatches(mql.matches);
+    onChange();
+    if (typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", onChange);
+      return () => mql.removeEventListener("change", onChange);
+    }
+    mql.addListener?.(onChange);
+    return () => mql.removeListener?.(onChange);
+  }, [query]);
+  return matches;
+}
+
+const warnedKeys = new Set<string>();
+
+function isShown(el: Element): boolean {
+  const check = (el as Element & { checkVisibility?: () => boolean }).checkVisibility;
+  if (typeof check !== "function") return true;
+  try {
+    return check.call(el);
+  } catch {
+    return true;
+  }
+}
+
+/** The first visible `[data-guide="<key>"]` on the page that is not part of the guide itself. */
+function findGuideEl(key: unknown): HTMLElement | null {
+  if (typeof key !== "string" || key.trim() === "") return null;
+  let nodes: HTMLElement[];
+  try {
+    nodes = Array.from(document.querySelectorAll<HTMLElement>(`[data-guide="${key.replace(/["\\]/g, "\\$&")}"]`));
+  } catch (err) {
+    if (!warnedKeys.has(key)) {
+      warnedKeys.add(key);
+      console.error("[SetupGuide] could not look up a data-guide key", { key, err });
+    }
+    return null;
+  }
+  for (const el of nodes) {
+    if (el.closest(`[${OWN_ATTR}]`)) continue;
+    if (isShown(el)) return el;
+  }
+  return null;
+}
+
+function boxOf(el: Element): Box {
+  const r = el.getBoundingClientRect();
+  return { top: r.top, left: r.left, width: r.width, height: r.height };
+}
+
+/**
+ * Where on screen `el` could be seen: the window, narrowed by any clipping ancestor (a scrolling panel) and, on a
+ * phone, ending at the top of the bottom card. On a computer the guide sits beside the page, so only the edges count.
+ */
+function visibleBand(el: Element, phoneCardTop: number | null): { top: number; bottom: number } {
+  let top = 0;
+  let bottom = window.innerHeight || document.documentElement.clientHeight || 0;
+  for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+    let overflowY = "";
+    try {
+      overflowY = window.getComputedStyle(p).overflowY;
+    } catch {
+      overflowY = "";
+    }
+    if (overflowY === "auto" || overflowY === "scroll" || overflowY === "hidden" || overflowY === "clip") {
+      const r = p.getBoundingClientRect();
+      if (r.height > 0) {
+        top = Math.max(top, r.top);
+        bottom = Math.min(bottom, r.bottom);
+      }
+    }
+  }
+  if (phoneCardTop !== null && phoneCardTop < bottom) bottom = Math.max(top, phoneCardTop);
+  return { top, bottom };
+}
+
+/** "up" / "down" only when `el` is ENTIRELY out of the visible band (K-1623). Partly visible → null. */
+function directionFor(el: Element, phoneCardTop: number | null): Direction | null {
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 && r.height === 0) return null;
+  const band = visibleBand(el, phoneCardTop);
+  if (r.bottom <= band.top + 1) return "up";
+  if (r.top >= band.bottom - 1) return "down";
+  return null;
+}
+
+function round(n: number): number {
+  return Math.round(n * 2) / 2;
+}
+
+function sameBox(a: Box | null, b: Box | null): boolean {
+  if (a === null || b === null) return a === b;
+  return round(a.top) === round(b.top) && round(a.left) === round(b.left) && round(a.width) === round(b.width) && round(a.height) === round(b.height);
+}
+
+function sameView(a: TargetView, b: TargetView): boolean {
+  return (
+    a.phase === b.phase &&
+    a.hopKey === b.hopKey &&
+    a.dir === b.dir &&
+    a.vw === b.vw &&
+    a.vh === b.vh &&
+    sameBox(a.hop, b.hop) &&
+    sameBox(a.section, b.section) &&
+    sameBox(a.dock, b.dock)
+  );
+}
+
+function isOwnRecord(r: MutationRecord): boolean {
+  const node = r.target instanceof Element ? r.target : r.target.parentElement;
+  return !!node && !!node.closest(`[${OWN_ATTR}]`);
+}
+
+function px(n: number): string {
+  return `${Math.round(n)}px`;
+}
+
+/** The fade over the page, with holes for the section being filled in and the docked guide. */
+function fadeClipPath(vw: number, vh: number, holes: Box[]): string {
+  const pts: string[] = ["0px 0px", `${px(vw)} 0px`, `${px(vw)} ${px(vh)}`, `0px ${px(vh)}`, "0px 0px"];
+  for (const h of holes) {
+    const x1 = px(h.left);
+    const y1 = px(h.top);
+    const x2 = px(h.left + h.width);
+    const y2 = px(h.top + h.height);
+    pts.push(`${x1} ${y1}`, `${x1} ${y2}`, `${x2} ${y2}`, `${x2} ${y1}`, `${x1} ${y1}`, "0px 0px");
+  }
+  return `polygon(evenodd, ${pts.join(", ")})`;
+}
+
+/* ─── Styles (tokens only, every var() with a fallback) ─── */
+
+const CSS = `
+[${ACTIVE_ATTR}="find"]{outline:3px solid var(--brand-primary, #3B5998) !important;outline-offset:-3px !important;animation:setup-guide-pulse 1.6s ease-in-out infinite}
+[${ACTIVE_ATTR}="fill"]{scroll-margin-top:var(${NOTE_SPACE_VAR}, 160px)}
+@keyframes setup-guide-pulse{0%,100%{box-shadow:0 0 0 0 var(--brand-primary-light, rgba(59, 89, 152, 0.15))}50%{box-shadow:0 0 0 8px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}}
+.sg-card{box-sizing:border-box;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);border:1px solid var(--card-border, #D1D5DB);border-radius:14px;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));font-size:14px;line-height:1.45;overflow:auto;text-align:left}
+.sg-card *,.sg-card *::before,.sg-card *::after{box-sizing:border-box}
+.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px))}
+.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px)}
+.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);max-height:70vh}
+.sg-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 8px 16px;border-bottom:1px solid var(--neutral-100, #D1D5DB)}
+.sg-hd h2{margin:0;font-size:15px;font-weight:700;color:var(--foreground, #2D3339);outline:none}
+.sg-hd-actions{display:flex;gap:6px;flex-wrap:wrap}
+.sg-bd{display:flex;flex-direction:column;gap:12px;padding:12px 16px 16px}
+.sg-card[data-layout="phone"] .sg-bd{gap:8px;padding:8px 12px 12px}
+.sg-progress-line{margin:0 0 6px;font-size:12px;color:var(--secondary-text, var(--neutral-600, #525B62))}
+.sg-bar{height:6px;border-radius:999px;background:var(--neutral-100, #D1D5DB);overflow:hidden}
+.sg-bar > i{display:block;height:100%;background:var(--brand-primary, #3B5998);transition:width .35s}
+.sg-now{background:var(--background, #FAFBFC);border:1px solid var(--card-border, #D1D5DB);border-radius:10px;padding:12px}
+.sg-kicker{margin:0;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--brand-primary, #3B5998)}
+.sg-now h3{margin:2px 0 6px;font-size:16px;font-weight:700;color:var(--foreground, #2D3339)}
+.sg-now p{margin:0 0 10px;color:var(--secondary-text, var(--neutral-600, #525B62))}
+.sg-row{display:flex;gap:8px;flex-wrap:wrap}
+.sg-why{margin:8px 0 0 !important;font-size:13px}
+.sg-unknown{margin:8px 0 0 !important;font-size:13px;font-weight:600;color:var(--foreground, #2D3339) !important}
+.sg-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;padding:0 16px;border-radius:8px;border:1px solid var(--card-border, #D1D5DB);background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:center}
+.sg-btn:hover{background:var(--neutral-50, #FAFBFC)}
+.sg-btn--primary{background:var(--brand-primary, #3B5998);border-color:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF)}
+.sg-btn--primary:hover{background:var(--brand-primary, #3B5998);opacity:.92}
+.sg-btn:disabled{opacity:.5;cursor:not-allowed}
+.sg-btn--small{padding:0 12px;font-size:13px;color:var(--secondary-text, var(--neutral-600, #525B62))}
+.sg-btn:focus-visible,.sg-step:focus-visible,.sg-pill:focus-visible,.sg-where:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px}
+.sg-where{width:100%;min-height:44px;margin-top:8px;border:1px dashed var(--brand-primary, #3B5998);background:var(--brand-primary-light, rgba(59, 89, 152, 0.15));color:var(--brand-primary, #3B5998);font:inherit;font-size:14px;font-weight:700;border-radius:8px;cursor:pointer}
+.sg-steps{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.sg-step{display:flex;gap:10px;align-items:center;width:100%;min-height:44px;padding:4px 8px;border:0;background:none;border-radius:8px;text-align:left;font:inherit;font-size:13px;color:var(--secondary-text, var(--neutral-600, #525B62));cursor:pointer}
+.sg-step:hover{background:var(--neutral-50, #FAFBFC)}
+.sg-step[aria-current="step"]{background:var(--neutral-50, #FAFBFC);color:var(--foreground, #2D3339);font-weight:600}
+.sg-dot{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:2px solid var(--neutral-200, #BCC3CA);font-size:11px;font-weight:700}
+.sg-step[data-status="done"] .sg-dot{background:var(--brand-primary, #3B5998);border-color:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF)}
+.sg-step[data-status="later"] .sg-dot{border-style:dashed}
+.sg-tag{margin-left:auto;flex:none;font-size:11px;font-weight:700}
+.sg-tag--req{color:var(--warning-text, #92400E)}
+.sg-tag--soft{font-weight:600;color:var(--tertiary-text, var(--neutral-500, #646F77))}
+.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-fade{position:fixed;inset:0;z-index:calc(var(--z-overlay, 40) - 1);background:var(--background, #FAFBFC);opacity:.6;pointer-events:none}
+.sg-ring{position:fixed;z-index:calc(var(--z-overlay, 40) + 1);border:3px solid var(--brand-primary, #3B5998);border-radius:12px;box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15));pointer-events:none}
+.sg-note{position:fixed;z-index:calc(var(--z-overlay, 40) + 2);box-sizing:border-box;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.45;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1));pointer-events:none;text-align:left}
+.sg-note b{display:block}
+.sg-note p{margin:2px 0 0}
+.sg-note ol{margin:4px 0 0;padding-left:20px}
+.sg-note::after{content:"";position:absolute;left:24px;border:7px solid transparent}
+.sg-note[data-arrow="down"]::after{bottom:-7px;border-bottom:0;border-top-color:var(--brand-primary, #3B5998)}
+.sg-note[data-arrow="up"]::after{top:-7px;border-top:0;border-bottom-color:var(--brand-primary, #3B5998)}
+.sg-label{position:fixed;z-index:var(--z-tooltip, 70);padding:4px 10px;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1))}
+.sg-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0}
+@media (prefers-reduced-motion: reduce){[${ACTIVE_ATTR}="find"]{animation:none}.sg-bar > i{transition:none}}
+`;
+
+/* ─── Component ─── */
+
+interface Latest {
+  list: SetupGuideStep[];
+  st: SetupGuideState;
+  current: SetupGuideStep | null;
+  showTargets: boolean;
+  isPhone: boolean;
+  reduced: boolean;
+  docked: boolean;
+  emit: (next: SetupGuideState) => void;
+}
+
+function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLabel, firstName }: SetupGuideProps) {
+  const dockCtx = React.useContext(DockContext);
+  const [mounted, setMounted] = React.useState(false);
+  const isPhone = useMedia(PHONE_QUERY);
+  const reduced = useMedia(REDUCED_QUERY);
+  const [listOpen, setListOpen] = React.useState(false);
+  const [view, setView] = React.useState<TargetView>(EMPTY_VIEW);
+
+  const cardRef = React.useRef<HTMLElement | null>(null);
+  const pillRef = React.useRef<HTMLButtonElement | null>(null);
+  const headingRef = React.useRef<HTMLHeadingElement | null>(null);
+  const noteRef = React.useRef<HTMLDivElement | null>(null);
+  const markedRef = React.useRef<{ el: HTMLElement; kind: "find" | "fill" } | null>(null);
+  const scrolledForRef = React.useRef<string | null>(null);
+  const frameRef = React.useRef<{ id: number; raf: boolean } | null>(null);
+  const focusNextRef = React.useRef<"pill" | "card" | null>(null);
+  const stuckHrefRef = React.useRef<string | null>(null);
+  const aliveRef = React.useRef(false);
+  const listId = React.useId();
+  const headingId = React.useId();
+
+  const st = React.useMemo(() => parseSetupGuideState(state), [state]);
+  const list = React.useMemo(() => validSetupSteps(steps), [steps]);
+  const current = React.useMemo<SetupGuideStep | null>(() => {
+    if (!st.started) return null;
+    const saved = st.currentStepId === null ? undefined : list.find((s) => s.id === st.currentStepId);
+    if (saved) return saved;
+    const nextId = nextSetupStep(list, { ...st, currentStepId: null });
+    return nextId === null ? null : (list.find((s) => s.id === nextId) ?? null);
+  }, [list, st]);
+
+  const docked = mounted && !isPhone && !st.minimized && dockCtx !== null;
+  const showTargets = mounted && current !== null && !st.minimized;
+
+  const emit = React.useCallback(
+    (next: SetupGuideState) => {
+      try {
+        onStateChange(next);
+      } catch (err) {
+        console.error("[SetupGuide] onStateChange threw", { stepId: next.currentStepId, err });
+      }
+    },
+    [onStateChange],
+  );
+
+  const latestRef = React.useRef<Latest>({ list, st, current, showTargets, isPhone, reduced, docked, emit });
+  useIsoLayoutEffect(() => {
+    latestRef.current = { list, st, current, showTargets, isPhone, reduced, docked, emit };
+  });
+
+  /* Mark the app element the guide points at (and un-mark the last one). */
+  const syncMark = React.useCallback((el: HTMLElement | null, kind: "find" | "fill") => {
+    const prev = markedRef.current;
+    if (prev && (prev.el !== el || prev.kind !== kind)) {
+      prev.el.removeAttribute(ACTIVE_ATTR);
+      prev.el.style.removeProperty(NOTE_SPACE_VAR);
+      markedRef.current = null;
+    }
+    if (el) {
+      if (el.getAttribute(ACTIVE_ATTR) !== kind) el.setAttribute(ACTIVE_ATTR, kind);
+      markedRef.current = { el, kind };
+    }
+  }, []);
+
+  /* A "Show me" link: ?setup-step=<id> opens the guide at that step, then the param is removed. */
+  const consumeStepParam = React.useCallback((L: Latest) => {
+    let href: string;
+    try {
+      href = window.location.href;
+    } catch {
+      return;
+    }
+    if (stuckHrefRef.current === href) return;
+    let url: URL;
+    try {
+      url = new URL(href);
+    } catch (err) {
+      stuckHrefRef.current = href;
+      console.error("[SetupGuide] could not read the page URL", { err });
+      return;
+    }
+    if (!url.searchParams.has(STEP_PARAM)) return;
+    if (L.list.length === 0) return; // steps still loading: keep the param until they arrive
+    const id = url.searchParams.get(STEP_PARAM) ?? "";
+    url.searchParams.delete(STEP_PARAM);
+    try {
+      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+      stuckHrefRef.current = null;
+    } catch (err) {
+      // Never act on the same link twice when the URL can't be changed.
+      stuckHrefRef.current = href;
+      console.error("[SetupGuide] could not remove ?setup-step from the URL", { stepId: id, err });
+    }
+    const known = L.list.some((s) => s.id === id);
+    const s = L.st;
+    L.emit({
+      ...s,
+      started: true,
+      minimized: false,
+      currentStepId: known ? id : (s.currentStepId ?? nextSetupStep(L.list, { ...s, currentStepId: null })),
+    });
+  }, []);
+
+  const scrollToTarget = React.useCallback((el: HTMLElement, block: ScrollLogicalPosition) => {
+    if (typeof el.scrollIntoView !== "function") return;
+    const behavior: ScrollBehavior = latestRef.current.reduced ? "auto" : "smooth";
+    try {
+      el.scrollIntoView({ block, behavior });
+    } catch (err) {
+      console.error("[SetupGuide] scrollIntoView failed", { err });
+    }
+  }, []);
+
+  const schedule = React.useRef<() => void>(() => undefined);
+
+  const measure = React.useCallback(() => {
+    if (!aliveRef.current) return;
+    const L = latestRef.current;
+    consumeStepParam(L);
+    const step = L.showTargets ? L.current : null;
+    let section: HTMLElement | null = null;
+    let hop: HTMLElement | null = null;
+    let hopKey: string | null = null;
+    if (step) {
+      section = findGuideEl(step.section);
+      if (!section) {
+        const path = Array.isArray(step.findPath) ? step.findPath : [];
+        for (let i = path.length - 1; i >= 0; i--) {
+          const el = findGuideEl(path[i]);
+          if (el) {
+            hop = el;
+            hopKey = path[i];
+            break;
+          }
+        }
+      }
+    }
+    syncMark(section ?? hop, section ? "fill" : "find");
+    const target = section ?? hop;
+    const card = cardRef.current;
+    const phoneCardTop = L.isPhone && card ? card.getBoundingClientRect().top : null;
+    const next: TargetView = {
+      phase: step ? (section ? "fill" : "find") : null,
+      hopKey,
+      dir: target ? directionFor(target, phoneCardTop) : null,
+      hop: hop ? boxOf(hop) : null,
+      section: section ? boxOf(section) : null,
+      dock: L.docked && card ? boxOf(card) : null,
+      vw: window.innerWidth || 0,
+      vh: window.innerHeight || 0,
+    };
+    setView((prev) => (sameView(prev, next) ? prev : next));
+
+    // The step arrives on its page: bring the section into view once (to the top of the screen on a phone).
+    if (!step || !section) {
+      scrolledForRef.current = null;
+    } else if (scrolledForRef.current !== step.id) {
+      scrolledForRef.current = step.id;
+      const el = section;
+      const run = () => {
+        if (!aliveRef.current) return;
+        const noteH = noteRef.current?.offsetHeight ?? 0;
+        if (noteH > 0) el.style.setProperty(NOTE_SPACE_VAR, px(noteH + NOTE_GAP * 2));
+        scrollToTarget(el, latestRef.current.isPhone ? "start" : "nearest");
+        schedule.current();
+      };
+      if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(run);
+      else window.setTimeout(run, 16);
+    }
+  }, [consumeStepParam, scrollToTarget, syncMark]);
+
+  schedule.current = () => {
+    if (!aliveRef.current || frameRef.current) return;
+    const run = () => {
+      frameRef.current = null;
+      measure();
+    };
+    if (typeof window.requestAnimationFrame === "function") frameRef.current = { id: window.requestAnimationFrame(run), raf: true };
+    else frameRef.current = { id: window.setTimeout(run, 16), raf: false };
+  };
+
+  React.useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  /* Watch the page: DOM changes (a menu opening, a client navigation), scrolling (window or any panel), resizing. */
+  React.useEffect(() => {
+    if (!mounted) return undefined;
+    aliveRef.current = true;
+    const onChange = () => schedule.current();
+    let observer: MutationObserver | null = null;
+    if (typeof MutationObserver === "function") {
+      observer = new MutationObserver((records) => {
+        if (records.every(isOwnRecord)) return;
+        onChange();
+      });
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["data-guide", "hidden", "class", "style", "open", "aria-expanded", "aria-hidden"],
+      });
+    }
+    window.addEventListener("scroll", onChange, { passive: true });
+    document.addEventListener("scroll", onChange, { passive: true, capture: true });
+    window.addEventListener("resize", onChange);
+    window.addEventListener("popstate", onChange);
+    onChange();
+    return () => {
+      aliveRef.current = false;
+      observer?.disconnect();
+      window.removeEventListener("scroll", onChange);
+      document.removeEventListener("scroll", onChange, { capture: true });
+      window.removeEventListener("resize", onChange);
+      window.removeEventListener("popstate", onChange);
+      const f = frameRef.current;
+      if (f) {
+        if (f.raf) window.cancelAnimationFrame(f.id);
+        else window.clearTimeout(f.id);
+        frameRef.current = null;
+      }
+      const marked = markedRef.current;
+      if (marked) {
+        marked.el.removeAttribute(ACTIVE_ATTR);
+        marked.el.style.removeProperty(NOTE_SPACE_VAR);
+        markedRef.current = null;
+      }
+    };
+  }, [mounted]);
+
+  /* Re-measure after every render: the step, the phase or the card's size may have changed. */
+  useIsoLayoutEffect(() => {
+    if (mounted) schedule.current();
+  });
+
+  /* Tell <SetupGuideLayout> whether to show the column. */
+  React.useEffect(() => {
+    if (!dockCtx) return undefined;
+    dockCtx.setWantsDock(docked);
+    return undefined;
+  }, [dockCtx, docked]);
+  React.useEffect(() => {
+    if (!dockCtx) return undefined;
+    return () => dockCtx.setWantsDock(false);
+  }, [dockCtx]);
+
+  /* Focus follows minimize / restore. */
+  React.useEffect(() => {
+    const target = focusNextRef.current;
+    if (!target) return;
+    if (target === "pill" && st.minimized && pillRef.current) {
+      pillRef.current.focus();
+      focusNextRef.current = null;
+    } else if (target === "card" && !st.minimized && headingRef.current) {
+      headingRef.current.focus();
+      focusNextRef.current = null;
+    }
+  });
+
+  /* ─── Actions ─── */
+
+  const start = () => emit({ ...st, started: true, minimized: false, currentStepId: nextSetupStep(list, { ...st, currentStepId: null }) });
+  const openStep = (id: string) => {
+    setListOpen(false);
+    emit({ ...st, started: true, minimized: false, currentStepId: id });
+  };
+  const takeMeThere = (step: SetupGuideStep) => {
+    try {
+      onNavigate(step.href);
+    } catch (err) {
+      console.error("[SetupGuide] onNavigate threw", { stepId: step.id, href: step.href, err });
+    }
+  };
+  const markDone = (step: SetupGuideStep) => {
+    if (step.done !== true) return; // R2: only data saved where it lives makes a step done
+    const later = st.later.filter((x) => x !== step.id);
+    emit({ ...st, later, currentStepId: nextSetupStep(list, { ...st, later, currentStepId: step.id }) });
+  };
+  const putOff = (step: SetupGuideStep) => {
+    if (step.required === true) return; // R3: required steps cannot be put off
+    const later = st.later.includes(step.id) ? st.later : [...st.later, step.id];
+    emit({ ...st, later, currentStepId: nextSetupStep(list, { ...st, later, currentStepId: step.id }) });
+  };
+  const minimize = () => {
+    focusNextRef.current = "pill";
+    setListOpen(false);
+    emit({ ...st, minimized: true });
+  };
+  const restore = () => {
+    focusNextRef.current = "card";
+    emit({ ...st, minimized: false });
+  };
+  const retry = () => {
+    try {
+      onRefresh?.();
+    } catch (err) {
+      console.error("[SetupGuide] onRefresh threw", { stepId: current?.id, err });
+    }
+  };
+  const seeIt = () => {
+    const el = markedRef.current?.el;
+    if (!el) return;
+    scrollToTarget(el, isPhone ? "start" : "center");
+    schedule.current();
+  };
+
+  if (!mounted || list.length === 0 || typeof document === "undefined") return null;
+
+  /* ─── Derived text ─── */
+
+  const total = list.length;
+  const doneN = list.filter((s) => s.done === true).length;
+  const requiredLeft = list.filter((s) => s.required === true && s.done === false).length;
+  const notChecked = list.filter((s) => s.done === "unknown").length;
+  const progressText =
+    `${doneN} of ${total} done` +
+    (requiredLeft > 0 ? ` · ${requiredLeft} required left` : "") +
+    (notChecked > 0 ? ` · ${notChecked} not checked` : "");
+  const pillText =
+    `Setup guide · ${doneN} of ${total}` +
+    (requiredLeft > 0 ? ` · ${requiredLeft} required left` : "") +
+    (notChecked > 0 ? ` · ${notChecked} not checked` : "");
+
+  const atFill = current !== null && view.phase === "fill";
+  const stepIndex = current ? list.findIndex((s) => s.id === current.id) : -1;
+  let how = "";
+  if (current) {
+    if (atFill) how = "Fill in the highlighted part of this page.";
+    else if (view.hopKey) how = `${current.coach?.find ?? ""} Click the highlighted item.`.trim();
+    else how = `${current.coach?.find ?? ""} "Take me there" goes straight to it.`.trim();
+  }
+  const announcement = !st.started
+    ? ""
+    : current
+      ? `Step ${stepIndex + 1} of ${total}: ${current.title}. ${how}`
+      : "Setup finished.";
+
+  /* ─── The card ─── */
+
+  const layout: "docked" | "phone" | "floating" = isPhone ? "phone" : docked ? "docked" : "floating";
+  const showList = !isPhone || listOpen;
+
+  let now: React.ReactNode;
+  if (!st.started) {
+    now = (
+      <div className="sg-now">
+        <p className="sg-kicker">{planLabel && planLabel.trim() !== "" ? planLabel : "Welcome"}</p>
+        <h3>{firstName && firstName.trim() !== "" ? `Welcome, ${firstName.trim()}` : "Welcome"}</h3>
+        <p>I'll walk you to each page you need and show you what to fill in, so you'll know where everything is.</p>
+        <div className="sg-row">
+          <button type="button" className="sg-btn sg-btn--primary" onClick={start}>
+            Show me around
+          </button>
+        </div>
+      </div>
+    );
+  } else if (!current) {
+    const optionalLeft = list.filter((s) => s.done !== true).length;
+    now = (
+      <div className="sg-now">
+        <p className="sg-kicker">Setup finished</p>
+        <h3>{optionalLeft > 0 ? "The required steps are done" : "You're all set"}</h3>
+        <p>
+          {optionalLeft > 0
+            ? `${optionalLeft} optional step${optionalLeft === 1 ? " is" : "s are"} left. Pick one below whenever you're ready.`
+            : "Everything is saved where it lives, so you can change it there any time."}
+        </p>
+      </div>
+    );
+  } else {
+    const isDone = current.done === true;
+    const showDone = atFill || isDone;
+    const missing = Array.isArray(current.missing) ? current.missing.filter((m) => typeof m === "string" && m.trim() !== "") : [];
+    now = (
+      <div className="sg-now">
+        <p className="sg-kicker">
+          Step {stepIndex + 1} of {total} · {current.required ? "Required" : "Optional"}
+        </p>
+        <h3>{current.title}</h3>
+        <p>{how}</p>
+        <div className="sg-row">
+          {showDone ? (
+            <button type="button" className="sg-btn sg-btn--primary" disabled={!isDone} onClick={() => markDone(current)}>
+              Done, next step
+            </button>
+          ) : null}
+          {!atFill ? (
+            <button
+              type="button"
+              className={cn("sg-btn", showDone ? "" : "sg-btn--primary")}
+              onClick={() => takeMeThere(current)}
+            >
+              Take me there
+            </button>
+          ) : null}
+          {current.required ? null : (
+            <button type="button" className="sg-btn" onClick={() => putOff(current)}>
+              Do this later
+            </button>
+          )}
+        </div>
+        {current.done === "unknown" ? (
+          <div>
+            <p className="sg-unknown" role="status">
+              We couldn't check this step just now.
+            </p>
+            {onRefresh ? (
+              <div className="sg-row" style={{ marginTop: 8 }}>
+                <button type="button" className="sg-btn" onClick={retry}>
+                  Retry
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        {atFill && current.done === false ? (
+          <p className="sg-why">
+            {missing.length > 0 ? `Still needed: ${missing.join(", ")}.` : "Fill in and save this part to continue."}
+          </p>
+        ) : null}
+        {view.dir ? (
+          <button type="button" className="sg-where" onClick={seeIt}>
+            {view.dir === "up" ? "↑ Scroll up to see it" : "↓ Scroll down to see it"}
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
+  const card = st.minimized ? null : (
+    <aside
+      ref={cardRef}
+      aria-label="Setup guide"
+      className="sg-card"
+      data-layout={layout}
+      {...{ [OWN_ATTR]: "" }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          minimize();
+        }
+      }}
+    >
+      <div className="sg-hd">
+        <h2 ref={headingRef} id={headingId} tabIndex={-1}>
+          Setup guide
+        </h2>
+        <div className="sg-hd-actions">
+          {isPhone ? (
+            <button
+              type="button"
+              className="sg-btn sg-btn--small"
+              aria-expanded={listOpen}
+              aria-controls={listId}
+              onClick={() => setListOpen((v) => !v)}
+            >
+              {listOpen ? "Hide steps" : "Steps"}
+            </button>
+          ) : null}
+          <button type="button" className="sg-btn sg-btn--small" onClick={minimize}>
+            Minimize
+          </button>
+        </div>
+      </div>
+      <div className="sg-bd">
+        <div>
+          <p className="sg-progress-line">{progressText}</p>
+          <div
+            className="sg-bar"
+            role="progressbar"
+            aria-label="Setup progress"
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={doneN}
+            aria-valuetext={progressText}
+          >
+            <i style={{ width: `${total === 0 ? 0 : Math.round((doneN / total) * 100)}%` }} />
+          </div>
+        </div>
+        {now}
+        <ol id={listId} className="sg-steps" hidden={!showList} aria-label="Setup steps">
+          {list.map((s, n) => {
+            const status = s.done === true ? "done" : st.later.includes(s.id) ? "later" : s.done === "unknown" ? "unknown" : "todo";
+            return (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  className="sg-step"
+                  data-status={status}
+                  aria-current={current?.id === s.id ? "step" : undefined}
+                  onClick={() => openStep(s.id)}
+                >
+                  <span className="sg-dot" aria-hidden="true">
+                    {status === "done" ? "✓" : n + 1}
+                  </span>
+                  <span>{s.title}</span>
+                  {status === "done" ? (
+                    <span className="sg-tag sg-tag--soft">Done</span>
+                  ) : status === "unknown" ? (
+                    <span className="sg-tag sg-tag--soft">Not checked</span>
+                  ) : status === "later" ? (
+                    <span className="sg-tag sg-tag--soft">Later</span>
+                  ) : s.required ? (
+                    <span className="sg-tag sg-tag--req">Required</span>
+                  ) : null}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </aside>
+  );
+
+  /* ─── Overlays on the page (never block a click) ─── */
+
+  const overlays: React.ReactNode[] = [];
+  if (current && !st.minimized) {
+    if (view.phase === "find" && view.hop && !view.dir) {
+      const above = view.hop.top >= 34;
+      overlays.push(
+        <div
+          key="label"
+          className="sg-label"
+          aria-hidden="true"
+          data-setup-guide-label=""
+          style={{
+            top: above ? view.hop.top - 30 : view.hop.top + view.hop.height + 6,
+            left: Math.max(8, Math.min(view.hop.left, view.vw - 120)),
+          }}
+        >
+          {above ? "Click here ↓" : "Click here ↑"}
+        </div>,
+      );
+    }
+    if (view.phase === "fill" && view.section) {
+      const s = view.section;
+      const ring: Box = { top: s.top - RING_PAD, left: s.left - RING_PAD, width: s.width + RING_PAD * 2, height: s.height + RING_PAD * 2 };
+      const holes = view.dock ? [ring, view.dock] : [ring];
+      overlays.push(
+        <div key="fade" className="sg-fade" aria-hidden="true" data-setup-guide-fade="" style={{ clipPath: fadeClipPath(view.vw, view.vh, holes) }} />,
+        <div key="ring" className="sg-ring" aria-hidden="true" data-setup-guide-ring="" style={{ top: ring.top, left: ring.left, width: ring.width, height: ring.height }} />,
+      );
+      const noteH = noteRef.current?.offsetHeight || 140;
+      const roomAbove = ring.top - NOTE_GAP - noteH >= 8;
+      const fitsBelow = ring.top + ring.height + NOTE_GAP + noteH <= view.vh - 8;
+      const placeAbove = roomAbove || !fitsBelow;
+      const width = isPhone ? Math.max(0, view.vw - 24) : Math.max(220, Math.min(440, s.width, view.vw - 16));
+      const left = isPhone ? 12 : Math.max(8, Math.min(s.left, view.vw - width - 8));
+      const todo = Array.isArray(current.coach?.todo) ? current.coach.todo : [];
+      overlays.push(
+        <div
+          key="note"
+          ref={noteRef}
+          className="sg-note"
+          role="note"
+          aria-label={`Setup guide: ${current.title}`}
+          data-arrow={placeAbove ? "down" : "up"}
+          style={{ top: placeAbove ? ring.top - NOTE_GAP - noteH : ring.top + ring.height + NOTE_GAP, left, width }}
+        >
+          <b>{current.title}</b>
+          {current.coach?.tip ? <p>{current.coach.tip}</p> : null}
+          {todo.length > 0 ? (
+            <ol>
+              {todo.map((t, i) => (
+                <li key={i}>{t}</li>
+              ))}
+            </ol>
+          ) : null}
+        </div>,
+      );
+    }
+  }
+
+  const bodyLayer = (
+    <div data-setup-guide-root="" {...{ [OWN_ATTR]: "" }}>
+      <style>{CSS}</style>
+      <div className="sg-sr" role="status" aria-live="polite">
+        {announcement}
+      </div>
+      {overlays}
+      {layout !== "docked" ? card : null}
+      {st.minimized ? (
+        <button ref={pillRef} type="button" className="sg-pill" onClick={restore}>
+          {pillText}
+        </button>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <>
+      {createPortal(bodyLayer, document.body)}
+      {layout === "docked" && card && dockCtx?.dock ? createPortal(card, dockCtx.dock) : null}
+    </>
+  );
+}
+SetupGuide.displayName = "SetupGuide";
+
+export { SetupGuide, SetupGuideLayout };
