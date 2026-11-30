@@ -10255,7 +10255,7 @@ var CSS = `
 .sg-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0}
 @media (prefers-reduced-motion: reduce){[${ACTIVE_ATTR}="find"]{animation:none}.sg-bar > i{transition:none}}
 `;
-function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLabel, firstName }) {
+function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLabel, firstName, wayThere }) {
   const dockCtx = React46.useContext(DockContext);
   const [mounted, setMounted] = React46.useState(false);
   const isPhone = useMedia(PHONE_QUERY);
@@ -10286,6 +10286,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   }, [list, st]);
   const docked = mounted && !isPhone && !st.minimized && dockCtx !== null;
   const showTargets = mounted && current !== null && !st.minimized;
+  const menuHops = wayThere === "menu";
   const emit = React46.useCallback(
     (next) => {
       try {
@@ -10296,9 +10297,9 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     },
     [onStateChange]
   );
-  const latestRef = React46.useRef({ list, st, current, showTargets, isPhone, reduced, docked, emit });
+  const latestRef = React46.useRef({ list, st, current, showTargets, isPhone, reduced, docked, menuHops, emit });
   useIsoLayoutEffect(() => {
-    latestRef.current = { list, st, current, showTargets, isPhone, reduced, docked, emit };
+    latestRef.current = { list, st, current, showTargets, isPhone, reduced, docked, menuHops, emit };
   });
   const syncMark = React46.useCallback((el, kind) => {
     const prev = markedRef.current;
@@ -10368,7 +10369,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     let hopKey = null;
     if (step) {
       section = findGuideEl(step.section);
-      if (!section) {
+      if (!section && L.menuHops) {
         const path = Array.isArray(step.findPath) ? step.findPath : [];
         for (let i = path.length - 1; i >= 0; i--) {
           const el = findGuideEl(path[i]);
@@ -10590,7 +10591,9 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   const stepIndex = current ? list.findIndex((s) => s.id === current.id) : -1;
   let how = "";
   if (current) {
+    const find = typeof current.coach?.find === "string" ? current.coach.find.trim() : "";
     if (atFill) how = "Fill in the highlighted part of this page.";
+    else if (!menuHops) how = find !== "" ? find : '"Take me there" goes straight to it.';
     else if (view.hopKey) how = `${current.coach?.find ?? ""} Click the highlighted item.`.trim();
     else how = `${current.coach?.find ?? ""} "Take me there" goes straight to it.`.trim();
   }

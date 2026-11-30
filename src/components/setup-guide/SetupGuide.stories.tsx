@@ -197,6 +197,8 @@ interface DemoProps {
   initialPage?: Page;
   initialTab?: Tab;
   menuOpen?: boolean;
+  /** K-1731: "direct" (the component's default) or the opt-in "menu" hop-by-hop pulse. */
+  wayThere?: "direct" | "menu";
   /** Scroll the window this far down after the page loads (the "Scroll up to see it" hint). */
   scrollY?: number;
   data?: Partial<Data>;
@@ -204,7 +206,7 @@ interface DemoProps {
   unknownIds?: string[];
 }
 
-function Demo({ initialState, initialPage = "home", initialTab = "lenders", menuOpen = false, scrollY = 0, data, unknownIds = [] }: DemoProps) {
+function Demo({ initialState, initialPage = "home", initialTab = "lenders", menuOpen = false, scrollY = 0, data, unknownIds = [], wayThere }: DemoProps) {
   const [state, setState] = React.useState<SetupGuideState>(initialState);
   const [d, setD] = React.useState<Data>({ ...START, ...data });
   const [pageId, setPage] = React.useState<Page>(initialPage);
@@ -387,6 +389,7 @@ function Demo({ initialState, initialPage = "home", initialTab = "lenders", menu
       onRefresh={() => setUnknown([])}
       planLabel="Rates package"
       firstName={d.name.split(" ")[0]}
+      wayThere={wayThere}
     />
   );
 
@@ -452,11 +455,14 @@ const at = (id: string, over: Partial<SetupGuideState> = {}): SetupGuideState =>
 /** First sign-in: the welcome. Click through the whole flow from here. */
 export const Welcome: Story = {};
 
-/** Find: the menu is open and "Get Started" pulses, with "Click here". */
-export const FindMenuOpen: Story = { args: { initialState: at("license"), menuOpen: true } };
+/** K-1731, the default: away from the step's page, the card says what to do there and "Take me there" goes straight to it. Nothing in the menu pulses. */
+export const TakeMeThere: Story = { args: { initialState: at("lenders") } };
 
-/** Find, one hop earlier: the menu button pulses. */
-export const FindMenuButton: Story = { args: { initialState: at("lenders") } };
+/** Opt-in `wayThere="menu"` — Find: the menu is open and "Get Started" pulses, with "Click here". */
+export const FindMenuOpen: Story = { args: { initialState: at("license"), menuOpen: true, wayThere: "menu" } };
+
+/** Opt-in `wayThere="menu"` — Find, one hop earlier: the menu button pulses. */
+export const FindMenuButton: Story = { args: { initialState: at("lenders"), wayThere: "menu" } };
 
 /** Fill: the license section outlined with its coach note; "Done" stays off until personal NMLS is saved. */
 export const FillSection: Story = { args: { initialState: at("license"), initialPage: "setup" } };
@@ -464,8 +470,8 @@ export const FillSection: Story = { args: { initialState: at("license"), initial
 /** Fill on Settings → Lenders. */
 export const FillLenders: Story = { args: { initialState: at("lenders"), initialPage: "settings", initialTab: "lenders" } };
 
-/** Scrolled away from the pulsing menu button: "↑ Scroll up to see it". */
-export const ScrollUpHint: Story = { args: { initialState: at("lenders"), scrollY: 900 } };
+/** Opt-in `wayThere="menu"`: scrolled away from the pulsing menu button: "↑ Scroll up to see it". */
+export const ScrollUpHint: Story = { args: { initialState: at("lenders"), scrollY: 900, wayThere: "menu" } };
 
 /** Minimized to the corner button. */
 export const Minimized: Story = { args: { initialState: at("license", { minimized: true }) } };

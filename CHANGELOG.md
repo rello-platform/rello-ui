@@ -5,6 +5,23 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.51.0 — 2026-11-30
+
+**Setup Guide: "Take me there" goes straight there** (PFP GATEWAY K-1731)
+
+- New prop `wayThere?: "direct" | "menu"` on `<SetupGuide>` (`type SetupGuideWayThere`, exported from `/client`).
+- `"direct"` is the default. Away from a step's page, nothing in the app's menu pulses and there is no "Click here"
+  label. The card shows the step's `coach.find` as written (write it as what to do on arrival), and "Take me there"
+  calls `onNavigate(href)`. When the page's `section` appears, it is outlined with the coach note, as before.
+- `"menu"` keeps the original Find phase: `findPath` pulsed hop by hop, "Click here", "Click the highlighted item."
+- Why: Kelly's first real walk (PathfinderPro, 2026-11-30). The pulse sent him through the menu to a page that looked
+  like the one he was on. Kelly: "That is confusing."
+- Consumers: PathfinderPro only (code search across every app repo, 2026-11-30), so the new default changes no other app.
+  `findPath` stays in the step type; it is read only in `"menu"` mode.
+- Correction to the v2.49.0 entry below: with two or more plain-string `missing` items, v2.49.0 renders each one as a
+  button, joined by ", " and " and " ("Still needed: A and B." with A and B as buttons). It is not "the same sentence as
+  before", which had no buttons (a5-1110B point 5).
+
 ## v2.50.0 — 2026-11-30
 
 **Email: the signer's photo, and a header that never says the sender's name twice** (TRANS-EMAIL 731)
