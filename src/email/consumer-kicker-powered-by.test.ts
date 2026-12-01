@@ -11,6 +11,7 @@ import {
 import { baselineInput, sha256 } from "../test/email-logo-baseline";
 import { V238_SLUGS, v238Cases } from "../test/email-v238-cases";
 import { asLegacyBrand, asLegacyRender } from "../test/legacy-brand";
+import { asBeforeLogoStrip } from "../test/before-logo-strip";
 import { PLATFORM_BRAND } from "@rello-platform/slugs";
 import { ANY_PLATFORM_NAME } from "../test/legacy-brand";
 
@@ -241,7 +242,7 @@ describe("byte-for-byte against v2.38.0 (19f04a9)", () => {
     expect(cases.length).toBe(V238_SLUGS.length * 2 * 9);
     for (const c of cases) {
       const r = renderRelloEmail(c.input);
-      expect(sha256(asLegacyBrand(r.html)), `${c.id} html`).toBe(renders[c.id].html);
+      expect(sha256(asLegacyBrand(asBeforeLogoStrip(r.html))), `${c.id} html`).toBe(renders[c.id].html);
       expect(sha256(asLegacyBrand(r.text)), `${c.id} text`).toBe(renders[c.id].text);
     }
   });
@@ -256,7 +257,7 @@ describe("byte-for-byte against v2.38.0 (19f04a9)", () => {
     expect(cases.length).toBe(V238_SLUGS.length * 2);
     for (const c of cases) {
       const r = renderRelloEmail(c.input);
-      expect(sha256(asLegacyBrand(r.html)), `${c.id} html`).toBe(renders[c.id].html);
+      expect(sha256(asLegacyBrand(asBeforeLogoStrip(r.html))), `${c.id} html`).toBe(renders[c.id].html);
       expect(sha256(asLegacyBrand(r.text)), `${c.id} text`).toBe(renders[c.id].text);
     }
   });
@@ -264,7 +265,7 @@ describe("byte-for-byte against v2.38.0 (19f04a9)", () => {
   it("the check can fail: the default consumer render no longer hashes as at v2.38.0", () => {
     const c = v238Cases().find((x) => x.id === "home-ready|consumer|pinned")!;
     const r = renderRelloEmail(baselineInput("home-ready", "consumer"));
-    expect(sha256(asLegacyBrand(r.html))).not.toBe(renders[c.id].html);
+    expect(sha256(asLegacyBrand(asBeforeLogoStrip(r.html)))).not.toBe(renders[c.id].html);
     expect(sha256(asLegacyBrand(r.text))).not.toBe(renders[c.id].text);
   });
 });

@@ -168,7 +168,10 @@ export interface RelloEmailBrand {
    * through to `companyName`, then `signer.name`, the same name in the HTML and the text part.
    */
   name: string;
-  /** Drawn only when a clean https URL whose path ends .png, .jpg, .jpeg or .gif; else the name is the header text. */
+  /**
+   * Drawn only when a clean https URL whose path ends .png, .jpg, .jpeg or .gif; else the name is the header text.
+   * v2.52.0: drawn on a white strip at the top of the card, above the coloured band.
+   */
   logoUrl?: string | null;
   /** Header band and button color when a #rgb/#rrggbb hex, darkened as needed; else the neutral default. */
   primary?: string | null;
@@ -1046,28 +1049,52 @@ export function renderRelloEmail(input: RelloEmailInput): RenderedRelloEmail {
   // ── HTML ──────────────────────────────────────────────────────────────────
   const rows: string[] = [];
 
-  rows.push(
-    `<tr><td align="center" bgcolor="${color}" style="background:${color};padding:30px 32px 26px;color:#ffffff;border-radius:10px 10px 0 0;">` +
-      (brand
-        ? logoUrl
-          ? // A brand logo's shape is unknown: a width attribute only (no height), so
-            // Outlook scales it in proportion; the style caps it at 200×64 elsewhere.
-            // A distorted logo is worse than a large one (KA ruling, prompt 110).
-            `<img src="${e(logoUrl)}" width="200" alt="${e(logoAlt)}" style="display:block;margin:0 auto 12px;max-width:200px;max-height:64px;height:auto;border:0;outline:none;text-decoration:none;">`
-          : logoAlt
+  // v2.52.0 (TRANS-EMAIL 746; Kelly 2026-11-30: "I like when the logo is at the top"): a brand's logo
+  // sits on its own white strip at the top of the card, above the coloured band. Most lender logos are
+  // a dark mark on a clear background, which reads badly on a dark brand colour. The white is a fixed
+  // bgcolor + background, never transparent. The band below keeps the kicker and headline and loses its
+  // rounded top (the strip carries it). No brand (the app's own logo), admin mail (brand is null there)
+  // and a brand with no usable logo render every byte as at v2.51.0. The text part never changes.
+  if (brand && logoUrl) {
+    rows.push(
+      `<tr><td align="center" bgcolor="${WHITE}" style="background:${WHITE};padding:24px 32px 20px;border-radius:10px 10px 0 0;">` +
+        // A brand logo's shape is unknown: a width attribute only (no height), so
+        // Outlook scales it in proportion; the style caps it at 200×64 elsewhere.
+        // A distorted logo is worse than a large one (KA ruling, prompt 110).
+        `<img src="${e(logoUrl)}" width="200" alt="${e(logoAlt)}" style="display:block;margin:0 auto;max-width:200px;max-height:64px;height:auto;border:0;outline:none;text-decoration:none;">` +
+        `</td></tr>`,
+      kicker || headline
+        ? `<tr><td align="center" bgcolor="${color}" style="background:${color};padding:26px 32px;color:#ffffff;">` +
+            (kicker
+              ? `<div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#ffffff;">${ew(kicker)}</div>`
+              : "") +
+            (headline
+              ? `<div style="font-size:25px;font-weight:700;margin-top:${kicker ? "10px" : "0"};line-height:1.25;color:#ffffff;">${ew(headline)}</div>`
+              : "") +
+            `</td></tr>`
+        : // Nothing to print on the band (a nameless brand, no company, no headline): the brand colour
+          // stays as a thin rule under the strip.
+          `<tr><td align="center" bgcolor="${color}" height="6" style="background:${color};height:6px;line-height:6px;font-size:0;">&nbsp;</td></tr>`,
+    );
+  } else {
+    rows.push(
+      `<tr><td align="center" bgcolor="${color}" style="background:${color};padding:30px 32px 26px;color:#ffffff;border-radius:10px 10px 0 0;">` +
+        (brand
+          ? logoAlt
             ? `<div style="font-size:22px;font-weight:700;color:#ffffff;margin:0 0 10px;">${ew(logoAlt)}</div>`
             : ""
-        : logoUrl
-          ? `<img src="${e(logoUrl)}" width="96" height="96" alt="${e(logoAlt)}" style="display:block;margin:0 auto 12px;width:96px;height:96px;border:0;outline:none;text-decoration:none;">`
-          : `<div style="font-size:22px;font-weight:700;color:#ffffff;margin:0 0 10px;">${ew(logoAlt)}</div>`) +
-      (kicker
-        ? `<div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#ffffff;">${ew(kicker)}</div>`
-        : "") +
-      (headline
-        ? `<div style="font-size:25px;font-weight:700;margin-top:10px;line-height:1.25;color:#ffffff;">${ew(headline)}</div>`
-        : "") +
-      `</td></tr>`,
-  );
+          : logoUrl
+            ? `<img src="${e(logoUrl)}" width="96" height="96" alt="${e(logoAlt)}" style="display:block;margin:0 auto 12px;width:96px;height:96px;border:0;outline:none;text-decoration:none;">`
+            : `<div style="font-size:22px;font-weight:700;color:#ffffff;margin:0 0 10px;">${ew(logoAlt)}</div>`) +
+        (kicker
+          ? `<div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#ffffff;">${ew(kicker)}</div>`
+          : "") +
+        (headline
+          ? `<div style="font-size:25px;font-weight:700;margin-top:10px;line-height:1.25;color:#ffffff;">${ew(headline)}</div>`
+          : "") +
+        `</td></tr>`,
+    );
+  }
 
   if (badgeLabel || detail) {
     rows.push(

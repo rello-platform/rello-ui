@@ -156,7 +156,10 @@ interface RelloEmailBrand {
      * through to `companyName`, then `signer.name`, the same name in the HTML and the text part.
      */
     name: string;
-    /** Drawn only when a clean https URL whose path ends .png, .jpg, .jpeg or .gif; else the name is the header text. */
+    /**
+     * Drawn only when a clean https URL whose path ends .png, .jpg, .jpeg or .gif; else the name is the header text.
+     * v2.52.0: drawn on a white strip at the top of the card, above the coloured band.
+     */
     logoUrl?: string | null;
     /** Header band and button color when a #rgb/#rrggbb hex, darkened as needed; else the neutral default. */
     primary?: string | null;

@@ -16,6 +16,7 @@ import {
 } from "./index";
 import { BASELINE_AUDIENCES, asBeforeV240, baselineInput, cutLogo, hasNewTokens, sha256 } from "../test/email-logo-baseline";
 import { asLegacyBrand, asLegacyRender } from "../test/legacy-brand";
+import { asBeforeLogoStrip } from "../test/before-logo-strip";
 import { FIXTURE_SLUGS } from "../test/fixture-slugs";
 import { PLATFORM_BRAND } from "@rello-platform/slugs";
 
@@ -41,9 +42,9 @@ function branded(app: PlatformSlug, brand: RelloEmailBrand | null | undefined, a
   return { ...baselineInput(app, audience), brand };
 }
 
-/** The header cell: from the first <td> to its close. */
+/** The header cell: from the first <td> to its close. A v2.52.0 logo strip is mapped back onto the band first. */
 function header(html: string): string {
-  const m = html.match(/<tr><td align="center" bgcolor="[^"]+"[^>]*>(.*?)<\/td><\/tr>/);
+  const m = asBeforeLogoStrip(html).match(/<tr><td align="center" bgcolor="[^"]+"[^>]*>(.*?)<\/td><\/tr>/);
   if (!m) throw new Error("no header");
   return m[1];
 }
@@ -57,7 +58,7 @@ function headerImg(html: string): Record<string, string> | null {
 }
 
 function headerBand(html: string): string {
-  const m = html.match(/<tr><td align="center" bgcolor="(#[0-9a-f]{6})"/);
+  const m = asBeforeLogoStrip(html).match(/<tr><td align="center" bgcolor="(#[0-9a-f]{6})"/);
   if (!m) throw new Error("no header band");
   return m[1];
 }
