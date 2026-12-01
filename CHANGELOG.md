@@ -5,6 +5,29 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.53.0 — 2026-12-01
+
+**Setup Guide: "Close guide" when every step is done, and reopen from the account menu** (PFP D-25, pattern rule L25)
+
+- When EVERY step is done (every `done === true`), the header button reads "Close guide" instead of "Minimize". It
+  removes the guide at once (no card, no corner button, the docked column goes away) and calls the new optional
+  `onClose({ allDone })`. Escape does the same on a finished guide. A step put off with "Do this later", or one the app
+  couldn't check, is not done, so those guides keep "Minimize" as before.
+- Reopen: an app opens the guide again, whatever its saved state, with `open` (controlled), `onOpenChange` (called with
+  `false` when the reopened guide is dismissed), `openerRef` (where focus goes back to; omitted, the guide remembers what
+  had focus when it opened) and `reopenedExit` (`"minimize"` by default, or `"close"`: what the button and Escape do on a
+  reopened guide that is not finished). Reopened, the card lists every step with its done mark in words (Done, Not done,
+  Not checked, Later, plus Required) and a link to the step's page; a plain left click goes through `onNavigate(href)`.
+  Focus moves into the guide when it opens and returns to the opener when it is dismissed. The polite announcement
+  says when the guide opened and when it closed.
+- New exported types: `SetupGuideCloseInfo`, `SetupGuideReopenedExit` (from `@rello-platform/ui/client`, beside
+  `SetupGuide`).
+- Unchanged: a caller that passes none of the new props renders byte for byte as in v2.52.0 in every state that is not
+  "every step done" (the all-done "Minimize" becomes "Close guide" for every app, Kelly's ruling). Pinned by
+  `src/components/setup-guide/SetupGuide.compat.test.tsx`, whose snapshots were written from v2.52.0 before the change.
+- Known follow-up, not in this release: a reopened, unfinished guide that is minimized does not announce "Setup guide
+  minimized" (DISCOVERED-RELLO-UI-SETUP-GUIDE-REOPENED-MINIMIZE-NOT-ANNOUNCED-261201).
+
 ## v2.52.0 — 2026-12-01
 
 **Email: a brand's logo sits on a white strip at the top** (TRANS-EMAIL 746)

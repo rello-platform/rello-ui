@@ -204,15 +204,35 @@ interface DemoProps {
   data?: Partial<Data>;
   /** Steps the fake app "couldn't check". */
   unknownIds?: string[];
+  /** D-25: start with the guide reopened, as if "Setup guide" had just been chosen in the account menu. */
+  initialOpen?: boolean;
+  /** D-25: what ends a reopened guide that isn't finished (default "minimize"). */
+  reopenedExit?: "minimize" | "close";
 }
 
-function Demo({ initialState, initialPage = "home", initialTab = "lenders", menuOpen = false, scrollY = 0, data, unknownIds = [], wayThere }: DemoProps) {
+function Demo({
+  initialState,
+  initialPage = "home",
+  initialTab = "lenders",
+  menuOpen = false,
+  scrollY = 0,
+  data,
+  unknownIds = [],
+  wayThere,
+  initialOpen = false,
+  reopenedExit,
+}: DemoProps) {
   const [state, setState] = React.useState<SetupGuideState>(initialState);
   const [d, setD] = React.useState<Data>({ ...START, ...data });
   const [pageId, setPage] = React.useState<Page>(initialPage);
   const [tab, setTab] = React.useState<Tab>(initialTab);
   const [menu, setMenu] = React.useState(menuOpen);
   const [unknown, setUnknown] = React.useState<string[]>(unknownIds);
+  /** D-25: the app's own flag for "the guide is open again", set by the account menu's "Setup guide" item. */
+  const [guideOpen, setGuideOpen] = React.useState(initialOpen);
+  /** D-25: what the app recorded from onClose (a real app saves it so a finished guide stays away on later loads). */
+  const [closedNote, setClosedNote] = React.useState<string | null>(null);
+  const menuButtonRef = React.useRef<HTMLButtonElement | null>(null);
   const steps = React.useMemo(() => buildSteps(d, unknown), [d, unknown]);
   const set = <K extends keyof Data>(k: K, v: Data[K]) => setD((prev) => ({ ...prev, [k]: v }));
 
@@ -390,6 +410,11 @@ function Demo({ initialState, initialPage = "home", initialTab = "lenders", menu
       planLabel="Rates package"
       firstName={d.name.split(" ")[0]}
       wayThere={wayThere}
+      open={guideOpen}
+      onOpenChange={setGuideOpen}
+      onClose={({ allDone }) => setClosedNote(allDone ? "Guide closed after every step was done." : "Guide closed before every step was done.")}
+      openerRef={menuButtonRef}
+      reopenedExit={reopenedExit}
     />
   );
 
@@ -397,11 +422,17 @@ function Demo({ initialState, initialPage = "home", initialTab = "lenders", menu
     <div style={{ background: C.bg, color: C.text, minHeight: "100vh", fontFamily: "system-ui, -apple-system, sans-serif" }}>
       <SetupGuideLayout guide={guide}>
         <div style={{ position: "relative", background: C.card, borderBottom: `1px solid ${C.border}`, minHeight: 56, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 16, padding: "0 16px" }}>
+          {closedNote ? (
+            <span role="status" style={{ marginRight: "auto", fontSize: 13, color: C.text2 }}>
+              {closedNote}
+            </span>
+          ) : null}
           <button type="button" style={{ ...btn, border: 0, color: C.brand }}>
             Upgrade
           </button>
           <button
             type="button"
+            ref={menuButtonRef}
             data-guide="menu"
             aria-label="Account menu"
             aria-expanded={menu}
@@ -425,6 +456,18 @@ function Demo({ initialState, initialPage = "home", initialTab = "lenders", menu
                   {label}
                 </button>
               ))}
+              {/* D-25 (L25): the guide can always be opened again from here, listing every step with its link. */}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setGuideOpen(true);
+                  setMenu(false);
+                }}
+                style={{ ...btn, display: "flex", alignItems: "center", width: "100%", border: 0, borderTop: `1px solid ${C.border}`, borderRadius: 0, textAlign: "left", fontWeight: 500 }}
+              >
+                Setup guide
+              </button>
             </div>
           ) : null}
         </div>
@@ -479,4 +522,32 @@ export const Minimized: Story = { args: { initialState: at("license", { minimize
 /** The app couldn't read a step: neither done nor not done, with Retry. */
 export const CouldNotCheck: Story = {
   args: { initialState: at("license"), initialPage: "setup", unknownIds: ["license"] },
+};
+
+/** Every step filled in: the "You're all set" card, and the button says "Close guide" instead of "Minimize" (D-25). */
+export const AllDone: Story = {
+  args: {
+    initialState: at("license", { currentStepId: null }),
+    data: { nmls: "2847391", lenders: ["Orion Lending"], pay: "1.0", reviewed: true, preset: "Refinance", sig: "Classic" },
+  },
+};
+
+/** D-25: the account menu is open with its "Setup guide" item. The guide is minimized; choosing the item opens it again with every step as a link. */
+export const ReopenFromMenu: Story = { args: { initialState: at("lenders", { minimized: true }), menuOpen: true } };
+
+/** D-25: reopened and not finished. Every step with its done mark in words and a link; the button is "Minimize" (the default). */
+export const ReopenedUnfinished: Story = { args: { initialState: at("lenders", { minimized: true }), initialOpen: true } };
+
+/** D-25: reopened and not finished, with `reopenedExit="close"`: the button is "Close guide". */
+export const ReopenedUnfinishedClosesOnExit: Story = {
+  args: { initialState: at("lenders", { minimized: true }), initialOpen: true, reopenedExit: "close" },
+};
+
+/** D-25: reopened and finished: "You're all set", every step Done with its link, and "Close guide". Escape closes it and focus returns to the account menu. */
+export const ReopenedAllDone: Story = {
+  args: {
+    initialState: at("license", { currentStepId: null }),
+    initialOpen: true,
+    data: { nmls: "2847391", lenders: ["Orion Lending"], pay: "1.0", reviewed: true, preset: "Refinance", sig: "Classic" },
+  },
 };
