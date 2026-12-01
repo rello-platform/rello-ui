@@ -5,6 +5,26 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.52.0 — 2026-12-01
+
+**Email: a brand's logo sits on a white strip at the top** (TRANS-EMAIL 746)
+
+- Consumer and pro mail under a `brand` with a usable logo (the same rule as before: a clean https URL whose path ends
+  .png/.jpg/.jpeg/.gif) now draw that logo on its own white strip at the top of the card, centred, with the same
+  200×64 caps. The coloured band below it keeps the kicker and headline, and the strip takes over its rounded top.
+  If there is nothing to print on the band (a nameless brand, no company, no headline), the brand colour stays as a
+  6 px rule.
+- Why: Kelly (2026-11-30), on PreQual Pro's sign-in email: "I like when the logo is at the top". Most lender logos
+  are a dark mark on a clear background, and those read badly on a dark brand colour.
+- The strip is a fixed white (`bgcolor` and `background`), never transparent. Clients that keep author colours
+  (Gmail web; Apple Mail, as generally reported for email with explicit colours; not device-tested) show it white. Clients that recolour light backgrounds in dark
+  mode (the Gmail apps, Outlook) may darken the strip as they darken the rest of the card. Images are not
+  recoloured, so a logo saved with its own white background stays readable everywhere.
+- Unchanged, byte for byte against v2.51.0: no brand (the app's own logo), admin mail, a brand with no usable logo
+  (the name as text on the band), and every text part. Pinned by `src/email/logo-strip.test.ts` against
+  `fixtures/v2.51.0-before-logo-strip.json`. The older hash baselines map the strip back with
+  `src/test/before-logo-strip.ts`. That equality proves the strip is the only difference.
+
 ## v2.51.0 — 2026-11-30
 
 **Setup Guide: "Take me there" goes straight there** (PFP GATEWAY K-1731)
