@@ -198,6 +198,17 @@ describe("ImageCropUpload — zoom by keyboard changes the crop", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it("key repeat: two presses before a re-render take two steps (found driving Storybook in Chrome)", async () => {
+    const { pick } = setup();
+    await pick(png());
+    const slider = screen.getByRole("slider", { name: "Zoom" });
+    act(() => {
+      slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    expect(slider).toHaveAttribute("aria-valuenow", "1.1");
+  });
+
   it("End and Home reach the ends of the range", async () => {
     const { pick } = setup();
     await pick(png());

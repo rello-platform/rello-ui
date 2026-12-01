@@ -512,8 +512,11 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
     }
   };
 
+  // The latest zoom, read by every key press: two presses before a re-render (key repeat) each take a step.
+  const zoomRef = React.useRef(ZOOM_MIN);
   const setZoomTo = (z: number) => {
     const nz = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Number.isFinite(z) ? z : ZOOM_MIN)) * 100) / 100;
+    zoomRef.current = nz;
     setZoom(nz);
     setPos((p) => clampOffset(g, facts, nz, p.x, p.y));
   };
@@ -617,7 +620,7 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
               const step = ({ ArrowLeft: -ZOOM_STEP, ArrowDown: -ZOOM_STEP, ArrowRight: ZOOM_STEP, ArrowUp: ZOOM_STEP, PageDown: -0.25, PageUp: 0.25 } as Record<string, number>)[e.key];
               if (step === undefined) return;
               e.preventDefault();
-              setZoomTo(zoom + step);
+              setZoomTo(zoomRef.current + step);
             }}
           >
             <span aria-hidden="true" className="icu-rail" />
