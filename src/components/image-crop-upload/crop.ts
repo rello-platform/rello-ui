@@ -1,0 +1,157 @@
+/**
+ * The crop arithmetic, ported from PathfinderPro's email-signature crop dialog (ImageUpload.tsx `cropGeometry`,
+ * `clampOffset`, `choiceFrom`) and its normaliser (normalise-image.ts `cropRect`, `destRect`). PFP's two fixed kinds
+ * (headshot 400 × 400 JPEG, logo 320 × 80 PNG) become the caller's output size; for those two sizes every number below
+ * is PFP's (crop.test.ts carries PFP's own cases).
+ *
+ * Cropping changes the shape only: it never stretches (one scale for both axes) and adds no detail.
+ *
+ * Internal to <ImageCropUpload>: exported from neither package entry.
+ */
+import type { ImageCropFacts, ImageCropType } from "./image-facts";
+
+/** The size and kind of image the caller stores. */
+export interface ImageCropOutput {
+  /** Stored width in pixels (a whole number, 1–4096). */
+  width: number;
+  /** Stored height in pixels (a whole number, 1–4096). */
+  height: number;
+  /** The shape's word in the window's output line, e.g. "horizontal" → "Output: 320×80px (horizontal)". */
+  shape: string;
+  /**
+   * The stored type. "image/png" (default) keeps transparency and places the crop left-aligned, centred vertically
+   * (PFP's logo). "image/jpeg" draws on white at quality 0.9, centred (PFP's headshot).
+   */
+  type?: ImageCropType;
+  /** Draw the crop window as a circle (a headshot shown round). The stored image is still the full rectangle. */
+  round?: boolean;
+}
+
+export interface CropChoice {
+  /** Width ÷ height of the crop: the output's shape. */
+  aspect: number;
+  /** 1 = the largest crop of that shape that fits; up to 3 = a third of that, closer in. */
+  zoom: number;
+  /** The crop's centre as a fraction of the image (0–1 each). */
+  centerX: number;
+  centerY: number;
+}
+
+export interface SourceRect {
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+}
+
+export interface DestRect {
+  dx: number;
+  dy: number;
+  dw: number;
+  dh: number;
+  width: number;
+  height: number;
+}
+
+export const ZOOM_MIN = 1;
+export const ZOOM_MAX = 3;
+export const VIEW_HEIGHT = 300;
+export const OUTPUT_MAX_SIDE = 4096;
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
+
+/** The output size as whole pixels in 1–4096 (a NaN, negative or fractional prop never reaches a canvas). */
+export function outputSize(o: Pick<ImageCropOutput, "width" | "height">): { width: number; height: number } {
+  const side = (v: number) => Math.round(clamp(v, 1, OUTPUT_MAX_SIDE));
+  return { width: side(o.width), height: side(o.height) };
+}
+
+export function outputAspect(o: Pick<ImageCropOutput, "width" | "height">): number {
+  const s = outputSize(o);
+  return s.width / s.height;
+}
+
+/** The source rectangle for a crop choice: the requested shape, inside the image, never stretched (PFP `cropRect`). */
+export function cropRect(facts: Pick<ImageCropFacts, "width" | "height">, choice: CropChoice): SourceRect {
+  const aspect = clamp(choice.aspect, 0.25, 8);
+  const zoom = clamp(choice.zoom, ZOOM_MIN, ZOOM_MAX);
+  let sw: number;
+  let sh: number;
+  if (facts.width / facts.height > aspect) {
+    sh = facts.height;
+    sw = facts.height * aspect;
+  } else {
+    sw = facts.width;
+    sh = facts.width / aspect;
+  }
+  sw /= zoom;
+  sh /= zoom;
+  const cx = clamp(choice.centerX, 0, 1) * facts.width;
+  const cy = clamp(choice.centerY, 0, 1) * facts.height;
+  const sx = clamp(cx - sw / 2, 0, facts.width - sw);
+  const sy = clamp(cy - sh / 2, 0, facts.height - sh);
+  return { sx, sy, sw, sh };
+}
+
+/**
+ * Where the crop lands in the stored image (PFP `destRect`): fitted inside the output with one scale. A PNG sits
+ * left-aligned and centred vertically (PFP's logo box); a JPEG is centred. When the crop has the output's shape (the
+ * window always asks for that) it fills the output exactly, as PFP's headshot and logo do.
+ */
+export function destRect(output: ImageCropOutput, src: SourceRect): DestRect {
+  const { width, height } = outputSize(output);
+  const scale = Math.min(width / src.sw, height / src.sh);
+  const dw = src.sw * scale;
+  const dh = src.sh * scale;
+  const dx = (output.type ?? "image/png") === "image/png" ? 0 : (width - dw) / 2;
+  return { dx, dy: (height - dh) / 2, dw, dh, width, height };
+}
+
+export interface CropGeometry {
+  /** The crop window drawn over the image (CSS px). */
+  ww: number;
+  wh: number;
+  /** The image's scale at zoom 1: the smallest that covers the window. */
+  base: number;
+}
+
+/** The window's size in the view and the image's base scale (PFP `cropGeometry`, the output's shape for the kind's). */
+export function cropGeometry(output: ImageCropOutput, facts: Pick<ImageCropFacts, "width" | "height">, viewWidth: number): CropGeometry {
+  const aspect = outputAspect(output);
+  const room = Math.max(120, (Number.isFinite(viewWidth) && viewWidth > 0 ? viewWidth : 400) - 48);
+  // PFP: 220 px for the square headshot, 320 px for the wide logo.
+  let ww = Math.min(room, aspect <= 1 ? 220 : 320);
+  let wh = ww / aspect;
+  if (wh > VIEW_HEIGHT - 40) {
+    wh = VIEW_HEIGHT - 40;
+    ww = wh * aspect;
+  }
+  const base = Math.max(ww / facts.width, wh / facts.height);
+  return { ww, wh, base };
+}
+
+/** Keeps the window covered: the image can't be dragged so far that an edge shows inside it (PFP `clampOffset`). */
+export function clampOffset(g: CropGeometry, facts: Pick<ImageCropFacts, "width" | "height">, zoom: number, x: number, y: number): { x: number; y: number } {
+  const mx = Math.max(0, (facts.width * g.base * zoom - g.ww) / 2);
+  const my = Math.max(0, (facts.height * g.base * zoom - g.wh) / 2);
+  const c = (v: number, m: number) => (Number.isFinite(v) ? Math.max(-m, Math.min(m, v)) : 0);
+  return { x: c(x, mx), y: c(y, my) };
+}
+
+/** The window's position and zoom as the normaliser's choice (PFP `choiceFrom`). */
+export function choiceFrom(
+  output: ImageCropOutput,
+  facts: Pick<ImageCropFacts, "width" | "height">,
+  g: CropGeometry,
+  zoom: number,
+  x: number,
+  y: number,
+): CropChoice {
+  const s = g.base * zoom;
+  return {
+    aspect: outputAspect(output),
+    zoom,
+    centerX: (facts.width / 2 - x / s) / facts.width,
+    centerY: (facts.height / 2 - y / s) / facts.height,
+  };
+}
