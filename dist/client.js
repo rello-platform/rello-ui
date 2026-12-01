@@ -10255,13 +10255,36 @@ var CSS = `
 .sg-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0}
 @media (prefers-reduced-motion: reduce){[${ACTIVE_ATTR}="find"]{animation:none}.sg-bar > i{transition:none}}
 `;
-function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLabel, firstName, wayThere }) {
+var CSS_REOPENED = `
+a.sg-step{text-decoration:none}
+a.sg-step .sg-step-title{text-decoration:underline;text-underline-offset:2px}
+.sg-tags{margin-left:auto;flex:none;display:inline-flex;gap:8px;align-items:center}
+.sg-tags .sg-tag{margin-left:0}
+`;
+var FOCUS_HISTORY = 5;
+function SetupGuide({
+  steps,
+  state,
+  onStateChange,
+  onNavigate,
+  onRefresh,
+  planLabel,
+  firstName,
+  wayThere,
+  onClose,
+  open,
+  onOpenChange,
+  openerRef,
+  reopenedExit
+}) {
   const dockCtx = React46.useContext(DockContext);
   const [mounted, setMounted] = React46.useState(false);
   const isPhone = useMedia(PHONE_QUERY);
   const reduced = useMedia(REDUCED_QUERY);
   const [listOpen, setListOpen] = React46.useState(false);
   const [view, setView] = React46.useState(EMPTY_VIEW);
+  const [closed, setClosed] = React46.useState(false);
+  const [dismissed, setDismissed] = React46.useState(false);
   const cardRef = React46.useRef(null);
   const pillRef = React46.useRef(null);
   const headingRef = React46.useRef(null);
@@ -10270,6 +10293,9 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   const scrolledForRef = React46.useRef(null);
   const frameRef = React46.useRef(null);
   const focusNextRef = React46.useRef(null);
+  const prevOpenRef = React46.useRef(false);
+  const focusHistoryRef = React46.useRef([]);
+  const openerCandidatesRef = React46.useRef([]);
   const stuckHrefRef = React46.useRef(null);
   const aliveRef = React46.useRef(false);
   const listId = React46.useId();
@@ -10284,8 +10310,12 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     const nextId = nextSetupStep(list, { ...st, currentStepId: null });
     return nextId === null ? null : list.find((s) => s.id === nextId) ?? null;
   }, [list, st]);
-  const docked = mounted && !isPhone && !st.minimized && dockCtx !== null;
-  const showTargets = mounted && current !== null && !st.minimized;
+  const allDone = list.length > 0 && list.every((s) => s.done === true);
+  const reopened = open === true && !dismissed;
+  const hidden = closed && !reopened;
+  const minimized = st.minimized && !reopened;
+  const docked = mounted && !isPhone && !minimized && !hidden && dockCtx !== null;
+  const showTargets = mounted && current !== null && !minimized && !hidden;
   const menuHops = wayThere === "menu";
   const emit = React46.useCallback(
     (next) => {
@@ -10483,15 +10513,53 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     return () => dockCtx.setWantsDock(false);
   }, [dockCtx]);
   React46.useEffect(() => {
+    if (typeof document === "undefined") return void 0;
+    const onFocusIn = (e) => {
+      const t = e.target;
+      if (!(t instanceof HTMLElement) || t === document.body || t.closest(`[${OWN_ATTR}]`)) return;
+      const rest = focusHistoryRef.current.filter((x) => x !== t);
+      rest.push(t);
+      focusHistoryRef.current = rest.slice(-FOCUS_HISTORY);
+    };
+    document.addEventListener("focusin", onFocusIn, true);
+    return () => document.removeEventListener("focusin", onFocusIn, true);
+  }, []);
+  useIsoLayoutEffect(() => {
+    const isOpen = open === true;
+    if (isOpen && !prevOpenRef.current) {
+      setClosed(false);
+      setDismissed(false);
+      const active = typeof document !== "undefined" ? document.activeElement : null;
+      const candidates = [];
+      if (active instanceof HTMLElement && active !== document.body && !active.closest(`[${OWN_ATTR}]`)) candidates.push(active);
+      for (const el of [...focusHistoryRef.current].reverse()) if (!candidates.includes(el)) candidates.push(el);
+      openerCandidatesRef.current = candidates;
+      focusNextRef.current = "reopen";
+    }
+    if (!isOpen) setDismissed((was) => was ? false : was);
+    prevOpenRef.current = isOpen;
+  }, [open]);
+  React46.useEffect(() => {
     const target = focusNextRef.current;
     if (!target) return void 0;
-    if (target === "pill" ? !st.minimized : st.minimized) return void 0;
+    const waiting = target === "pill" ? !st.minimized : target === "card" ? st.minimized : target === "reopen" ? !reopened : reopened;
+    if (waiting) return void 0;
+    if (target === "reopen" && list.length === 0) return void 0;
+    if (target === "opener" && !openerRef?.current && openerCandidatesRef.current.length === 0) {
+      focusNextRef.current = null;
+      return void 0;
+    }
+    const resolveOpener = () => {
+      const passed = openerRef?.current ?? null;
+      if (passed && passed.isConnected) return passed;
+      return openerCandidatesRef.current.find((el) => el.isConnected) ?? null;
+    };
     let frame = null;
     let attempts = 0;
     const attempt = () => {
       frame = null;
-      const el = target === "pill" ? pillRef.current : headingRef.current;
-      if (el && !inHiddenDock(el)) {
+      const el = target === "pill" ? pillRef.current : target === "opener" ? resolveOpener() : headingRef.current;
+      if (el && (target === "opener" || !inHiddenDock(el))) {
         el.focus();
         if (document.activeElement === el) {
           focusNextRef.current = null;
@@ -10501,7 +10569,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
       attempts += 1;
       if (attempts >= FOCUS_ATTEMPTS) {
         focusNextRef.current = null;
-        console.warn("[SetupGuide] could not move focus after minimize/restore", { target });
+        console.warn("[SetupGuide] could not move focus after minimize/restore/reopen", { target });
         return;
       }
       if (typeof window.requestAnimationFrame === "function") frame = { id: window.requestAnimationFrame(attempt), raf: true };
@@ -10550,6 +10618,45 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     focusNextRef.current = "card";
     emit({ ...st, minimized: false });
   };
+  const notifyOpenChange = (next) => {
+    try {
+      onOpenChange?.(next);
+    } catch (err) {
+      console.error("[SetupGuide] onOpenChange threw", { next, err });
+    }
+  };
+  const closeGuide = () => {
+    setListOpen(false);
+    setClosed(true);
+    if (reopened) {
+      setDismissed(true);
+      focusNextRef.current = "opener";
+      notifyOpenChange(false);
+    }
+    try {
+      onClose?.({ allDone });
+    } catch (err) {
+      console.error("[SetupGuide] onClose threw", { allDone, err });
+    }
+  };
+  const minimizeReopened = () => {
+    setListOpen(false);
+    setDismissed(true);
+    focusNextRef.current = "opener";
+    notifyOpenChange(false);
+    emit({ ...st, minimized: true });
+  };
+  const closesGuide = allDone || reopened && reopenedExit === "close";
+  const exitGuide = () => {
+    if (closesGuide) closeGuide();
+    else if (reopened) minimizeReopened();
+    else minimize();
+  };
+  const onStepLink = (e, step) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    takeMeThere(step);
+  };
   const retry = () => {
     try {
       onRefresh?.();
@@ -10597,9 +10704,10 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     else if (view.hopKey) how = `${current.coach?.find ?? ""} Click the highlighted item.`.trim();
     else how = `${current.coach?.find ?? ""} "Take me there" goes straight to it.`.trim();
   }
-  const announcement = !st.started ? "" : current ? `Step ${stepIndex + 1} of ${total}: ${current.title}. ${how}` : "Setup finished.";
+  const stepAnnouncement = !st.started ? "" : current ? `Step ${stepIndex + 1} of ${total}: ${current.title}. ${how}` : "Setup finished.";
+  const announcement = hidden ? "Setup guide closed." : reopened ? `Setup guide opened. ${progressText}. ${stepAnnouncement}`.trim() : stepAnnouncement;
   const layout = isPhone ? "phone" : docked ? "docked" : "floating";
-  const showList = !isPhone || listOpen;
+  const showList = !isPhone || listOpen || reopened;
   let now;
   if (!st.started) {
     now = /* @__PURE__ */ jsxs64("div", { className: "sg-now", children: [
@@ -10670,7 +10778,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
       view.dir ? /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-where", onClick: seeIt, children: view.dir === "up" ? "\u2191 Scroll up to see it" : "\u2193 Scroll down to see it" }) : null
     ] });
   }
-  const card = st.minimized ? null : /* @__PURE__ */ jsxs64(
+  const card = minimized || hidden ? null : /* @__PURE__ */ jsxs64(
     "aside",
     {
       ref: cardRef,
@@ -10681,14 +10789,14 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
       onKeyDown: (e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
-          minimize();
+          exitGuide();
         }
       },
       children: [
         /* @__PURE__ */ jsxs64("div", { className: "sg-hd", children: [
           /* @__PURE__ */ jsx83("h2", { ref: headingRef, id: headingId, tabIndex: -1, children: "Setup guide" }),
           /* @__PURE__ */ jsxs64("div", { className: "sg-hd-actions", children: [
-            isPhone ? /* @__PURE__ */ jsx83(
+            isPhone && !reopened ? /* @__PURE__ */ jsx83(
               "button",
               {
                 type: "button",
@@ -10699,7 +10807,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
                 children: listOpen ? "Hide steps" : "Steps"
               }
             ) : null,
-            /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn sg-btn--small", onClick: minimize, children: "Minimize" })
+            /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn sg-btn--small", onClick: exitGuide, children: closesGuide ? "Close guide" : "Minimize" })
           ] })
         ] }),
         /* @__PURE__ */ jsxs64("div", { className: "sg-bd", children: [
@@ -10722,6 +10830,26 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
           now,
           /* @__PURE__ */ jsx83("ol", { id: listId, className: "sg-steps", hidden: !showList, "aria-label": "Setup steps", children: list.map((s, n) => {
             const status = s.done === true ? "done" : st.later.includes(s.id) ? "later" : s.done === "unknown" ? "unknown" : "todo";
+            if (reopened && typeof s.href === "string" && s.href.trim() !== "") {
+              return /* @__PURE__ */ jsx83("li", { children: /* @__PURE__ */ jsxs64(
+                "a",
+                {
+                  className: "sg-step",
+                  href: s.href,
+                  "data-status": status,
+                  "aria-current": current?.id === s.id ? "step" : void 0,
+                  onClick: (e) => onStepLink(e, s),
+                  children: [
+                    /* @__PURE__ */ jsx83("span", { className: "sg-dot", "aria-hidden": "true", children: status === "done" ? "\u2713" : n + 1 }),
+                    /* @__PURE__ */ jsx83("span", { className: "sg-step-title", children: s.title }),
+                    /* @__PURE__ */ jsxs64("span", { className: "sg-tags", children: [
+                      /* @__PURE__ */ jsx83("span", { className: "sg-tag sg-tag--soft", children: status === "done" ? "Done" : status === "unknown" ? "Not checked" : status === "later" ? "Later" : "Not done" }),
+                      status === "todo" && s.required ? /* @__PURE__ */ jsx83("span", { className: "sg-tag sg-tag--req", children: "Required" }) : null
+                    ] })
+                  ]
+                }
+              ) }, s.id);
+            }
             return /* @__PURE__ */ jsx83("li", { children: /* @__PURE__ */ jsxs64(
               "button",
               {
@@ -10743,7 +10871,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     }
   );
   const overlays = [];
-  if (current && !st.minimized) {
+  if (current && !minimized && !hidden) {
     if (view.phase === "find" && view.hop && !view.dir) {
       const place = placeLabel(view.hop, view.vw);
       overlays.push(
@@ -10786,10 +10914,11 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   }
   const bodyLayer = /* @__PURE__ */ jsxs64("div", { "data-setup-guide-root": "", ...{ [OWN_ATTR]: "" }, children: [
     /* @__PURE__ */ jsx83("style", { children: CSS }),
+    reopened ? /* @__PURE__ */ jsx83("style", { children: CSS_REOPENED }) : null,
     /* @__PURE__ */ jsx83("div", { className: "sg-sr", role: "status", "aria-live": "polite", children: announcement }),
     overlays,
     layout !== "docked" ? card : null,
-    st.minimized ? /* @__PURE__ */ jsx83("button", { ref: pillRef, type: "button", className: "sg-pill", onClick: restore, children: pillText }) : null
+    minimized && !hidden ? /* @__PURE__ */ jsx83("button", { ref: pillRef, type: "button", className: "sg-pill", onClick: restore, children: pillText }) : null
   ] });
   return /* @__PURE__ */ jsxs64(Fragment13, { children: [
     createPortal(bodyLayer, document.body),
