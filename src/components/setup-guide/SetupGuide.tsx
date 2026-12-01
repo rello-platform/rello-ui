@@ -30,6 +30,20 @@ import {
  *     Nothing is ever blocked: every overlay is `pointer-events: none` (R8).
  *   - Computer (> 640 px): docked in its own column when inside `<SetupGuideLayout>`; otherwise a floating card.
  *     Phone (≤ 640 px): a short card along the bottom (R6). Minimized: a corner button.
+ *   - Close and reopen (D-25, pattern rule L25): when EVERY step is done the "Minimize" button says "Close guide". It
+ *     removes the guide at once (no corner button) and calls `onClose`; the app records that, and does not render a
+ *     finished guide on later loads (PFP's `load-guide.ts` does). The component only remembers the close for as long as
+ *     it stays mounted. An app opens the guide again from its account menu with `open` / `onOpenChange`: reopened, the
+ *     card lists every step with its done mark in words and a link to the page where it lives. Example, for a menu item:
+ *
+ *         const [guideOpen, setGuideOpen] = React.useState(false);
+ *         // in the account menu:   <MenuItem onSelect={() => setGuideOpen(true)}>Setup guide</MenuItem>
+ *         <SetupGuide {...props} open={guideOpen} onOpenChange={setGuideOpen} onClose={recordGuideClosed} />
+ *
+ *     Why a controlled `open`, not a ref with an `open()` method: the guide already takes everything from its app as
+ *     props (`steps`, `state`, `onStateChange`), and an account menu usually sits in a different branch of the tree
+ *     from the guide, so a prop the app already holds in state needs no ref plumbing and no second source of truth.
+ *     `onOpenChange(false)` is how the app learns the reopened guide was dismissed.
  */
 
 /* ─── Constants ─── */
@@ -54,6 +68,14 @@ const RING_PAD = 6;
  */
 export type SetupGuideWayThere = "direct" | "menu";
 
+/** D-25: what ends a REOPENED guide that is not finished. "minimize" (the default) is today's button; "close" removes it. */
+export type SetupGuideReopenedExit = "minimize" | "close";
+
+/** D-25: what `onClose` is told. `allDone` is true when every step was done (the "Close guide" case). */
+export interface SetupGuideCloseInfo {
+  allDone: boolean;
+}
+
 export interface SetupGuideProps {
   /** The steps this person sees (already filtered by plan and role), each with `done` read from saved data. */
   steps: SetupGuideStep[];
@@ -70,6 +92,31 @@ export interface SetupGuideProps {
   firstName?: string;
   /** K-1731: "direct" (default) goes straight to the page; "menu" also pulses the way there through the menu. */
   wayThere?: SetupGuideWayThere;
+  /**
+   * D-25: the guide was closed (not minimized): "Close guide" once every step is done, or a reopened guide whose
+   * `reopenedExit` is "close". The guide is already gone when this is called. The app records it so a finished guide
+   * stays away on later loads. Never throws into the guide: an error is logged.
+   */
+  onClose?: (info: SetupGuideCloseInfo) => void;
+  /**
+   * D-25: set true (from an account-menu item) to open the guide again, whatever its saved state (minimized, finished,
+   * closed). Reopened, the card lists every step with its done mark and a link to the page where it lives, and focus
+   * moves into it. Leave it out (or false) and the guide behaves exactly as before.
+   */
+  open?: boolean;
+  /** D-25: called with `false` when the reopened guide is dismissed (its button or Escape). Clear `open` here. */
+  onOpenChange?: (open: boolean) => void;
+  /**
+   * D-25: the element to give focus back to when the reopened guide is dismissed, usually the account menu's trigger
+   * (the menu item itself is often gone by then). Omitted: the guide remembers what had focus when it was opened,
+   * else the most recent focused element that is still on the page.
+   */
+  openerRef?: React.RefObject<HTMLElement | null>;
+  /**
+   * D-25: what the button (and Escape) does on a reopened guide that is NOT finished: "minimize" (default, today's
+   * behaviour) or "close". A finished guide always offers "Close guide".
+   */
+  reopenedExit?: SetupGuideReopenedExit;
 }
 
 interface Box {
@@ -451,6 +498,22 @@ const CSS = `
 @media (prefers-reduced-motion: reduce){[${ACTIVE_ATTR}="find"]{animation:none}.sg-bar > i{transition:none}}
 `;
 
+/**
+ * D-25: only a REOPENED guide draws its steps as links, so these rules are added to the page only then. A guide that
+ * is not reopened renders the same markup and the same styles as before (D-25 ruling 4).
+ */
+const CSS_REOPENED = `
+a.sg-step{text-decoration:none}
+a.sg-step .sg-step-title{text-decoration:underline;text-underline-offset:2px}
+.sg-tags{margin-left:auto;flex:none;display:inline-flex;gap:8px;align-items:center}
+.sg-tags .sg-tag{margin-left:0}
+`;
+
+/** How many recently focused elements outside the guide are kept, to give focus back to when a reopened guide ends. */
+const FOCUS_HISTORY = 5;
+
+type FocusTarget = "pill" | "card" | "reopen" | "opener";
+
 /* ─── Component ─── */
 
 interface Latest {
@@ -465,13 +528,31 @@ interface Latest {
   emit: (next: SetupGuideState) => void;
 }
 
-function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLabel, firstName, wayThere }: SetupGuideProps) {
+function SetupGuide({
+  steps,
+  state,
+  onStateChange,
+  onNavigate,
+  onRefresh,
+  planLabel,
+  firstName,
+  wayThere,
+  onClose,
+  open,
+  onOpenChange,
+  openerRef,
+  reopenedExit,
+}: SetupGuideProps) {
   const dockCtx = React.useContext(DockContext);
   const [mounted, setMounted] = React.useState(false);
   const isPhone = useMedia(PHONE_QUERY);
   const reduced = useMedia(REDUCED_QUERY);
   const [listOpen, setListOpen] = React.useState(false);
   const [view, setView] = React.useState<TargetView>(EMPTY_VIEW);
+  /** D-25: the guide was closed ("Close guide"). Lasts until the app opens it again; the app records it for later loads. */
+  const [closed, setClosed] = React.useState(false);
+  /** D-25: the reopened guide was dismissed here; stays so even if the app leaves `open` true. Reset when `open` is false. */
+  const [dismissed, setDismissed] = React.useState(false);
 
   const cardRef = React.useRef<HTMLElement | null>(null);
   const pillRef = React.useRef<HTMLButtonElement | null>(null);
@@ -480,7 +561,12 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   const markedRef = React.useRef<{ el: HTMLElement; kind: "find" | "fill" } | null>(null);
   const scrolledForRef = React.useRef<string | null>(null);
   const frameRef = React.useRef<{ id: number; raf: boolean } | null>(null);
-  const focusNextRef = React.useRef<"pill" | "card" | null>(null);
+  const focusNextRef = React.useRef<FocusTarget | null>(null);
+  const prevOpenRef = React.useRef(false);
+  /** The last few elements focused outside the guide, oldest first (never the guide's own nodes). */
+  const focusHistoryRef = React.useRef<HTMLElement[]>([]);
+  /** What had focus when the guide was opened (newest first): where focus goes back to. */
+  const openerCandidatesRef = React.useRef<HTMLElement[]>([]);
   const stuckHrefRef = React.useRef<string | null>(null);
   const aliveRef = React.useRef(false);
   const listId = React.useId();
@@ -497,8 +583,17 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     return nextId === null ? null : (list.find((s) => s.id === nextId) ?? null);
   }, [list, st]);
 
-  const docked = mounted && !isPhone && !st.minimized && dockCtx !== null;
-  const showTargets = mounted && current !== null && !st.minimized;
+  /** D-25: every step is done (never true for a step the app couldn't check, or one put off). */
+  const allDone = list.length > 0 && list.every((s) => s.done === true);
+  /** D-25: the app has asked for the guide to be open again, and it hasn't been dismissed since. */
+  const reopened = open === true && !dismissed;
+  /** D-25: closed, and not asked for again: nothing of the guide is drawn (only the polite announcement stays). */
+  const hidden = closed && !reopened;
+  /** A reopened guide shows its card whatever the saved `minimized` says. */
+  const minimized = st.minimized && !reopened;
+
+  const docked = mounted && !isPhone && !minimized && !hidden && dockCtx !== null;
+  const showTargets = mounted && current !== null && !minimized && !hidden;
   // K-1731: only an explicit "menu" pulses the way there; anything else (omitted, a typo) goes straight there.
   const menuHops = wayThere === "menu";
 
@@ -718,22 +813,73 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     return () => dockCtx.setWantsDock(false);
   }, [dockCtx]);
 
+  /* D-25: remember what was focused outside the guide, so a reopened guide can give focus back to its opener. */
+  React.useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    const onFocusIn = (e: FocusEvent) => {
+      const t = e.target;
+      if (!(t instanceof HTMLElement) || t === document.body || t.closest(`[${OWN_ATTR}]`)) return;
+      const rest = focusHistoryRef.current.filter((x) => x !== t);
+      rest.push(t);
+      focusHistoryRef.current = rest.slice(-FOCUS_HISTORY);
+    };
+    document.addEventListener("focusin", onFocusIn, true);
+    return () => document.removeEventListener("focusin", onFocusIn, true);
+  }, []);
+
   /*
-   * Focus follows minimize / restore. A4-1: on a computer the restored card lands in the dock column, which shows only
-   * on the layout's next render; focusing it while the column is still `display: none` silently does nothing. So the
-   * request stays pending until the target is shown and actually holds focus, retried each frame (cancelled on
-   * unmount and on the next render, which retries itself).
+   * D-25: the app turned `open` on (before paint, so a guide that was closed never flashes). Forget the last close,
+   * note what to give focus back to (the focused element if there is one, else the recent ones, newest first), and ask
+   * for focus to move into the guide. When `open` is off again, a dismissal made here is forgotten.
+   */
+  useIsoLayoutEffect(() => {
+    const isOpen = open === true;
+    if (isOpen && !prevOpenRef.current) {
+      setClosed(false);
+      setDismissed(false);
+      const active = typeof document !== "undefined" ? document.activeElement : null;
+      const candidates: HTMLElement[] = [];
+      if (active instanceof HTMLElement && active !== document.body && !active.closest(`[${OWN_ATTR}]`)) candidates.push(active);
+      for (const el of [...focusHistoryRef.current].reverse()) if (!candidates.includes(el)) candidates.push(el);
+      openerCandidatesRef.current = candidates;
+      focusNextRef.current = "reopen";
+    }
+    if (!isOpen) setDismissed((was) => (was ? false : was));
+    prevOpenRef.current = isOpen;
+  }, [open]);
+
+  /*
+   * Focus follows minimize / restore, and (D-25) reopen / dismiss. A4-1: on a computer the restored card lands in the
+   * dock column, which shows only on the layout's next render; focusing it while the column is still `display: none`
+   * silently does nothing. So the request stays pending until the target is shown and actually holds focus, retried
+   * each frame (cancelled on unmount and on the next render, which retries itself).
+   *   "pill" / "card": after Minimize / the corner button (as before).
+   *   "reopen": the heading, once the reopened card is on screen.
+   *   "opener": the element that opened the guide (the app's `openerRef`, else what was focused then), once the
+   *     reopened card is gone.
    */
   React.useEffect(() => {
     const target = focusNextRef.current;
     if (!target) return undefined;
-    if (target === "pill" ? !st.minimized : st.minimized) return undefined; // the app hasn't applied the change yet
+    const waiting =
+      target === "pill" ? !st.minimized : target === "card" ? st.minimized : target === "reopen" ? !reopened : reopened;
+    if (waiting) return undefined; // the app hasn't applied the change yet
+    if (target === "reopen" && list.length === 0) return undefined; // steps still loading: nothing to focus yet
+    if (target === "opener" && !openerRef?.current && openerCandidatesRef.current.length === 0) {
+      focusNextRef.current = null; // nothing to give focus back to
+      return undefined;
+    }
+    const resolveOpener = (): HTMLElement | null => {
+      const passed = openerRef?.current ?? null;
+      if (passed && passed.isConnected) return passed;
+      return openerCandidatesRef.current.find((el) => el.isConnected) ?? null;
+    };
     let frame: { id: number; raf: boolean } | null = null;
     let attempts = 0;
     const attempt = () => {
       frame = null;
-      const el = target === "pill" ? pillRef.current : headingRef.current;
-      if (el && !inHiddenDock(el)) {
+      const el = target === "pill" ? pillRef.current : target === "opener" ? resolveOpener() : headingRef.current;
+      if (el && (target === "opener" || !inHiddenDock(el))) {
         el.focus();
         if (document.activeElement === el) {
           focusNextRef.current = null;
@@ -743,7 +889,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
       attempts += 1;
       if (attempts >= FOCUS_ATTEMPTS) {
         focusNextRef.current = null;
-        console.warn("[SetupGuide] could not move focus after minimize/restore", { target });
+        console.warn("[SetupGuide] could not move focus after minimize/restore/reopen", { target });
         return;
       }
       if (typeof window.requestAnimationFrame === "function") frame = { id: window.requestAnimationFrame(attempt), raf: true };
@@ -797,6 +943,52 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   const restore = () => {
     focusNextRef.current = "card";
     emit({ ...st, minimized: false });
+  };
+  const notifyOpenChange = (next: boolean) => {
+    try {
+      onOpenChange?.(next);
+    } catch (err) {
+      console.error("[SetupGuide] onOpenChange threw", { next, err });
+    }
+  };
+  /**
+   * D-25: "Close guide". Removes the guide now (the card, the corner button and the page marks), then tells the app once.
+   * From a reopened guide it also ends the reopen: focus goes back to the opener and `onOpenChange(false)` is called.
+   */
+  const closeGuide = () => {
+    setListOpen(false);
+    setClosed(true);
+    if (reopened) {
+      setDismissed(true);
+      focusNextRef.current = "opener";
+      notifyOpenChange(false);
+    }
+    try {
+      onClose?.({ allDone });
+    } catch (err) {
+      console.error("[SetupGuide] onClose threw", { allDone, err });
+    }
+  };
+  /** D-25: a reopened guide that isn't finished ends by minimizing (the app's choice), and gives focus back to the opener. */
+  const minimizeReopened = () => {
+    setListOpen(false);
+    setDismissed(true);
+    focusNextRef.current = "opener";
+    notifyOpenChange(false);
+    emit({ ...st, minimized: true });
+  };
+  /** The header button, and Escape: they always do the same thing. */
+  const closesGuide = allDone || (reopened && reopenedExit === "close");
+  const exitGuide = () => {
+    if (closesGuide) closeGuide();
+    else if (reopened) minimizeReopened();
+    else minimize();
+  };
+  /** D-25: a link in the reopened list goes to its page through the app's router; a modified click is the browser's. */
+  const onStepLink = (e: React.MouseEvent<HTMLAnchorElement>, step: SetupGuideStep) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    takeMeThere(step);
   };
   const retry = () => {
     try {
@@ -861,16 +1053,22 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     else if (view.hopKey) how = `${current.coach?.find ?? ""} Click the highlighted item.`.trim();
     else how = `${current.coach?.find ?? ""} "Take me there" goes straight to it.`.trim();
   }
-  const announcement = !st.started
+  const stepAnnouncement = !st.started
     ? ""
     : current
       ? `Step ${stepIndex + 1} of ${total}: ${current.title}. ${how}`
       : "Setup finished.";
+  // D-25: the polite line also says when the guide was reopened, and (kept after the card is gone) when it was closed.
+  const announcement = hidden
+    ? "Setup guide closed."
+    : reopened
+      ? `Setup guide opened. ${progressText}. ${stepAnnouncement}`.trim()
+      : stepAnnouncement;
 
   /* ─── The card ─── */
 
   const layout: "docked" | "phone" | "floating" = isPhone ? "phone" : docked ? "docked" : "floating";
-  const showList = !isPhone || listOpen;
+  const showList = !isPhone || listOpen || reopened;
 
   let now: React.ReactNode;
   if (!st.started) {
@@ -981,7 +1179,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
     );
   }
 
-  const card = st.minimized ? null : (
+  const card = minimized || hidden ? null : (
     <aside
       ref={cardRef}
       aria-label="Setup guide"
@@ -991,7 +1189,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
-          minimize();
+          exitGuide();
         }
       }}
     >
@@ -1000,7 +1198,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
           Setup guide
         </h2>
         <div className="sg-hd-actions">
-          {isPhone ? (
+          {isPhone && !reopened ? (
             <button
               type="button"
               className="sg-btn sg-btn--small"
@@ -1011,8 +1209,8 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
               {listOpen ? "Hide steps" : "Steps"}
             </button>
           ) : null}
-          <button type="button" className="sg-btn sg-btn--small" onClick={minimize}>
-            Minimize
+          <button type="button" className="sg-btn sg-btn--small" onClick={exitGuide}>
+            {closesGuide ? "Close guide" : "Minimize"}
           </button>
         </div>
       </div>
@@ -1035,6 +1233,31 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
         <ol id={listId} className="sg-steps" hidden={!showList} aria-label="Setup steps">
           {list.map((s, n) => {
             const status = s.done === true ? "done" : st.later.includes(s.id) ? "later" : s.done === "unknown" ? "unknown" : "todo";
+            if (reopened && typeof s.href === "string" && s.href.trim() !== "") {
+              // D-25: reopened, each step is a link to the page where it lives, with its done mark in words.
+              return (
+                <li key={s.id}>
+                  <a
+                    className="sg-step"
+                    href={s.href}
+                    data-status={status}
+                    aria-current={current?.id === s.id ? "step" : undefined}
+                    onClick={(e) => onStepLink(e, s)}
+                  >
+                    <span className="sg-dot" aria-hidden="true">
+                      {status === "done" ? "✓" : n + 1}
+                    </span>
+                    <span className="sg-step-title">{s.title}</span>
+                    <span className="sg-tags">
+                      <span className="sg-tag sg-tag--soft">
+                        {status === "done" ? "Done" : status === "unknown" ? "Not checked" : status === "later" ? "Later" : "Not done"}
+                      </span>
+                      {status === "todo" && s.required ? <span className="sg-tag sg-tag--req">Required</span> : null}
+                    </span>
+                  </a>
+                </li>
+              );
+            }
             return (
               <li key={s.id}>
                 <button
@@ -1069,7 +1292,7 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   /* ─── Overlays on the page (never block a click) ─── */
 
   const overlays: React.ReactNode[] = [];
-  if (current && !st.minimized) {
+  if (current && !minimized && !hidden) {
     if (view.phase === "find" && view.hop && !view.dir) {
       const place = placeLabel(view.hop, view.vw);
       overlays.push(
@@ -1118,12 +1341,13 @@ function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLa
   const bodyLayer = (
     <div data-setup-guide-root="" {...{ [OWN_ATTR]: "" }}>
       <style>{CSS}</style>
+      {reopened ? <style>{CSS_REOPENED}</style> : null}
       <div className="sg-sr" role="status" aria-live="polite">
         {announcement}
       </div>
       {overlays}
       {layout !== "docked" ? card : null}
-      {st.minimized ? (
+      {minimized && !hidden ? (
         <button ref={pillRef} type="button" className="sg-pill" onClick={restore}>
           {pillText}
         </button>
