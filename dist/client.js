@@ -10926,6 +10926,724 @@ function SetupGuide({
   ] });
 }
 SetupGuide.displayName = "SetupGuide";
+
+// src/components/image-crop-upload/ImageCropUpload.tsx
+import * as React47 from "react";
+
+// src/components/image-crop-upload/crop.ts
+var ZOOM_MIN = 1;
+var ZOOM_MAX = 3;
+var VIEW_HEIGHT = 300;
+var OUTPUT_MAX_SIDE = 4096;
+var clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
+function outputSize(o) {
+  const side = (v) => Math.round(clamp(v, 1, OUTPUT_MAX_SIDE));
+  return { width: side(o.width), height: side(o.height) };
+}
+function outputAspect(o) {
+  const s = outputSize(o);
+  return s.width / s.height;
+}
+function cropRect(facts, choice) {
+  const aspect = clamp(choice.aspect, 0.25, 8);
+  const zoom = clamp(choice.zoom, ZOOM_MIN, ZOOM_MAX);
+  let sw;
+  let sh;
+  if (facts.width / facts.height > aspect) {
+    sh = facts.height;
+    sw = facts.height * aspect;
+  } else {
+    sw = facts.width;
+    sh = facts.width / aspect;
+  }
+  sw /= zoom;
+  sh /= zoom;
+  const cx = clamp(choice.centerX, 0, 1) * facts.width;
+  const cy = clamp(choice.centerY, 0, 1) * facts.height;
+  const sx = clamp(cx - sw / 2, 0, facts.width - sw);
+  const sy = clamp(cy - sh / 2, 0, facts.height - sh);
+  return { sx, sy, sw, sh };
+}
+function destRect(output, src) {
+  const { width, height } = outputSize(output);
+  const scale = Math.min(width / src.sw, height / src.sh);
+  const dw = src.sw * scale;
+  const dh = src.sh * scale;
+  const dx = (output.type ?? "image/png") === "image/png" ? 0 : (width - dw) / 2;
+  return { dx, dy: (height - dh) / 2, dw, dh, width, height };
+}
+function cropGeometry(output, facts, viewWidth) {
+  const aspect = outputAspect(output);
+  const room = Math.max(120, (Number.isFinite(viewWidth) && viewWidth > 0 ? viewWidth : 400) - 48);
+  let ww = Math.min(room, aspect <= 1 ? 220 : 320);
+  let wh = ww / aspect;
+  if (wh > VIEW_HEIGHT - 40) {
+    wh = VIEW_HEIGHT - 40;
+    ww = wh * aspect;
+  }
+  const base = Math.max(ww / facts.width, wh / facts.height);
+  return { ww, wh, base };
+}
+function clampOffset(g, facts, zoom, x, y) {
+  const mx = Math.max(0, (facts.width * g.base * zoom - g.ww) / 2);
+  const my = Math.max(0, (facts.height * g.base * zoom - g.wh) / 2);
+  const c = (v, m) => Number.isFinite(v) ? Math.max(-m, Math.min(m, v)) : 0;
+  return { x: c(x, mx), y: c(y, my) };
+}
+function choiceFrom(output, facts, g, zoom, x, y) {
+  const s = g.base * zoom;
+  return {
+    aspect: outputAspect(output),
+    zoom,
+    centerX: (facts.width / 2 - x / s) / facts.width,
+    centerY: (facts.height / 2 - y / s) / facts.height
+  };
+}
+
+// src/components/image-crop-upload/image-facts.ts
+function sniffImageCropType(b) {
+  if (b.length >= 3 && b[0] === 255 && b[1] === 216 && b[2] === 255) return "image/jpeg";
+  if (b.length >= 8 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71 && b[4] === 13 && b[5] === 10 && b[6] === 26 && b[7] === 10) {
+    return "image/png";
+  }
+  return null;
+}
+var u32 = (b, i) => (b[i] << 24 | b[i + 1] << 16 | b[i + 2] << 8 | b[i + 3]) >>> 0;
+var u16 = (b, i) => b[i] << 8 | b[i + 1];
+function readImageCropFacts(bytes) {
+  const type = sniffImageCropType(bytes);
+  if (type === "image/png") {
+    if (bytes.length < 33 || String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]) !== "IHDR") return null;
+    const width = u32(bytes, 16);
+    const height = u32(bytes, 20);
+    const colourType = bytes[25];
+    let hasAlpha = colourType === 4 || colourType === 6;
+    if (!hasAlpha) {
+      let i = 8;
+      while (i + 8 <= bytes.length) {
+        const len = u32(bytes, i);
+        const name = String.fromCharCode(bytes[i + 4], bytes[i + 5], bytes[i + 6], bytes[i + 7]);
+        if (name === "tRNS") {
+          hasAlpha = true;
+          break;
+        }
+        if (name === "IDAT" || name === "IEND") break;
+        i += 12 + len;
+      }
+    }
+    if (width === 0 || height === 0) return null;
+    return { type, width, height, hasAlpha };
+  }
+  if (type === "image/jpeg") {
+    let i = 2;
+    while (i + 9 < bytes.length) {
+      if (bytes[i] !== 255) return null;
+      const marker = bytes[i + 1];
+      if (marker === 255) {
+        i += 1;
+        continue;
+      }
+      if (marker === 216 || marker >= 208 && marker <= 215 || marker === 1) {
+        i += 2;
+        continue;
+      }
+      const len = u16(bytes, i + 2);
+      if (len < 2) return null;
+      if (marker >= 192 && marker <= 207 && marker !== 196 && marker !== 200 && marker !== 204) {
+        const height = u16(bytes, i + 5);
+        const width = u16(bytes, i + 7);
+        if (width === 0 || height === 0) return null;
+        return { type, width, height, hasAlpha: false };
+      }
+      i += 2 + len;
+    }
+    return null;
+  }
+  return null;
+}
+
+// src/components/image-crop-upload/normalise.ts
+var abortError = () => new DOMException("The image preparation was cancelled.", "AbortError");
+var canvasNormalise = (src, facts, choice, output, signal) => new Promise((resolve, reject) => {
+  if (signal?.aborted) {
+    reject(abortError());
+    return;
+  }
+  const jpeg = output.type === "image/jpeg";
+  const img = new Image();
+  const onAbort = () => {
+    img.onload = null;
+    img.onerror = null;
+    img.removeAttribute("src");
+    reject(abortError());
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
+  const done = () => signal?.removeEventListener("abort", onAbort);
+  img.onload = () => {
+    done();
+    try {
+      const s = cropRect(facts, choice);
+      const d = destRect(output, s);
+      const canvas = document.createElement("canvas");
+      canvas.width = d.width;
+      canvas.height = d.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        reject(new Error("This browser can't prepare the image. Try another browser."));
+        return;
+      }
+      if (jpeg) {
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, d.width, d.height);
+      }
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, s.sx, s.sy, s.sw, s.sh, d.dx, d.dy, d.dw, d.dh);
+      canvas.toBlob(
+        (blob) => blob ? resolve(blob) : reject(new Error("The image couldn't be prepared. Try another file.")),
+        jpeg ? "image/jpeg" : "image/png",
+        jpeg ? 0.9 : void 0
+      );
+    } catch (e) {
+      reject(e instanceof Error ? e : new Error(String(e)));
+    }
+  };
+  img.onerror = () => {
+    done();
+    reject(new Error("This image couldn't be read. Save it again as a JPEG or PNG and upload that."));
+  };
+  img.src = src;
+});
+
+// src/components/image-crop-upload/ImageCropUpload.tsx
+import { jsx as jsx84, jsxs as jsxs65 } from "react/jsx-runtime";
+var MB = 1024 * 1024;
+var ZOOM_STEP = 0.05;
+var NUDGE = 4;
+var HEAD_BYTES = 256 * 1024;
+var TYPE_WORD = { "image/jpeg": "JPEG", "image/png": "PNG" };
+var DEFAULT_LABELS = {
+  trigger: "Choose an image",
+  dialog: "Move and zoom your image",
+  save: "Save",
+  saving: "Preparing\u2026",
+  cancel: "Cancel",
+  zoom: "Zoom",
+  replace: "Upload a different file",
+  position: "Image position. Drag to move it, or use the arrow keys."
+};
+function formatImageBytes(n) {
+  if (!Number.isFinite(n) || n < 0) return "0 bytes";
+  if (n >= MB) return `${Math.round(n / MB * 10) / 10} MB`;
+  if (n >= 1024) return `${Math.round(n / 1024 * 10) / 10} KB`;
+  return `${Math.round(n)} bytes`;
+}
+function typeList(accept) {
+  const words = accept.map((t) => TYPE_WORD[t]);
+  return words.length <= 1 ? words[0] ?? "JPEG" : `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}`;
+}
+function defaultMessages(accept, maxBytes) {
+  const list = typeList(accept);
+  return {
+    tooLarge: `The image must be ${formatImageBytes(maxBytes)} or smaller.`,
+    empty: "The file is empty.",
+    wrongType: `Use a ${list} image. Other image types (like SVG, GIF or WebP) can't be used.`,
+    typeMismatch: `The file's type doesn't match its contents. Save it again as a ${list} and upload that.`,
+    unreadable: `This image couldn't be read. Save it again as a ${list} and upload that.`,
+    prepareFailed: "The image couldn't be prepared. Try again."
+  };
+}
+function declared(type) {
+  const t = type.trim().toLowerCase();
+  return t === "image/jpg" || t === "image/pjpeg" ? "image/jpeg" : t;
+}
+async function readHead(file) {
+  const part = file.slice(0, HEAD_BYTES);
+  if (typeof part.arrayBuffer === "function") return new Uint8Array(await part.arrayBuffer());
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(new Uint8Array(r.result));
+    r.onerror = () => reject(r.error ?? new Error("The file couldn't be read."));
+    r.readAsArrayBuffer(part);
+  });
+}
+var isAbort = (e) => e?.name === "AbortError";
+var ImageCropUpload = React47.forwardRef(function ImageCropUpload2({
+  output,
+  onConfirm,
+  onCancel,
+  accept = ["image/jpeg", "image/png"],
+  maxBytes = MB,
+  guidance,
+  labels: labelsProp,
+  messages: messagesProp,
+  advise,
+  fileName = "image",
+  disabled = false,
+  className,
+  normalise = canvasNormalise
+}, ref) {
+  const id = React47.useId();
+  const statusId = `${id}-status`;
+  const guidanceId = `${id}-guidance`;
+  const labels = { ...DEFAULT_LABELS, ...labelsProp };
+  const limit = Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : MB;
+  const accepted = accept.length > 0 ? accept : ["image/jpeg", "image/png"];
+  const messages = { ...defaultMessages(accepted, limit), ...messagesProp };
+  const inputRef = React47.useRef(null);
+  const triggerRef = React47.useRef(null);
+  const urlRef = React47.useRef(null);
+  const abortRef = React47.useRef(null);
+  const preparingRef = React47.useRef(false);
+  const refocusRef = React47.useRef(false);
+  const lifeRef = React47.useRef({ alive: true });
+  const genRef = React47.useRef(0);
+  const [picked, setPicked] = React47.useState(null);
+  const [error, setError] = React47.useState(null);
+  const [preparing, setPreparing] = React47.useState(false);
+  const [dragOver, setDragOver] = React47.useState(false);
+  const setTriggerRef = React47.useCallback(
+    (el) => {
+      triggerRef.current = el;
+      if (typeof ref === "function") ref(el);
+      else if (ref) ref.current = el;
+    },
+    [ref]
+  );
+  const releaseUrl = React47.useCallback(() => {
+    if (urlRef.current) {
+      URL.revokeObjectURL(urlRef.current);
+      urlRef.current = null;
+    }
+  }, []);
+  React47.useEffect(() => {
+    const life = { alive: true };
+    lifeRef.current = life;
+    return () => {
+      life.alive = false;
+      genRef.current++;
+      abortRef.current?.abort();
+      abortRef.current = null;
+      releaseUrl();
+    };
+  }, [releaseUrl]);
+  React47.useEffect(() => {
+    if (!picked && refocusRef.current) {
+      refocusRef.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [picked]);
+  const choose = () => {
+    if (disabled || preparingRef.current) return;
+    inputRef.current?.click();
+  };
+  const onFile = async (file) => {
+    if (inputRef.current) inputRef.current.value = "";
+    if (!file) return;
+    const life = lifeRef.current;
+    const gen = ++genRef.current;
+    const current = () => life.alive && gen === genRef.current;
+    setError(null);
+    if (file.size === 0) {
+      setError(messages.empty);
+      return;
+    }
+    if (file.size > limit) {
+      setError(messages.tooLarge);
+      return;
+    }
+    let head;
+    try {
+      head = await readHead(file);
+    } catch (e) {
+      if (!current()) return;
+      console.error("[ImageCropUpload] reading the picked file failed:", e instanceof Error ? e.message : String(e));
+      setError(messages.unreadable);
+      return;
+    }
+    if (!current()) return;
+    const sniffed = sniffImageCropType(head);
+    if (!sniffed || !accepted.includes(sniffed)) {
+      setError(messages.wrongType);
+      return;
+    }
+    const said = declared(file.type ?? "");
+    if (said && said !== sniffed) {
+      setError(messages.typeMismatch);
+      return;
+    }
+    const facts = readImageCropFacts(head);
+    if (!facts) {
+      setError(messages.unreadable);
+      return;
+    }
+    let advice = null;
+    try {
+      advice = advise ? advise(facts) : null;
+    } catch (e) {
+      console.error("[ImageCropUpload] the caller's advise() threw:", e instanceof Error ? e.message : String(e));
+    }
+    releaseUrl();
+    const url = URL.createObjectURL(file);
+    urlRef.current = url;
+    setPicked({ url, facts, advice });
+  };
+  const close = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    preparingRef.current = false;
+    setPreparing(false);
+    releaseUrl();
+    refocusRef.current = true;
+    setPicked(null);
+  };
+  const cancel = () => {
+    if (!urlRef.current && !picked) return;
+    close();
+    onCancel?.();
+  };
+  const confirm = async (choice) => {
+    if (!picked || preparingRef.current) return;
+    const life = lifeRef.current;
+    if (!life.alive) return;
+    preparingRef.current = true;
+    setPreparing(true);
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    const live = () => life.alive && !ctrl.signal.aborted;
+    const { url, facts } = picked;
+    const out = { ...output, ...outputSize(output) };
+    const type = output.type ?? "image/png";
+    let blob;
+    try {
+      blob = await normalise(url, facts, choice, out, ctrl.signal);
+    } catch (e) {
+      if (!live() || isAbort(e)) return;
+      console.error("[ImageCropUpload] preparing the crop failed:", e instanceof Error ? e.message : String(e));
+      close();
+      setError(e instanceof Error && e.message ? e.message : messages.prepareFailed);
+      return;
+    }
+    if (!live()) return;
+    abortRef.current = null;
+    close();
+    const file = new File([blob], `${fileName || "image"}.${type === "image/jpeg" ? "jpg" : "png"}`, { type });
+    try {
+      const done = onConfirm({ file, width: out.width, height: out.height, type });
+      if (done && typeof done.then === "function") {
+        done.catch((e) => console.error("[ImageCropUpload] onConfirm rejected:", e instanceof Error ? e.message : String(e)));
+      }
+    } catch (e) {
+      console.error("[ImageCropUpload] onConfirm threw:", e instanceof Error ? e.message : String(e));
+    }
+  };
+  const replace = () => {
+    cancel();
+    choose();
+  };
+  const busy = disabled || preparing;
+  return /* @__PURE__ */ jsxs65("div", { className: ["icu", className].filter(Boolean).join(" "), "data-testid": "image-crop-upload", children: [
+    /* @__PURE__ */ jsx84("style", { children: CSS2 }),
+    /* @__PURE__ */ jsxs65(
+      "button",
+      {
+        ref: setTriggerRef,
+        type: "button",
+        className: "icu-trigger",
+        "data-drag": dragOver ? "" : void 0,
+        onClick: choose,
+        disabled: busy,
+        "aria-describedby": guidance ? `${guidanceId} ${statusId}` : statusId,
+        onDragOver: (e) => {
+          if (busy) return;
+          e.preventDefault();
+          setDragOver(true);
+        },
+        onDragLeave: () => setDragOver(false),
+        onDrop: (e) => {
+          e.preventDefault();
+          setDragOver(false);
+          if (busy) return;
+          void onFile(e.dataTransfer?.files?.[0]);
+        },
+        children: [
+          /* @__PURE__ */ jsx84("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.6", "aria-hidden": "true", children: /* @__PURE__ */ jsx84("path", { d: "M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3", strokeLinecap: "round", strokeLinejoin: "round" }) }),
+          /* @__PURE__ */ jsx84("span", { children: dragOver ? "Drop to choose this file" : labels.trigger })
+        ]
+      }
+    ),
+    guidance ? /* @__PURE__ */ jsx84("div", { id: guidanceId, className: "icu-guidance", children: guidance }) : null,
+    /* @__PURE__ */ jsx84(
+      "input",
+      {
+        ref: inputRef,
+        type: "file",
+        accept: accepted.join(","),
+        tabIndex: -1,
+        "aria-hidden": "true",
+        className: "icu-file",
+        onChange: (ev) => void onFile(ev.target.files?.[0])
+      }
+    ),
+    /* @__PURE__ */ jsx84("div", { id: statusId, "aria-live": "polite", className: "icu-status", children: error ? /* @__PURE__ */ jsxs65("p", { role: "alert", className: "icu-error", children: [
+      /* @__PURE__ */ jsxs65("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", children: [
+        /* @__PURE__ */ jsx84("circle", { cx: "8", cy: "8", r: "7", fill: "none", stroke: "currentColor", strokeWidth: "1.5" }),
+        /* @__PURE__ */ jsx84("path", { d: "M8 4.5v4.2M8 11.2v.3", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" })
+      ] }),
+      /* @__PURE__ */ jsx84("span", { children: error })
+    ] }) : null }),
+    picked ? /* @__PURE__ */ jsx84(
+      CropWindow,
+      {
+        output,
+        picked,
+        preparing,
+        labels,
+        onCancel: cancel,
+        onConfirm: (choice) => void confirm(choice),
+        onReplace: replace
+      }
+    ) : null
+  ] });
+});
+ImageCropUpload.displayName = "ImageCropUpload";
+var FOCUSABLE3 = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, onReplace }) {
+  const zoomLabelId = `${React47.useId()}-zoom`;
+  const dialogRef = React47.useRef(null);
+  const viewRef = React47.useRef(null);
+  const trackRef = React47.useRef(null);
+  const dragRef = React47.useRef(null);
+  const zDragRef = React47.useRef(false);
+  const { facts } = picked;
+  const [viewWidth, setViewWidth] = React47.useState(400);
+  const [zoom, setZoom] = React47.useState(ZOOM_MIN);
+  const [pos, setPos] = React47.useState({ x: 0, y: 0 });
+  const g = cropGeometry(output, facts, viewWidth);
+  const out = outputSize(output);
+  React47.useEffect(() => {
+    const w = viewRef.current?.getBoundingClientRect().width ?? 0;
+    if (w > 0) setViewWidth(w);
+    viewRef.current?.focus();
+  }, []);
+  const cancelRef = React47.useRef(onCancel);
+  cancelRef.current = onCancel;
+  React47.useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cancelRef.current();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+  const trap = (e) => {
+    if (e.key !== "Tab") return;
+    const root = dialogRef.current;
+    if (!root) return;
+    const items = Array.from(root.querySelectorAll(FOCUSABLE3));
+    if (items.length === 0) {
+      e.preventDefault();
+      return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !root.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !root.contains(active))) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+  const zoomRef = React47.useRef(ZOOM_MIN);
+  const setZoomTo = (z) => {
+    const nz = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Number.isFinite(z) ? z : ZOOM_MIN)) * 100) / 100;
+    zoomRef.current = nz;
+    setZoom(nz);
+    setPos((p) => clampOffset(g, facts, nz, p.x, p.y));
+  };
+  const zoomFromX = (clientX) => {
+    const r = trackRef.current?.getBoundingClientRect();
+    if (!r || r.width <= 0) return;
+    const f = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+    setZoomTo(ZOOM_MIN + f * (ZOOM_MAX - ZOOM_MIN));
+  };
+  const capture = (e) => {
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch (err) {
+      console.warn("[ImageCropUpload] pointer capture failed:", err instanceof Error ? err.message : String(err));
+    }
+  };
+  const dispW = facts.width * g.base * zoom;
+  const dispH = facts.height * g.base * zoom;
+  const zPct = (zoom - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN) * 100;
+  return /* @__PURE__ */ jsx84("div", { className: "icu-backdrop", onMouseDown: (e) => e.target === e.currentTarget && onCancel(), children: /* @__PURE__ */ jsxs65("div", { ref: dialogRef, role: "dialog", "aria-modal": "true", "aria-label": labels.dialog, className: "icu-dialog", onKeyDown: trap, children: [
+    /* @__PURE__ */ jsxs65(
+      "div",
+      {
+        ref: viewRef,
+        tabIndex: 0,
+        role: "group",
+        "aria-label": labels.position,
+        className: "icu-view",
+        style: { height: VIEW_HEIGHT },
+        onPointerDown: (e) => {
+          capture(e);
+          dragRef.current = { sx: e.clientX, sy: e.clientY, ox: pos.x, oy: pos.y };
+        },
+        onPointerMove: (e) => {
+          const d = dragRef.current;
+          if (d) setPos(clampOffset(g, facts, zoom, d.ox + e.clientX - d.sx, d.oy + e.clientY - d.sy));
+        },
+        onPointerUp: () => {
+          dragRef.current = null;
+        },
+        onPointerCancel: () => {
+          dragRef.current = null;
+        },
+        onKeyDown: (e) => {
+          const m = { ArrowLeft: [-NUDGE, 0], ArrowRight: [NUDGE, 0], ArrowUp: [0, -NUDGE], ArrowDown: [0, NUDGE] }[e.key];
+          if (!m) return;
+          e.preventDefault();
+          setPos((p) => clampOffset(g, facts, zoom, p.x + m[0], p.y + m[1]));
+        },
+        children: [
+          /* @__PURE__ */ jsx84(
+            "img",
+            {
+              src: picked.url,
+              alt: "",
+              draggable: false,
+              className: "icu-img",
+              style: { width: dispW, height: dispH, transform: `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))` }
+            }
+          ),
+          /* @__PURE__ */ jsx84(
+            "div",
+            {
+              "aria-hidden": "true",
+              className: "icu-window",
+              style: { width: g.ww, height: g.wh, marginLeft: -g.ww / 2, marginTop: -g.wh / 2, borderRadius: output.round ? "50%" : 8 }
+            }
+          )
+        ]
+      }
+    ),
+    /* @__PURE__ */ jsxs65("div", { className: "icu-zoom", children: [
+      /* @__PURE__ */ jsx84("span", { id: zoomLabelId, className: "icu-zoom-label", children: labels.zoom }),
+      /* @__PURE__ */ jsxs65(
+        "div",
+        {
+          ref: trackRef,
+          role: "slider",
+          tabIndex: 0,
+          "aria-labelledby": zoomLabelId,
+          "aria-valuemin": ZOOM_MIN,
+          "aria-valuemax": ZOOM_MAX,
+          "aria-valuenow": zoom,
+          "aria-valuetext": `${zoom.toFixed(2)} times`,
+          className: "icu-track",
+          onPointerDown: (e) => {
+            capture(e);
+            zDragRef.current = true;
+            zoomFromX(e.clientX);
+          },
+          onPointerMove: (e) => {
+            if (zDragRef.current) zoomFromX(e.clientX);
+          },
+          onPointerUp: () => {
+            zDragRef.current = false;
+          },
+          onPointerCancel: () => {
+            zDragRef.current = false;
+          },
+          onKeyDown: (e) => {
+            if (e.key === "Home" || e.key === "End") {
+              e.preventDefault();
+              setZoomTo(e.key === "Home" ? ZOOM_MIN : ZOOM_MAX);
+              return;
+            }
+            const step = { ArrowLeft: -ZOOM_STEP, ArrowDown: -ZOOM_STEP, ArrowRight: ZOOM_STEP, ArrowUp: ZOOM_STEP, PageDown: -0.25, PageUp: 0.25 }[e.key];
+            if (step === void 0) return;
+            e.preventDefault();
+            setZoomTo(zoomRef.current + step);
+          },
+          children: [
+            /* @__PURE__ */ jsx84("span", { "aria-hidden": "true", className: "icu-rail" }),
+            /* @__PURE__ */ jsx84("span", { "aria-hidden": "true", className: "icu-thumb", style: { left: `${zPct}%` } })
+          ]
+        }
+      )
+    ] }),
+    /* @__PURE__ */ jsxs65("p", { className: "icu-output", children: [
+      "Output: ",
+      out.width,
+      "\xD7",
+      out.height,
+      "px (",
+      output.shape,
+      ")"
+    ] }),
+    picked.advice ? /* @__PURE__ */ jsxs65("div", { className: "icu-advice", children: [
+      /* @__PURE__ */ jsx84("p", { role: "note", children: picked.advice }),
+      /* @__PURE__ */ jsx84("button", { type: "button", className: "icu-link", onClick: onReplace, children: labels.replace })
+    ] }) : null,
+    /* @__PURE__ */ jsxs65("div", { className: "icu-actions", children: [
+      /* @__PURE__ */ jsx84("button", { type: "button", className: "icu-btn", onClick: onCancel, children: labels.cancel }),
+      /* @__PURE__ */ jsxs65(
+        "button",
+        {
+          type: "button",
+          className: "icu-btn icu-btn--primary",
+          onClick: () => onConfirm(choiceFrom(output, facts, g, zoom, pos.x, pos.y)),
+          disabled: preparing,
+          children: [
+            /* @__PURE__ */ jsx84("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", children: /* @__PURE__ */ jsx84("path", { d: "M3 8.5l3.2 3L13 4.5", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }) }),
+            preparing ? labels.saving : labels.save
+          ]
+        }
+      )
+    ] })
+  ] }) });
+}
+var CSS2 = `
+.icu{display:flex;flex-direction:column;gap:6px;font-family:var(--font-ui, inherit)}
+.icu-trigger{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;width:fit-content;padding:0 16px;border-radius:8px;border:1px dashed var(--card-border, #D1D5DB);background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.icu-trigger:hover{background:var(--neutral-50, #FAFBFC)}
+.icu-trigger[data-drag]{border-style:solid;border-color:var(--brand-primary, #3B5998);background:var(--brand-primary-light, rgba(59, 89, 152, 0.15))}
+.icu-trigger:disabled{opacity:.6;cursor:not-allowed}
+.icu-trigger:focus-visible,.icu-btn:focus-visible,.icu-link:focus-visible,.icu-track:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px}
+.icu-guidance{font-size:13px;line-height:1.45;color:var(--muted-foreground, var(--neutral-600, #525B62))}
+.icu-file{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.icu-status:empty{display:none}
+.icu-error{display:flex;align-items:flex-start;gap:6px;margin:0;font-size:13px;line-height:1.45;color:var(--error, #B91C1C)}
+.icu-error svg{flex:none;margin-top:2px}
+.icu-backdrop{position:fixed;inset:0;z-index:var(--z-modal, 50);display:flex;align-items:center;justify-content:center;padding:16px;background:var(--image-crop-backdrop, rgba(0, 0, 0, 0.6))}
+.icu-dialog{box-sizing:border-box;width:100%;max-width:448px;max-height:92vh;overflow:hidden auto;border-radius:20px;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);box-shadow:var(--shadow-xl, 0 24px 60px rgba(0, 0, 0, 0.3))}
+.icu-view{position:relative;overflow:hidden;user-select:none;touch-action:none;cursor:grab;background:var(--neutral-200, #E5E7EB)}
+.icu-view:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:-2px}
+.icu-img{position:absolute;left:50%;top:50%;max-width:none;pointer-events:none}
+.icu-window{position:absolute;left:50%;top:50%;box-sizing:border-box;pointer-events:none;border:1px solid var(--card-background, #FFFFFF);box-shadow:0 0 0 9999px var(--image-crop-scrim, rgba(0, 0, 0, 0.55))}
+.icu-zoom{display:flex;align-items:center;gap:16px;padding:10px 24px 4px}
+.icu-zoom-label{font-size:14px;color:var(--muted-foreground, var(--neutral-600, #525B62))}
+.icu-track{position:relative;flex:1;height:44px;border-radius:6px;cursor:pointer;touch-action:none}
+.icu-rail{position:absolute;left:0;right:0;top:19px;height:6px;border-radius:3px;background:var(--neutral-300, #CBD5E1)}
+.icu-thumb{position:absolute;top:11px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--brand-primary, #3B5998);box-shadow:var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.3))}
+.icu-output{margin:0;padding:0 24px 10px;text-align:center;font-size:12px;color:var(--muted-foreground, var(--neutral-600, #525B62))}
+.icu-advice{display:flex;flex-direction:column;gap:8px;padding:0 24px 12px}
+.icu-advice p{margin:0;font-size:13px;line-height:1.45;color:var(--foreground, #2D3339)}
+.icu-link{align-self:flex-start;min-height:44px;padding:0;border:0;background:none;font:inherit;font-size:14px;color:var(--brand-primary, #3B5998);text-decoration:underline;cursor:pointer}
+.icu-actions{display:flex;gap:14px;padding:0 24px 22px}
+.icu-btn{display:inline-flex;flex:1;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 16px;border-radius:12px;border:1px solid var(--card-border, #D1D5DB);background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);font:inherit;font-size:16px;font-weight:500;cursor:pointer}
+.icu-btn:hover{background:var(--neutral-50, #FAFBFC)}
+.icu-btn--primary{border-color:var(--brand-primary, #3B5998);background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font-weight:600}
+.icu-btn--primary:hover{background:var(--brand-primary, #3B5998);opacity:.92}
+.icu-btn:disabled{opacity:.6;cursor:not-allowed}
+`;
 export {
   APP_ICONS,
   APP_ILLUSTRATIONS,
@@ -11023,6 +11741,7 @@ export {
   HomeReadyIcon,
   HomeScoutIcon,
   HomeStretchIcon,
+  ImageCropUpload,
   InlineLoading,
   Input,
   InsightCard,

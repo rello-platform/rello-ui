@@ -2109,4 +2109,163 @@ declare namespace SetupGuide {
     var displayName: string;
 }
 
-export { APP_ICONS, APP_ILLUSTRATIONS, AccountabilityTrackerIcon, ActionsIcon, AddressAutocomplete, type AddressAutocompleteProps, type AgentRole, AppCard, AppCardIllustration, type AppCardIllustrationProps, type AppCardProps, AppGridIcon, AppHeader, AppHeaderAction, type AppHeaderActionProps, AppHeaderDivider, type AppHeaderProps, type AppIllustrationDef, AppShell, type AppShellProps, AtlasIcon, AudioPlayerCard, type AudioPlayerCardProps, Avatar, AvatarFallback, AvatarImage, Badge, type BadgeProps, type BadgeVariant, BehavioralTag, type BehavioralTagProps, BrainIcon, BrandColorPicker, type BrandColorPickerProps, type BrandColors, BroadcastIcon, BudgetIcon, Button, type ButtonProps, ButtonSpinner, Card, CardContent, CardDescription, CardFooter, CardHeader, CardIllustration, type CardIllustrationProps, CardLoader, type CardProps, CardTitle, CardTooltip, CardTooltipIcon, type CardTooltipIconProps, type CardTooltipProps, type CategoryApp, CategorySection, type CategorySectionProps, CelebrationIcon, Checkbox, ClosingIcon, type Column, CompassIcon, ConcentricCircles, ConversionScore, type ConversionScoreProps, CreditScoreIcon, CrossHatch, CurrencyInput, type CurrencyInputProps, DASHBOARD_ICONS, DASHBOARD_ILLUSTRATIONS, DailyExerciseIcon, DashboardCardIllustration, type DashboardCardIllustrationProps, type DashboardIllustrationDef, type DashboardNavGroup, type DashboardNavItem, DashboardShell, type DashboardShellProps, DateInput, type DateInputProps, DawnIcon, DecisionExplanationCard, type DecisionExplanationCardProps, type DecisionFactor, DialButton, type DialButtonProps, type DialPath, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, DialogTrigger, DiamondGrid, DocsIcon, DotGrid, DownPaymentIcon, DragHint, type DragHintProps, DreamHomeIcon, DropdownMenu, DropdownMenuContent, type DropdownMenuContentProps, DropdownMenuGroup, DropdownMenuItem, type DropdownMenuItemProps, DropdownMenuLabel, type DropdownMenuLabelProps, DropdownMenuPortal, DropdownMenuSeparator, type DropdownMenuSeparatorProps, DropdownMenuTrigger, type DropdownMenuTriggerProps, DrumbeatIcon, DtiIcon, EmailInput, type EmailInputProps, EmptyState, type EmptyStateAction, type EmptyStateLinkProps, type EmptyStateProps, ErrorBanner, type ErrorBannerProps, type FactorVariant, type FeatureIllustrationKey, FinishLineIcon, FlowIcon, FollowupIcon, FunnelIcon, HRAssessmentsIcon, HSProgressIcon, HarvestHomeIcon, HarvestIcon, HearthIcon, HeroActionCard, type HeroActionCardProps, type HeroActionTask, HomeReadyIcon, HomeScoutIcon, HomeStretchIcon, type IllustrationKey, InlineLoading, Input, type InputProps, InsightCard, type InsightCardProps, Label, LeadCaptureFormsIcon, LeadPoolIcon, LoadingOverlay, LoanVolumeIcon, LockedBadge, type LockedBadgeProps, type LockedBadgeSize, LockedFeatureBanner, type LockedFeatureBannerProps, type LockedFeatureBannerVariant, LockedFeatureDialog, type LockedFeatureDialogProps, type LockedLearnMore, type LockedOnEvent, type LockedPrimaryAction, MailboxIcon, MarketIntelIcon, MiniKanban, type MiniKanbanColumn, type MiniKanbanItem, type MiniKanbanProps, MortgageTermsIcon, type MultiFeedbackOption, type MultiFeedbackVariant, MultiFeedbackWidget, type MultiFeedbackWidgetProps, MyPipelineIcon, NeighborhoodIcon, type NewsItem, NewsRow, type NewsRowProps, type NewsTagType, NewsletterStudioIcon, OpenHouseHubIcon, OpenHouseIcon, OrbitalRings, OvenIcon, PATTERNS, PREVIEW_BLOCKED_HINT_MS, PageContainer, type PageContainerProps, PageLoader, Pagination, type PaginationProps, PathfinderIcon, PercentInput, type PercentInputProps, PhoneInput, type PhoneInputProps, type PipelineData, PipelineThermometer, type PipelineThermometerProps, type PlatformIllustrationKey, Popover, PopoverAnchor, PopoverClose, PopoverContent, type PopoverContentProps, PopoverTrigger, type PopoverTriggerProps, PreApprovalIcon, PreQualIcon, PreviewFrame, type PreviewFrameMode, type PreviewFrameProps, Progress, type ProgressProps, type ProgressSegment, PulseIcon, type QuickStat, RadialBurst, RateAlertIcon, RelloUpsellNudge, type RelloUpsellNudgeProps, RoutingIcon, SavingsIcon, type ScheduleItem, SegmentedProgress, type SegmentedProgressProps, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectScrollDownButton, SelectScrollUpButton, SelectSeparator, SelectTrigger, SelectValue, SelfPacedIcon, SessionRetryBanner, type SessionRetryBannerProps, SetupGuide, type SetupGuideCloseInfo, SetupGuideLayout, type SetupGuideLayoutProps, type SetupGuideProps, type SetupGuideReopenedExit, type SetupGuideWayThere, SetupProgressCard, type SetupProgressCardProps, type SetupProgressStep, SignalIcon, Skeleton, SkeletonCircle, type SkeletonCircleProps, type SkeletonProps, SkeletonStyles, SkeletonText, type SkeletonTextProps, SlidePanel, SlidePanelBody, SlidePanelClose, SlidePanelFooter, SlidePanelHeader, type SlidePanelProps, type SocialLinks, SocialLinksInput, type SocialLinksInputProps, SpendPanel, type SpendPanelProps, Spinner, type SpinnerProps, StatCard, type StatCardProps, StreakIcon, type StructuredAddress, type SurveyInputType, type SurveyQuestion, SurveyStepCard, type SurveyStepCardProps, Switch, TRACK_ICONS, TRACK_ILLUSTRATIONS, Table, type TableProps, type TagItem, TagSelector, type TagSelectorProps, type TaskActionType, type TaskTemperature, TeamActivityIcon, type TeamCopy, type TeamCopyOverride, TeamDawnIcon, type TeamMember, TeamMemberCard, type TeamMemberCardProps, TeamPipelineIcon, type TeamRole, TeamRoster, type TeamRosterProps, type TeamRosterVariant, TendingIcon, Textarea, type TextareaProps, TimelineIcon, Toast, type ToastData, type ToastPosition, type ToastProps, ToastProvider, type ToastVariant, type ToasterProps, TodaySchedule, type TodayScheduleProps, TrackCardIllustration, type TrackCardIllustrationProps, type TrackIconProps, type TrackIllustrationDef, TrialCountdownBanner, type TrialCountdownBannerProps, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, TrialStartModal, type TrialStartModalProps, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, TrophyIcon, type UnderlineTab, UnderlineTabBar, type UnderlineTabBarProps, UpgradeMenuItem, type UpgradeMenuItemProps, UrlInput, type UrlInputProps, VoiceCorpusInput, type VoiceCorpusInputProps, type VoiceCorpusSample, WasThisHelpful, type WasThisHelpfulProps, WeeklyChallengeIcon, WelcomeMatIcon, type WizardAutosaveStatus, WizardShell, type WizardShellProps, type WizardStep, countWords, useToast };
+/**
+ * The picked file's type, size and transparency, read from its HEADER BYTES (magic bytes), never from the declared type
+ * or the file name. Ported from PathfinderPro's signature image checks (`readImageFacts` in image-checks.ts), JPEG and
+ * PNG only: those are the two types both callers accept, and the two whose header gives the size without decoding.
+ *
+ * Internal to <ImageCropUpload>: exported from neither package entry.
+ */
+type ImageCropType = "image/jpeg" | "image/png";
+interface ImageCropFacts {
+    type: ImageCropType;
+    width: number;
+    height: number;
+    /** PNG: an alpha colour type (4 or 6) or a tRNS chunk before the image data. JPEG: always false. */
+    hasAlpha: boolean;
+}
+
+/**
+ * The crop arithmetic, ported from PathfinderPro's email-signature crop dialog (ImageUpload.tsx `cropGeometry`,
+ * `clampOffset`, `choiceFrom`) and its normaliser (normalise-image.ts `cropRect`, `destRect`). PFP's two fixed kinds
+ * (headshot 400 × 400 JPEG, logo 320 × 80 PNG) become the caller's output size; for those two sizes every number below
+ * is PFP's (crop.test.ts carries PFP's own cases).
+ *
+ * Cropping changes the shape only: it never stretches (one scale for both axes) and adds no detail.
+ *
+ * Internal to <ImageCropUpload>: exported from neither package entry.
+ */
+
+/** The size and kind of image the caller stores. */
+interface ImageCropOutput {
+    /** Stored width in pixels (a whole number, 1–4096). */
+    width: number;
+    /** Stored height in pixels (a whole number, 1–4096). */
+    height: number;
+    /** The shape's word in the window's output line, e.g. "horizontal" → "Output: 320×80px (horizontal)". */
+    shape: string;
+    /**
+     * The stored type. "image/png" (default) keeps transparency and places the crop left-aligned, centred vertically
+     * (PFP's logo). "image/jpeg" draws on white at quality 0.9, centred (PFP's headshot).
+     */
+    type?: ImageCropType;
+    /** Draw the crop window as a circle (a headshot shown round). The stored image is still the full rectangle. */
+    round?: boolean;
+}
+interface CropChoice {
+    /** Width ÷ height of the crop: the output's shape. */
+    aspect: number;
+    /** 1 = the largest crop of that shape that fits; up to 3 = a third of that, closer in. */
+    zoom: number;
+    /** The crop's centre as a fraction of the image (0–1 each). */
+    centerX: number;
+    centerY: number;
+}
+
+/**
+ * The browser half of the crop: draw the chosen crop into a canvas at the caller's output size and encode it. Ported
+ * from PathfinderPro's `canvasNormalise` (email-signature/normalise-image.ts), with PFP's kinds as caller output:
+ *
+ *   JPEG output → drawn on white (a transparent PNG gets a white background), quality 0.9 (PFP's headshot).
+ *   PNG output  → transparent, the crop fitted left-aligned and centred vertically (PFP's logo).
+ *
+ * The caller's server should still re-check what it receives; this only prepares it.
+ *
+ * Internal to <ImageCropUpload>: exported from neither package entry.
+ */
+
+/**
+ * `signal`: the Save's own AbortController, created before this runs. Aborted (the window closed or the field
+ * unmounted) → the normaliser stops and rejects with an AbortError; no blob is made for nobody.
+ */
+type ImageCropNormalise = (src: string, facts: ImageCropFacts, choice: CropChoice, output: ImageCropOutput, signal?: AbortSignal) => Promise<Blob>;
+
+/**
+ * D-16a (PFP Gateway bucket 1, pattern rule L24): ONE image upload window for every app. Choose a file → it is checked
+ * (type by its bytes, size) BEFORE anything opens → a window shows the image with a crop you can drag, a Zoom slider and
+ * the line "Output: <W>×<H>px (<shape>)" → Save hands the cropped, normalised image to the caller; Cancel hands back
+ * nothing. Kelly, PFP walk 2026-12-01, of the window this is ported from: "It brings up a window that allows me to see
+ * and zoom and recognize if I have a bad logo".
+ *
+ * Ported from PathfinderPro's email-signature crop dialog (ImageUpload.tsx) and normaliser (normalise-image.ts). The
+ * caller sets the output size and shape, the accepted types, the max size, the guidance words (pattern rule L13: the
+ * caller's own words, from the caller's own numbers) and the labels.
+ *
+ * It uploads nothing and calls no network: `onConfirm` receives the File and its size, and the caller stores it.
+ *
+ * Object URLs: ONE URL exists at a time, for the picked original (the window's preview). It is revoked on Cancel, on
+ * Save, on "Upload a different file", on a failed preparation and on unmount. A Save in progress is aborted on unmount
+ * and returns nothing.
+ */
+
+/** What Save hands the caller: the prepared file, exactly the output size. */
+interface ImageCropUploadResult {
+    file: File;
+    width: number;
+    height: number;
+    type: ImageCropType;
+}
+/** Every refusal and failure line. Each has a default; the caller's own words win. */
+interface ImageCropUploadMessages {
+    /** The file is over `maxBytes`. Default: "The image must be 1 MB or smaller." (from `maxBytes`). */
+    tooLarge: string;
+    /** The file has no bytes. */
+    empty: string;
+    /** Not one of the accepted types, by its bytes. Default names the accepted types. */
+    wrongType: string;
+    /** The declared type disagrees with the bytes (e.g. a JPEG named .png). */
+    typeMismatch: string;
+    /** An accepted type whose header can't be read. */
+    unreadable: string;
+    /** The crop couldn't be prepared and the normaliser gave no words of its own. */
+    prepareFailed: string;
+}
+interface ImageCropUploadLabels {
+    /** The button that opens the file picker. Default "Choose an image". */
+    trigger: string;
+    /** The window's accessible name. Default "Move and zoom your image". */
+    dialog: string;
+    /** Default "Save". */
+    save: string;
+    /** Shown on Save while the crop is prepared. Default "Preparing…". */
+    saving: string;
+    /** Default "Cancel". */
+    cancel: string;
+    /** The zoom slider's label. Default "Zoom". */
+    zoom: string;
+    /** The button beside the caller's advice. Default "Upload a different file". */
+    replace: string;
+    /** The crop area's accessible name. Default "Image position. Drag to move it, or use the arrow keys." */
+    position: string;
+}
+interface ImageCropUploadProps {
+    /** The stored size and shape, e.g. { width: 320, height: 80, shape: "horizontal" }. */
+    output: ImageCropOutput;
+    /** The cropped, normalised image. Called once per Save, after the window has closed. */
+    onConfirm: (result: ImageCropUploadResult) => void | Promise<void>;
+    /** The window was closed without saving (Cancel, Escape, a click outside). */
+    onCancel?: () => void;
+    /** Accepted original types, checked by the file's bytes. Default JPEG and PNG. */
+    accept?: readonly ImageCropType[];
+    /** Largest accepted original in bytes. Default 1 MB (1,048,576). */
+    maxBytes?: number;
+    /** The caller's guidance words (L13: where it shows, the shape and size that work best, file rules), shown with the trigger. */
+    guidance?: React.ReactNode;
+    labels?: Partial<ImageCropUploadLabels>;
+    messages?: Partial<ImageCropUploadMessages>;
+    /**
+     * The caller's honest note about an accepted original, shown in the window beside "Upload a different file", e.g.
+     * what a crop can't fix (a JPEG has a solid background; a small photo stays soft). Return null for no note.
+     */
+    advise?: (facts: ImageCropFacts) => string | null;
+    /** The returned file's name without extension. Default "image". */
+    fileName?: string;
+    /** The trigger can't be pressed (e.g. while the caller uploads). */
+    disabled?: boolean;
+    className?: string;
+    /** Replaces the canvas normaliser (tests; a caller with its own encoder). */
+    normalise?: ImageCropNormalise;
+}
+declare const ImageCropUpload: React.ForwardRefExoticComponent<ImageCropUploadProps & React.RefAttributes<HTMLButtonElement>>;
+
+export { APP_ICONS, APP_ILLUSTRATIONS, AccountabilityTrackerIcon, ActionsIcon, AddressAutocomplete, type AddressAutocompleteProps, type AgentRole, AppCard, AppCardIllustration, type AppCardIllustrationProps, type AppCardProps, AppGridIcon, AppHeader, AppHeaderAction, type AppHeaderActionProps, AppHeaderDivider, type AppHeaderProps, type AppIllustrationDef, AppShell, type AppShellProps, AtlasIcon, AudioPlayerCard, type AudioPlayerCardProps, Avatar, AvatarFallback, AvatarImage, Badge, type BadgeProps, type BadgeVariant, BehavioralTag, type BehavioralTagProps, BrainIcon, BrandColorPicker, type BrandColorPickerProps, type BrandColors, BroadcastIcon, BudgetIcon, Button, type ButtonProps, ButtonSpinner, Card, CardContent, CardDescription, CardFooter, CardHeader, CardIllustration, type CardIllustrationProps, CardLoader, type CardProps, CardTitle, CardTooltip, CardTooltipIcon, type CardTooltipIconProps, type CardTooltipProps, type CategoryApp, CategorySection, type CategorySectionProps, CelebrationIcon, Checkbox, ClosingIcon, type Column, CompassIcon, ConcentricCircles, ConversionScore, type ConversionScoreProps, CreditScoreIcon, CrossHatch, CurrencyInput, type CurrencyInputProps, DASHBOARD_ICONS, DASHBOARD_ILLUSTRATIONS, DailyExerciseIcon, DashboardCardIllustration, type DashboardCardIllustrationProps, type DashboardIllustrationDef, type DashboardNavGroup, type DashboardNavItem, DashboardShell, type DashboardShellProps, DateInput, type DateInputProps, DawnIcon, DecisionExplanationCard, type DecisionExplanationCardProps, type DecisionFactor, DialButton, type DialButtonProps, type DialPath, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, DialogTrigger, DiamondGrid, DocsIcon, DotGrid, DownPaymentIcon, DragHint, type DragHintProps, DreamHomeIcon, DropdownMenu, DropdownMenuContent, type DropdownMenuContentProps, DropdownMenuGroup, DropdownMenuItem, type DropdownMenuItemProps, DropdownMenuLabel, type DropdownMenuLabelProps, DropdownMenuPortal, DropdownMenuSeparator, type DropdownMenuSeparatorProps, DropdownMenuTrigger, type DropdownMenuTriggerProps, DrumbeatIcon, DtiIcon, EmailInput, type EmailInputProps, EmptyState, type EmptyStateAction, type EmptyStateLinkProps, type EmptyStateProps, ErrorBanner, type ErrorBannerProps, type FactorVariant, type FeatureIllustrationKey, FinishLineIcon, FlowIcon, FollowupIcon, FunnelIcon, HRAssessmentsIcon, HSProgressIcon, HarvestHomeIcon, HarvestIcon, HearthIcon, HeroActionCard, type HeroActionCardProps, type HeroActionTask, HomeReadyIcon, HomeScoutIcon, HomeStretchIcon, type IllustrationKey, type ImageCropFacts, type ImageCropNormalise, type ImageCropOutput, type ImageCropType, ImageCropUpload, type ImageCropUploadLabels, type ImageCropUploadMessages, type ImageCropUploadProps, type ImageCropUploadResult, InlineLoading, Input, type InputProps, InsightCard, type InsightCardProps, Label, LeadCaptureFormsIcon, LeadPoolIcon, LoadingOverlay, LoanVolumeIcon, LockedBadge, type LockedBadgeProps, type LockedBadgeSize, LockedFeatureBanner, type LockedFeatureBannerProps, type LockedFeatureBannerVariant, LockedFeatureDialog, type LockedFeatureDialogProps, type LockedLearnMore, type LockedOnEvent, type LockedPrimaryAction, MailboxIcon, MarketIntelIcon, MiniKanban, type MiniKanbanColumn, type MiniKanbanItem, type MiniKanbanProps, MortgageTermsIcon, type MultiFeedbackOption, type MultiFeedbackVariant, MultiFeedbackWidget, type MultiFeedbackWidgetProps, MyPipelineIcon, NeighborhoodIcon, type NewsItem, NewsRow, type NewsRowProps, type NewsTagType, NewsletterStudioIcon, OpenHouseHubIcon, OpenHouseIcon, OrbitalRings, OvenIcon, PATTERNS, PREVIEW_BLOCKED_HINT_MS, PageContainer, type PageContainerProps, PageLoader, Pagination, type PaginationProps, PathfinderIcon, PercentInput, type PercentInputProps, PhoneInput, type PhoneInputProps, type PipelineData, PipelineThermometer, type PipelineThermometerProps, type PlatformIllustrationKey, Popover, PopoverAnchor, PopoverClose, PopoverContent, type PopoverContentProps, PopoverTrigger, type PopoverTriggerProps, PreApprovalIcon, PreQualIcon, PreviewFrame, type PreviewFrameMode, type PreviewFrameProps, Progress, type ProgressProps, type ProgressSegment, PulseIcon, type QuickStat, RadialBurst, RateAlertIcon, RelloUpsellNudge, type RelloUpsellNudgeProps, RoutingIcon, SavingsIcon, type ScheduleItem, SegmentedProgress, type SegmentedProgressProps, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectScrollDownButton, SelectScrollUpButton, SelectSeparator, SelectTrigger, SelectValue, SelfPacedIcon, SessionRetryBanner, type SessionRetryBannerProps, SetupGuide, type SetupGuideCloseInfo, SetupGuideLayout, type SetupGuideLayoutProps, type SetupGuideProps, type SetupGuideReopenedExit, type SetupGuideWayThere, SetupProgressCard, type SetupProgressCardProps, type SetupProgressStep, SignalIcon, Skeleton, SkeletonCircle, type SkeletonCircleProps, type SkeletonProps, SkeletonStyles, SkeletonText, type SkeletonTextProps, SlidePanel, SlidePanelBody, SlidePanelClose, SlidePanelFooter, SlidePanelHeader, type SlidePanelProps, type SocialLinks, SocialLinksInput, type SocialLinksInputProps, SpendPanel, type SpendPanelProps, Spinner, type SpinnerProps, StatCard, type StatCardProps, StreakIcon, type StructuredAddress, type SurveyInputType, type SurveyQuestion, SurveyStepCard, type SurveyStepCardProps, Switch, TRACK_ICONS, TRACK_ILLUSTRATIONS, Table, type TableProps, type TagItem, TagSelector, type TagSelectorProps, type TaskActionType, type TaskTemperature, TeamActivityIcon, type TeamCopy, type TeamCopyOverride, TeamDawnIcon, type TeamMember, TeamMemberCard, type TeamMemberCardProps, TeamPipelineIcon, type TeamRole, TeamRoster, type TeamRosterProps, type TeamRosterVariant, TendingIcon, Textarea, type TextareaProps, TimelineIcon, Toast, type ToastData, type ToastPosition, type ToastProps, ToastProvider, type ToastVariant, type ToasterProps, TodaySchedule, type TodayScheduleProps, TrackCardIllustration, type TrackCardIllustrationProps, type TrackIconProps, type TrackIllustrationDef, TrialCountdownBanner, type TrialCountdownBannerProps, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, TrialStartModal, type TrialStartModalProps, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, TrophyIcon, type UnderlineTab, UnderlineTabBar, type UnderlineTabBarProps, UpgradeMenuItem, type UpgradeMenuItemProps, UrlInput, type UrlInputProps, VoiceCorpusInput, type VoiceCorpusInputProps, type VoiceCorpusSample, WasThisHelpful, type WasThisHelpfulProps, WeeklyChallengeIcon, WelcomeMatIcon, type WizardAutosaveStatus, WizardShell, type WizardShellProps, type WizardStep, countWords, useToast };

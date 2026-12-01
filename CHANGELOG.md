@@ -5,6 +5,21 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.54.0 — 2026-12-01
+
+**ImageCropUpload: one shared image upload window with preview, crop and zoom** (PFP D-16a, Platform 2625)
+
+- New `ImageCropUpload` (from `@rello-platform/ui/client`, client entry only). One window for every app that takes a
+  logo or a headshot: the person picks a file, sees a preview, crops it, zooms, and sees the output size the result will
+  have. It returns a cropped `File` to the caller and uploads nothing: the app keeps its own upload path.
+- The caller sets the output size and shape, `accept`, `maxBytes`, the guidance text, the labels, the messages and the
+  `advise` hook. The file checks (type and size) run before the window opens.
+- New exported props type `ImageCropUploadProps` and its helpers ship beside the component (see
+  `src/components/image-crop-upload/index.ts`).
+- Additive: no existing export changes. Nothing is added to the root entry; `dist/index.js` carries no new code.
+- Known follow-up, not in this release: the test named "a PNG keeps transparency" never renders a PNG
+  (DISCOVERED-RELLO-UI-IMAGE-CROP-UPLOAD-PNG-NO-FILL-UNTESTED-261201).
+
 ## v2.53.0 — 2026-12-01
 
 **Setup Guide: "Close guide" when every step is done, and reopen from the account menu** (PFP D-25, pattern rule L25)
