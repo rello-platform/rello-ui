@@ -41,7 +41,6 @@ const MID: Partial<SetupGuideState> = { started: true, currentStepId: "lenders" 
 /** Saved data that outlives a page (a "visit" ends with an unmount; the next one mounts a fresh app). */
 interface Store {
   state: SetupGuideState;
-  closedEarly: boolean;
 }
 
 interface AppProps {
@@ -53,22 +52,23 @@ interface AppProps {
   onClosed?: SetupGuideCloseEarly["onClosed"];
   onClose?: SetupGuideProps["onClose"];
   onChange?: (s: SetupGuideState) => void;
+  gate?: "on" | "off";
 }
 
 /**
- * An app as the prop's docs ask: it saves the guide state, records an early close from `onClosed`, and on a later visit
- * renders the guide only when its account menu reopens it (`open`), as PFP already does for a finished guide.
+ * An app as the docs ask (2703): it saves the guide state it is handed (`closedEarly` included), and at visit start
+ * renders the guide only when `closedEarly` is absent, or when its account menu reopens it (`open`).
+ * `gate="off"`: the app renders the guide whatever the state says (the component must still keep it hidden).
  */
-function App({ steps, store, closeEarly = "on", lines = LINES, reopenHint, onClosed, onClose, onChange }: AppProps) {
+function App({ steps, store, closeEarly = "on", lines = LINES, reopenHint, onClosed, onClose, onChange, gate = "on" }: AppProps) {
   const [state, setState] = React.useState<SetupGuideState>(store.state);
-  const [closedEarly, setClosedEarly] = React.useState(store.closedEarly);
   const [open, setOpen] = React.useState(false);
   return (
     <>
       <button type="button" data-testid="menu-item" onClick={() => setOpen(true)}>
         Menu: Setup guide
       </button>
-      {closedEarly && !open ? null : (
+      {gate === "on" && state.closedEarly === true && !open ? null : (
         <SetupGuide
           steps={steps}
           state={state}
@@ -86,11 +86,7 @@ function App({ steps, store, closeEarly = "on", lines = LINES, reopenHint, onClo
                 closeEarly: {
                   lines,
                   reopenHint,
-                  onClosed: (info) => {
-                    onClosed?.(info);
-                    store.closedEarly = true;
-                    setClosedEarly(true);
-                  },
+                  onClosed: (info) => onClosed?.(info),
                 },
               }
             : {})}
@@ -101,7 +97,7 @@ function App({ steps, store, closeEarly = "on", lines = LINES, reopenHint, onClo
 }
 
 function mkStore(initial: Partial<SetupGuideState> = MID): Store {
-  return { state: { ...SETUP_GUIDE_STATE_INITIAL, later: [], ...initial }, closedEarly: false };
+  return { state: { ...SETUP_GUIDE_STATE_INITIAL, later: [], ...initial } };
 }
 
 const card = () => screen.getByRole("complementary", { name: "Setup guide" });
@@ -274,7 +270,24 @@ describe("S-32 — 'Close the guide'", () => {
     expect(onClosed).toHaveBeenCalledWith({ unfinishedStepIds: ["lenders", "widget", "rates"] });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledWith({ allDone: false });
-    // Steps keep their state: the guide saves nothing on a close.
+    // 2703: one state report, the saved state with `closedEarly: true` added and every other field unchanged.
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith({ version: 1, started: true, currentStepId: "lenders", minimized: false, later: [], closedEarly: true });
+  });
+
+  it("2703: closing from the corner button keeps minimized and later as they were, adding only closedEarly", () => {
+    const onChange = vi.fn();
+    render(<App steps={mixed()} store={mkStore({ ...MID, minimized: true, later: ["widget"] })} onChange={onChange} />);
+    fireEvent.click(xButtons()[0]);
+    fireEvent.click(within(panel()).getByRole("button", { name: "Close the guide" }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith({ version: 1, started: true, currentStepId: "lenders", minimized: true, later: ["widget"], closedEarly: true });
+  });
+
+  it("2703: today's all-done 'Close guide' still reports no state (no closedEarly)", () => {
+    const onChange = vi.fn();
+    render(<App steps={ALL_DONE()} store={mkStore({ started: true, currentStepId: null })} onChange={onChange} />);
+    fireEvent.click(within(card()).getByRole("button", { name: "Close guide" }));
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -337,7 +350,7 @@ describe("S-32 — 'Close the guide'", () => {
     fireEvent.click(xButtons()[0]);
     fireEvent.click(within(panel()).getByRole("button", { name: "Close the guide" }));
     first.unmount();
-    expect(store.closedEarly).toBe(true);
+    expect(store.state.closedEarly).toBe(true);
 
     // The next visit: a fresh app from the saved data.
     render(<App steps={mixed()} store={store} />);
@@ -356,13 +369,61 @@ describe("S-32 — 'Close the guide'", () => {
 
   it("reopened from the menu and closed early again: closes once more (the guard resets on reopen)", () => {
     const onClosed = vi.fn();
-    const store = mkStore();
-    store.closedEarly = true;
+    const store = mkStore({ ...MID, closedEarly: true });
     render(<App steps={mixed()} store={store} onClosed={onClosed} />);
     fireEvent.click(screen.getByTestId("menu-item"));
     fireEvent.click(within(card()).getByRole("button", { name: "Close the setup guide" }));
     fireEvent.click(within(panel()).getByRole("button", { name: "Close the guide" }));
     expect(onClosed).toHaveBeenCalledTimes(1);
+    expect(noCard()).toBeNull();
+  });
+});
+
+describe("S-32 / 2703 — closedEarly in the saved state", () => {
+  it("the component itself keeps a guide saved with closedEarly hidden (no card, no corner button), even if the app renders it", () => {
+    render(<App steps={mixed()} store={mkStore({ ...MID, closedEarly: true })} gate="off" />);
+    expect(noCard()).toBeNull();
+    expect(pill()).toBeNull();
+    expect(xButtons()).toHaveLength(0);
+    // Nothing is announced on load: "Setup guide closed." is only for a close made on this page.
+    expect(screen.queryByText("Setup guide closed.")).toBeNull();
+  });
+
+  it("minimized and closedEarly: still hidden (the corner button stays away)", () => {
+    render(<App steps={mixed()} store={mkStore({ ...MID, minimized: true, closedEarly: true })} gate="off" />);
+    expect(pill()).toBeNull();
+  });
+
+  it("a menu reopen clears closedEarly in the next state the guide reports, other fields unchanged", () => {
+    const onChange = vi.fn();
+    const store = mkStore({ ...MID, minimized: true, later: ["widget"], closedEarly: true });
+    render(<App steps={mixed()} store={store} onChange={onChange} />);
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("menu-item"));
+    expect(card()).toBeInTheDocument();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const next = onChange.mock.calls[0][0] as SetupGuideState;
+    expect(next).toEqual({ version: 1, started: true, currentStepId: "lenders", minimized: true, later: ["widget"] });
+    expect("closedEarly" in next).toBe(false);
+    expect(store.state.closedEarly).toBeUndefined();
+  });
+
+  it("a reopen with no closedEarly reports nothing new (today's reopen)", () => {
+    const onChange = vi.fn();
+    render(<App steps={mixed()} store={mkStore({ ...MID, minimized: true })} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId("menu-item"));
+    expect(card()).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("reopened, then closed early again: closedEarly is saved again", () => {
+    const store = mkStore({ ...MID, closedEarly: true });
+    render(<App steps={mixed()} store={store} />);
+    fireEvent.click(screen.getByTestId("menu-item"));
+    expect(store.state.closedEarly).toBeUndefined();
+    fireEvent.click(within(card()).getByRole("button", { name: "Close the setup guide" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Close the guide" }));
+    expect(store.state.closedEarly).toBe(true);
     expect(noCard()).toBeNull();
   });
 });

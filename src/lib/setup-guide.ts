@@ -77,6 +77,12 @@ export interface SetupGuideState {
   minimized: boolean;
   /** Ids of optional steps put off with "Do this later". */
   later: string[];
+  /**
+   * S-32 (2703): the person closed the guide before every step was done ("Close the guide", `closeEarly`). Present only
+   * as `true`; absent otherwise (never `false`), so a state saved before the field existed is unchanged. While it is set
+   * the guide stays hidden (no card, no corner button) until the app's menu reopens it, which clears it.
+   */
+  closedEarly?: true;
 }
 
 /** The state of someone who has never opened the guide. Frozen: copy it, never mutate it. */
@@ -125,6 +131,8 @@ export function parseSetupGuideState(x: unknown): SetupGuideState {
       currentStepId: isId(o.currentStepId) ? o.currentStepId : null,
       minimized: typeof o.minimized === "boolean" ? o.minimized : false,
       later,
+      // S-32 (2703): kept only when exactly true; any other value is dropped (the key stays absent).
+      ...(o.closedEarly === true ? { closedEarly: true as const } : {}),
     };
   } catch {
     // A hostile getter or a revoked Proxy: still never throw.

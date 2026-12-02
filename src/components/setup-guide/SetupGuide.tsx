@@ -44,6 +44,13 @@ import {
  *     props (`steps`, `state`, `onStateChange`), and an account menu usually sits in a different branch of the tree
  *     from the guide, so a prop the app already holds in state needs no ref plumbing and no second source of truth.
  *     `onOpenChange(false)` is how the app learns the reopened guide was dismissed.
+ *   - Close before finished (S-32, opt-in `closeEarly`, 2701 + 2703): "Close the guide" reports the saved state with
+ *     `closedEarly: true` through `onStateChange`, like any other change, so the app saves it with the rest of the guide's
+ *     state. The app contract: at visit start, render the guide (or open it, R5) only when the saved state has no
+ *     `closedEarly`; when the account menu reopens it (`open`), the guide reports the state without `closedEarly` once,
+ *     and the app saves that, which ends the early close. Read the saved state through `parseSetupGuideState`, which
+ *     keeps the field only when it is exactly `true`. A guide handed a state with `closedEarly` stays hidden on its own
+ *     too (no card, no corner button) until `open`.
  */
 
 /* ─── Constants ─── */
@@ -97,9 +104,9 @@ export interface SetupGuideCloseEarly {
   lines: Readonly<Record<string, string>>;
   /**
    * The person pressed "Close the guide". Called exactly once per close, after the guide is gone (the card and the
-   * corner button). Record it so the guide stays closed on later visits: render the guide again only when the account
-   * menu reopens it (`open`), as with a finished guide. `onClose({ allDone: false })` is also called once, as for
-   * every close. Never throws into the guide: an error is logged.
+   * corner button). The close itself is saved through `onStateChange` (`closedEarly: true`, 2703), so this is for
+   * anything else the app does on it. `onClose({ allDone: false })` is also called once, as for every close. Never
+   * throws into the guide: an error is logged.
    */
   onClosed: (info: SetupGuideCloseEarlyInfo) => void;
   /** Where to find the guide again. Default "You can get back to it any time at Menu > Setup guide."; empty → default. */
@@ -682,8 +689,11 @@ function SetupGuide({
   const closeEarlyOn = closeEarly !== null && typeof closeEarly === "object";
   /** D-25: the app has asked for the guide to be open again, and it hasn't been dismissed since. */
   const reopened = open === true && !dismissed;
-  /** D-25: closed, and not asked for again: nothing of the guide is drawn (only the polite announcement stays). */
-  const hidden = closed && !reopened;
+  /**
+   * D-25: closed, and not asked for again: nothing of the guide is drawn (only the polite announcement stays).
+   * S-32 (2703): a saved early close (`state.closedEarly`) keeps it hidden the same way, until the menu reopens it.
+   */
+  const hidden = (closed || st.closedEarly === true) && !reopened;
   /** A reopened guide shows its card whatever the saved `minimized` says. */
   const minimized = st.minimized && !reopened;
 
@@ -936,6 +946,13 @@ function SetupGuide({
       setClosed(false);
       setDismissed(false);
       closingRef.current = false; // S-32: a reopened guide can be closed early again
+      // S-32 (2703): a menu reopen ends a saved early close. Report the state without it, once, other fields as saved.
+      const L = latestRef.current;
+      if (L.st.closedEarly === true) {
+        const { closedEarly: _ended, ...rest } = L.st;
+        void _ended;
+        L.emit(rest);
+      }
       const active = typeof document !== "undefined" ? document.activeElement : null;
       const candidates: HTMLElement[] = [];
       if (active instanceof HTMLElement && active !== document.body && !active.closest(`[${OWN_ATTR}]`)) candidates.push(active);
@@ -1114,6 +1131,9 @@ function SetupGuide({
     setConfirmFrom(null);
     returnToXRef.current = null;
     closeGuide();
+    // 2703: saved through the same state path as every other change, so the close holds on later visits. Only this
+    // close adds it: D-25's "Close guide" and reopenedExit="close" report no state, as before.
+    emit({ ...st, closedEarly: true });
     try {
       if (typeof closeEarly?.onClosed === "function") closeEarly.onClosed({ unfinishedStepIds });
       else console.error("[SetupGuide] closeEarly.onClosed is not a function; the close was not recorded", { unfinishedStepIds });
@@ -1232,8 +1252,11 @@ function SetupGuide({
       ? `Step ${stepIndex + 1} of ${total}: ${current.title}. ${how}`
       : "Setup finished.";
   // D-25: the polite line also says when the guide was reopened, and (kept after the card is gone) when it was closed.
+  // 2703: a guide hidden by a saved early close says nothing on load; "closed" is only for a close made on this page.
   const announcement = hidden
-    ? "Setup guide closed."
+    ? closed
+      ? "Setup guide closed."
+      : ""
     : reopened
       ? `Setup guide opened. ${progressText}. ${stepAnnouncement}`.trim()
       : stepAnnouncement;
