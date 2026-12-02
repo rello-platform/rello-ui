@@ -404,3 +404,301 @@ describe("ImageCropUpload — accessibility floor", () => {
     expect(screen.getByRole("button", { name: "Choose a logo" })).toBeDisabled();
   });
 });
+
+/**
+ * 2686 (A5-1243-1): `allowFitWhole` (opt-in) lets a logo that isn't the space's shape be saved whole. Left out, the
+ * window behaves exactly as before (floor 1.00, cover, same start).
+ */
+const slider = () => screen.getByRole("slider", { name: "Zoom" });
+const num = (el: HTMLElement, attr: string) => Number(el.getAttribute(attr));
+const SHAPE_LINE = "This image is a different shape from the space. Zooming out keeps all of it.";
+
+/**
+ * A pixel canvas for jsdom: every canvas starts fully transparent (RGBA 0,0,0,0), fillRect paints its fillStyle, and
+ * drawImage paints the destination rectangle opaque in IMAGE_RGB (jsdom draws no real images). toBlob encodes like a
+ * browser: PNG keeps alpha; JPEG has none, so a pixel is composited onto black (a transparent one turns black).
+ */
+const IMAGE_RGB = [10, 120, 200] as const;
+function pixelCanvas() {
+  const saved: Array<{ type: string; width: number; height: number; px: (x: number, y: number) => number[]; fills: string[]; draws: number[][] }> = [];
+  const state = new WeakMap<HTMLCanvasElement, { buf: Uint8ClampedArray; fills: string[]; draws: number[][] }>();
+  const of = (c: HTMLCanvasElement) => {
+    let s = state.get(c);
+    if (!s || s.buf.length !== c.width * c.height * 4) {
+      s = { buf: new Uint8ClampedArray(c.width * c.height * 4), fills: [], draws: [] };
+      state.set(c, s);
+    }
+    return s;
+  };
+  const paint = (c: HTMLCanvasElement, x: number, y: number, w: number, h: number, rgba: number[]) => {
+    const s = of(c);
+    for (let py = 0; py < c.height; py++) {
+      for (let px = 0; px < c.width; px++) {
+        // A pixel is painted when its centre falls inside the rectangle (how a browser rasterises without smoothing).
+        if (px + 0.5 >= x && px + 0.5 < x + w && py + 0.5 >= y && py + 0.5 < y + h) s.buf.set(rgba, (py * c.width + px) * 4);
+      }
+    }
+  };
+  const hex = (v: string) => {
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(v.trim());
+    return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16), 255] : [0, 0, 0, 255];
+  };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
+    const canvas = this;
+    const ctx = {
+      fillStyle: "#000000",
+      imageSmoothingQuality: "low",
+      fillRect: (x: number, y: number, w: number, h: number) => {
+        of(canvas).fills.push(String(ctx.fillStyle));
+        paint(canvas, x, y, w, h, hex(String(ctx.fillStyle)));
+      },
+      drawImage: (...a: unknown[]) => {
+        const n = (a.slice(1) as number[]).map(Number);
+        of(canvas).draws.push(n);
+        const [dx, dy, dw, dh] = n.length === 8 ? n.slice(4) : [n[0], n[1], n[2] ?? canvas.width, n[3] ?? canvas.height];
+        paint(canvas, dx, dy, dw, dh, [...IMAGE_RGB, 255]);
+      },
+    };
+    return ctx as never;
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (this: HTMLCanvasElement, cb: BlobCallback, type?: string) {
+    const t = type ?? "image/png";
+    const s = of(this);
+    const w = this.width;
+    const buf = s.buf.slice();
+    saved.push({
+      type: t,
+      width: this.width,
+      height: this.height,
+      fills: s.fills.slice(),
+      draws: s.draws.slice(),
+      px: (x, y) => {
+        const i = (y * w + x) * 4;
+        const [r, g, b, a] = [buf[i], buf[i + 1], buf[i + 2], buf[i + 3]];
+        // JPEG: no alpha channel; composite onto black, report opaque.
+        return t === "image/jpeg" ? [Math.round((r * a) / 255), Math.round((g * a) / 255), Math.round((b * a) / 255), 255] : [r, g, b, a];
+      },
+    });
+    cb(new Blob([new Uint8Array([9])], { type: t }));
+  });
+  vi.stubGlobal(
+    "Image",
+    class {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      removeAttribute() {}
+      set src(_v: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    },
+  );
+  return { saved };
+}
+
+async function save() {
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  });
+}
+
+describe("2686 allowFitWhole — left out, the window is exactly today's", () => {
+  it("a square logo into Home Scout's 3:1 space: floor 1.00, starts at 1.00, Home and ArrowLeft stay at 1.00, Save asks for 1.00; no shape line, no fill", async () => {
+    const normalise = fakeNormalise();
+    const { pick, container } = setup({ output: HS_LOGO, normalise });
+    await pick(png(1000, 1000));
+    expect(slider()).toHaveAttribute("aria-valuemin", "1");
+    expect(slider()).toHaveAttribute("aria-valuenow", "1");
+    fireEvent.keyDown(slider(), { key: "Home" });
+    fireEvent.keyDown(slider(), { key: "ArrowLeft" });
+    fireEvent.keyDown(slider(), { key: "PageDown" });
+    expect(slider()).toHaveAttribute("aria-valuenow", "1");
+    expect(screen.queryByText(SHAPE_LINE)).toBeNull();
+    expect(container.ownerDocument.querySelector(".icu-fill")).toBeNull();
+    await save();
+    expect(normalise.mock.calls[0][2]).toMatchObject({ zoom: 1, aspect: 3, centerX: 0.5, centerY: 0.5 });
+  });
+});
+
+describe("2686 allowFitWhole — a logo of any shape can be saved whole", () => {
+  it("square logo → 3:1: the slider's floor and start are the fit-whole zoom (1/3), and Save draws ALL of it, centred", async () => {
+    const { saved } = pixelCanvas();
+    const { pick, onConfirm } = setup({ output: HS_LOGO, allowFitWhole: true, normalise: canvasNormalise });
+    await pick(png(1000, 1000));
+    expect(num(slider(), "aria-valuemin")).toBeCloseTo(1 / 3, 6);
+    expect(num(slider(), "aria-valuenow")).toBeCloseTo(1 / 3, 6);
+    expect(slider()).toHaveAttribute("aria-valuetext", "0.33 times");
+    await save();
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    expect(saved).toHaveLength(1);
+    const [sx, sy, sw, sh, dx, dy, dw, dh] = saved[0].draws[0];
+    expect([sx, sy, sw, sh].map((v) => Math.round(v))).toEqual([0, 0, 1000, 1000]);
+    expect([dx, dy, dw, dh].map((v) => Math.round(v))).toEqual([200, 0, 200, 200]);
+    expect(onConfirm.mock.calls[0][0]).toMatchObject({ width: 600, height: 200, type: "image/png" });
+  });
+
+  it("8:1 logo → 3:1: starts at 3/8 and Save draws its whole width, 600 × 75", async () => {
+    const { saved } = pixelCanvas();
+    const { pick, onConfirm } = setup({ output: HS_LOGO, allowFitWhole: true, normalise: canvasNormalise });
+    await pick(png(1600, 200));
+    expect(num(slider(), "aria-valuenow")).toBeCloseTo(3 / 8, 6);
+    await save();
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    const [sx, sy, sw, sh, dx, dy, dw, dh] = saved[0].draws[0].map((v) => Math.round(v * 10) / 10);
+    expect([sx, sy, sw, sh]).toEqual([0, 0, 1600, 200]);
+    expect([dx, dy, dw, dh]).toEqual([0, 62.5, 600, 75]);
+  });
+
+  it("same shape as the space: the floor stays 1.00", async () => {
+    const { pick } = setup({ output: HS_LOGO, allowFitWhole: true });
+    await pick(png(900, 300));
+    expect(slider()).toHaveAttribute("aria-valuemin", "1");
+    expect(slider()).toHaveAttribute("aria-valuenow", "1");
+  });
+
+  it("zooming in from the floor and back: Home returns to the fit-whole zoom, never below", async () => {
+    const { pick } = setup({ output: HS_LOGO, allowFitWhole: true });
+    await pick(png(1000, 1000));
+    fireEvent.keyDown(slider(), { key: "ArrowRight" });
+    expect(slider()).toHaveAttribute("aria-valuenow", "0.38");
+    fireEvent.keyDown(slider(), { key: "End" });
+    expect(slider()).toHaveAttribute("aria-valuenow", "3");
+    fireEvent.keyDown(slider(), { key: "Home" });
+    expect(num(slider(), "aria-valuenow")).toBeCloseTo(1 / 3, 6);
+    fireEvent.keyDown(slider(), { key: "PageDown" });
+    expect(num(slider(), "aria-valuenow")).toBeCloseTo(1 / 3, 6);
+  });
+
+  it("a floor that rounds UP to a hundredth (8:1 → 3/8 = 0.375) stays reachable: Home, ArrowLeft and PageDown land on exactly 3/8 (found in real Chrome)", async () => {
+    const normalise = fakeNormalise();
+    const { pick } = setup({ output: HS_LOGO, allowFitWhole: true, normalise });
+    await pick(png(1600, 200));
+    fireEvent.keyDown(slider(), { key: "ArrowRight" });
+    expect(slider()).toHaveAttribute("aria-valuenow", "0.43");
+    fireEvent.keyDown(slider(), { key: "Home" });
+    expect(num(slider(), "aria-valuenow")).toBe(3 / 8);
+    fireEvent.keyDown(slider(), { key: "ArrowRight" });
+    fireEvent.keyDown(slider(), { key: "ArrowLeft" });
+    // 0.43 − 0.05: a real step above the floor.
+    expect(slider()).toHaveAttribute("aria-valuenow", "0.38");
+    fireEvent.keyDown(slider(), { key: "ArrowLeft" });
+    expect(num(slider(), "aria-valuenow")).toBe(3 / 8);
+    fireEvent.keyDown(slider(), { key: "PageDown" });
+    expect(num(slider(), "aria-valuenow")).toBe(3 / 8);
+    await save();
+    expect(normalise.mock.calls[0][2].zoom).toBe(3 / 8);
+  });
+
+  it("at the floor the image moves side to side inside the window (arrow keys), and Save follows it", async () => {
+    const normalise = fakeNormalise();
+    const { pick } = setup({ output: HS_LOGO, allowFitWhole: true, normalise });
+    await pick(png(1000, 1000));
+    const view = screen.getByRole("group", { name: /Image position/ });
+    for (let i = 0; i < 100; i++) fireEvent.keyDown(view, { key: "ArrowRight" });
+    await save();
+    // The window centre is left of the image: the image sits at the window's right edge.
+    expect(normalise.mock.calls[0][2].centerX).toBeLessThan(0);
+  });
+});
+
+describe("2686 allowFitWhole — the empty area is transparent in a PNG and white in a JPEG (pixels)", () => {
+  it("PNG: the corners left empty are alpha 0, the image's own pixels are opaque, and nothing is filled", async () => {
+    const { saved } = pixelCanvas();
+    const { pick, onConfirm } = setup({ output: HS_LOGO, allowFitWhole: true, normalise: canvasNormalise });
+    await pick(png(1000, 1000));
+    await save();
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    const f = saved[0];
+    expect(f.type).toBe("image/png");
+    expect(f.fills).toEqual([]);
+    for (const [x, y] of [[0, 0], [599, 0], [0, 199], [599, 199], [199, 100], [400, 100]]) expect(f.px(x, y)[3]).toBe(0);
+    expect(f.px(300, 100)).toEqual([...IMAGE_RGB, 255]);
+    expect(f.px(200, 0)).toEqual([...IMAGE_RGB, 255]);
+    expect(f.px(399, 199)).toEqual([...IMAGE_RGB, 255]);
+  });
+
+  it("JPEG: the empty area is white (#FFFFFF painted first), the image's own pixels are the image", async () => {
+    const { saved } = pixelCanvas();
+    const { pick, onConfirm } = setup({ output: { ...HS_LOGO, type: "image/jpeg" }, allowFitWhole: true, normalise: canvasNormalise });
+    await pick(png(1000, 1000));
+    await save();
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    const f = saved[0];
+    expect(f.type).toBe("image/jpeg");
+    expect(f.fills).toEqual(["#FFFFFF"]);
+    for (const [x, y] of [[0, 0], [599, 0], [0, 199], [599, 199]]) expect(f.px(x, y)).toEqual([255, 255, 255, 255]);
+    expect(f.px(300, 100)).toEqual([...IMAGE_RGB, 255]);
+  });
+
+  it("GD-4087: today's cover crop too — a PNG output fills nothing, a JPEG output fills #FFFFFF over the whole canvas", async () => {
+    const { saved } = pixelCanvas();
+    const a = setup({ output: LOGO, normalise: canvasNormalise });
+    await a.pick(png(1200, 800));
+    await save();
+    await waitFor(() => expect(a.onConfirm).toHaveBeenCalledTimes(1));
+    expect(saved[0].fills).toEqual([]);
+    cleanup();
+    const b = setup({ output: { width: 400, height: 400, shape: "square", type: "image/jpeg" }, normalise: canvasNormalise });
+    await b.pick(png(1200, 800));
+    await save();
+    await waitFor(() => expect(b.onConfirm).toHaveBeenCalledTimes(1));
+    expect(saved[1].fills).toEqual(["#FFFFFF"]);
+    expect(saved[1].px(0, 0)).toEqual([...IMAGE_RGB, 255]);
+  });
+});
+
+describe("2686 allowFitWhole — the preview shows the empty area as the file will have it", () => {
+  it("PNG: a checkerboard fill behind the image inside the window; JPEG: white", async () => {
+    const a = setup({ output: HS_LOGO, allowFitWhole: true });
+    await a.pick(png(1000, 1000));
+    const fill = document.querySelector(".icu-fill") as HTMLElement;
+    expect(fill).not.toBeNull();
+    expect(fill).toHaveAttribute("data-fill", "transparent");
+    // Behind the image: the fill comes before the <img> in the crop area.
+    expect(fill.compareDocumentPosition(document.querySelector(".icu-img") as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+    const b = setup({ output: { ...HS_LOGO, type: "image/jpeg" }, allowFitWhole: true });
+    await b.pick(png(1000, 1000));
+    expect(document.querySelector(".icu-fill")).toHaveAttribute("data-fill", "white");
+    const css = document.querySelector(".icu style, style")?.textContent ?? "";
+    expect(css).toMatch(/\.icu-fill\[data-fill="white"\]\{[^}]*var\(--image-crop-jpeg-fill, #FFFFFF\)/);
+    expect(css).toMatch(/\.icu-fill\[data-fill="transparent"\]\{[^}]*var\(--image-crop-checker-dark, var\(--neutral-100, #D1D5DB\)\)/);
+  });
+});
+
+describe("2686 allowFitWhole — the shape line advises, never holds", () => {
+  it.each([
+    ["square into 3:1 (×3) → shown", 1000, 1000, true],
+    ["3.8:1 into 3:1 (×1.27) → shown", 760, 200, true],
+    ["3.75:1 into 3:1 (×1.25 exactly) → not shown", 750, 200, false],
+    ["2.4:1 into 3:1 (×1.25 exactly, the other way) → not shown", 720, 300, false],
+    ["2.3:1 into 3:1 (×1.30) → shown", 690, 300, true],
+    ["3:1 into 3:1 → not shown", 900, 300, false],
+  ])("%s", async (_name, w, h, shown) => {
+    const { pick, onConfirm } = setup({ output: HS_LOGO, allowFitWhole: true });
+    await pick(png(w, h));
+    const line = screen.queryByText(SHAPE_LINE);
+    if (shown) {
+      expect(line).not.toBeNull();
+      expect(line?.closest('[aria-live="polite"]')).not.toBeNull();
+    } else {
+      expect(line).toBeNull();
+    }
+    // Advice only: Save is never disabled and still saves.
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    await save();
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("without allowFitWhole the line never shows, whatever the shape", async () => {
+    const { pick } = setup({ output: HS_LOGO });
+    await pick(png(1000, 1000));
+    expect(screen.queryByText(SHAPE_LINE)).toBeNull();
+  });
+
+  it("the caller's own words win (labels.shapeAdvice)", async () => {
+    const { pick } = setup({ output: HS_LOGO, allowFitWhole: true, labels: { trigger: "Choose a logo", shapeAdvice: "Your logo isn't 3 to 1. Zoom out to keep it all." } });
+    await pick(png(1000, 1000));
+    expect(screen.getByText("Your logo isn't 3 to 1. Zoom out to keep it all.")).toBeInTheDocument();
+    expect(screen.queryByText(SHAPE_LINE)).toBeNull();
+  });
+});

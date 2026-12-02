@@ -25,6 +25,7 @@ import {
   choiceFrom,
   clampOffset,
   cropGeometry,
+  fitWholeZoom,
   outputSize,
   type CropChoice,
   type ImageCropOutput,
@@ -75,6 +76,12 @@ export interface ImageCropUploadLabels {
   replace: string;
   /** The crop area's accessible name. Default "Image position. Drag to move it, or use the arrow keys." */
   position: string;
+  /**
+   * 2686: with `allowFitWhole`, the polite line shown when the image's shape differs from the output's by more than
+   * 1.25× either way. Advice only: it never disables Save. Default "This image is a different shape from the space.
+   * Zooming out keeps all of it."
+   */
+  shapeAdvice: string;
 }
 
 export interface ImageCropUploadProps {
@@ -97,6 +104,15 @@ export interface ImageCropUploadProps {
    * what a crop can't fix (a JPEG has a solid background; a small photo stays soft). Return null for no note.
    */
   advise?: (facts: ImageCropFacts) => string | null;
+  /**
+   * 2686 (A5-1243-1): let the zoom go below 1.00 ("cover") down to the zoom at which the WHOLE image fits inside the
+   * window ("contain"), and start there, so a logo that isn't the output's shape is saved whole unless the person zooms
+   * in. On an axis where the image is smaller than the window it can be moved anywhere that keeps it inside the window.
+   * The output's empty area is transparent for a PNG and white for a JPEG, and the preview shows it that way. When the
+   * image's shape differs from the output's by more than 1.25× either way, a polite line says so (`labels.shapeAdvice`).
+   * Default false: the window is exactly as before (zoom 1.00–3.00, starting at 1.00, always covered).
+   */
+  allowFitWhole?: boolean;
   /** The returned file's name without extension. Default "image". */
   fileName?: string;
   /** The trigger can't be pressed (e.g. while the caller uploads). */
@@ -122,7 +138,19 @@ const DEFAULT_LABELS: ImageCropUploadLabels = {
   zoom: "Zoom",
   replace: "Upload a different file",
   position: "Image position. Drag to move it, or use the arrow keys.",
+  shapeAdvice: "This image is a different shape from the space. Zooming out keeps all of it.",
 };
+
+/**
+ * 2686: true when the image's shape differs from the output's by more than 1.25× either way. Compared in whole numbers
+ * (width × output height against height × output width, times 4 and 5) so exactly 1.25× never tips over by rounding.
+ */
+function shapeDiffers(facts: Pick<ImageCropFacts, "width" | "height">, out: { width: number; height: number }): boolean {
+  const p = facts.width * out.height;
+  const q = facts.height * out.width;
+  if (!(Number.isFinite(p) && Number.isFinite(q) && p > 0 && q > 0)) return false;
+  return Math.max(p, q) * 4 > Math.min(p, q) * 5;
+}
 
 /** "1 MB", "2.5 MB", "500 KB", "10 bytes": the size limit in words. */
 export function formatImageBytes(n: number): string {
@@ -185,6 +213,7 @@ const ImageCropUpload = React.forwardRef<HTMLButtonElement, ImageCropUploadProps
     labels: labelsProp,
     messages: messagesProp,
     advise,
+    allowFitWhole = false,
     fileName = "image",
     disabled = false,
     className,
@@ -428,6 +457,7 @@ const ImageCropUpload = React.forwardRef<HTMLButtonElement, ImageCropUploadProps
       {picked ? (
         <CropWindow
           output={output}
+          allowFitWhole={allowFitWhole === true}
           picked={picked}
           preparing={preparing}
           labels={labels}
@@ -445,6 +475,7 @@ ImageCropUpload.displayName = "ImageCropUpload";
 
 interface CropWindowProps {
   output: ImageCropOutput;
+  allowFitWhole: boolean;
   picked: Picked;
   preparing: boolean;
   labels: ImageCropUploadLabels;
@@ -455,7 +486,7 @@ interface CropWindowProps {
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, onReplace }: CropWindowProps) {
+function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel, onConfirm, onReplace }: CropWindowProps) {
   const zoomLabelId = `${React.useId()}-zoom`;
   const dialogRef = React.useRef<HTMLDivElement | null>(null);
   const viewRef = React.useRef<HTMLDivElement | null>(null);
@@ -463,11 +494,21 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
   const dragRef = React.useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
   const zDragRef = React.useRef(false);
   const { facts } = picked;
+  // 2686: the zoom floor. Without allowFitWhole it is 1.00 (cover), as before; with it, the fit-whole zoom (≤ 1.00),
+  // which is also where the window starts, so the whole image is saved unless the person zooms in.
+  const zoomMin = allowFitWhole ? fitWholeZoom(output, facts) : ZOOM_MIN;
   const [viewWidth, setViewWidth] = React.useState(400);
-  const [zoom, setZoom] = React.useState(ZOOM_MIN);
+  const [zoom, setZoom] = React.useState(zoomMin);
   const [pos, setPos] = React.useState({ x: 0, y: 0 });
   const g = cropGeometry(output, facts, viewWidth);
   const out = outputSize(output);
+  const jpeg = output.type === "image/jpeg";
+  const shapeOff = allowFitWhole && shapeDiffers(facts, out);
+  // The shape line is written into its polite region just after the window opens, so it is announced, not only shown.
+  const [shapeSaid, setShapeSaid] = React.useState(false);
+  React.useEffect(() => {
+    if (shapeOff) setShapeSaid(true);
+  }, [shapeOff]);
 
   React.useEffect(() => {
     const w = viewRef.current?.getBoundingClientRect().width ?? 0;
@@ -513,9 +554,12 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
   };
 
   // The latest zoom, read by every key press: two presses before a re-render (key repeat) each take a step.
-  const zoomRef = React.useRef(ZOOM_MIN);
+  const zoomRef = React.useRef(zoomMin);
   const setZoomTo = (z: number) => {
-    const nz = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Number.isFinite(z) ? z : ZOOM_MIN)) * 100) / 100;
+    // Steps land on hundredths; a step to or past the floor lands on the floor itself, exactly (3/8 must not round up to
+    // 0.38, which would crop an 8:1 logo again). With zoomMin 1 this is today's value.
+    const c = Math.max(zoomMin, Math.min(ZOOM_MAX, Number.isFinite(z) ? z : zoomMin));
+    const nz = c <= zoomMin ? zoomMin : Math.max(zoomMin, Math.round(c * 100) / 100);
     zoomRef.current = nz;
     setZoom(nz);
     setPos((p) => clampOffset(g, facts, nz, p.x, p.y));
@@ -524,7 +568,7 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
     const r = trackRef.current?.getBoundingClientRect();
     if (!r || r.width <= 0) return;
     const f = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
-    setZoomTo(ZOOM_MIN + f * (ZOOM_MAX - ZOOM_MIN));
+    setZoomTo(zoomMin + f * (ZOOM_MAX - zoomMin));
   };
   const capture = (e: React.PointerEvent) => {
     try {
@@ -536,7 +580,7 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
 
   const dispW = facts.width * g.base * zoom;
   const dispH = facts.height * g.base * zoom;
-  const zPct = ((zoom - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN)) * 100;
+  const zPct = ((zoom - zoomMin) / (ZOOM_MAX - zoomMin)) * 100;
 
   return (
     <div className="icu-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
@@ -569,6 +613,16 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
             setPos((p) => clampOffset(g, facts, zoom, p.x + m[0], p.y + m[1]));
           }}
         >
+          {allowFitWhole ? (
+            // 2686: behind the image, inside the window, the empty area as the file will have it (white for a JPEG; a
+            // checkerboard for a PNG's transparency). Only visible where the zoomed-out image doesn't cover the window.
+            <div
+              aria-hidden="true"
+              className="icu-fill"
+              data-fill={jpeg ? "white" : "transparent"}
+              style={{ width: g.ww, height: g.wh, marginLeft: -g.ww / 2, marginTop: -g.wh / 2, borderRadius: output.round ? "50%" : 8 }}
+            />
+          ) : null}
           {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL preview; never optimised */}
           <img
             src={picked.url}
@@ -592,7 +646,7 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
             role="slider"
             tabIndex={0}
             aria-labelledby={zoomLabelId}
-            aria-valuemin={ZOOM_MIN}
+            aria-valuemin={zoomMin}
             aria-valuemax={ZOOM_MAX}
             aria-valuenow={zoom}
             aria-valuetext={`${zoom.toFixed(2)} times`}
@@ -614,7 +668,7 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
             onKeyDown={(e) => {
               if (e.key === "Home" || e.key === "End") {
                 e.preventDefault();
-                setZoomTo(e.key === "Home" ? ZOOM_MIN : ZOOM_MAX);
+                setZoomTo(e.key === "Home" ? zoomMin : ZOOM_MAX);
                 return;
               }
               const step = ({ ArrowLeft: -ZOOM_STEP, ArrowDown: -ZOOM_STEP, ArrowRight: ZOOM_STEP, ArrowUp: ZOOM_STEP, PageDown: -0.25, PageUp: 0.25 } as Record<string, number>)[e.key];
@@ -630,6 +684,11 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
         <p className="icu-output">
           Output: {out.width}×{out.height}px ({output.shape})
         </p>
+        {allowFitWhole ? (
+          <p aria-live="polite" className="icu-shape">
+            {shapeOff && shapeSaid ? labels.shapeAdvice : null}
+          </p>
+        ) : null}
         {picked.advice ? (
           <div className="icu-advice">
             <p role="note">{picked.advice}</p>
@@ -684,6 +743,11 @@ const CSS = `
 .icu-rail{position:absolute;left:0;right:0;top:19px;height:6px;border-radius:3px;background:var(--neutral-300, #CBD5E1)}
 .icu-thumb{position:absolute;top:11px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--brand-primary, #3B5998);box-shadow:var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.3))}
 .icu-output{margin:0;padding:0 24px 10px;text-align:center;font-size:12px;color:var(--muted-foreground, var(--neutral-600, #525B62))}
+.icu-fill{position:absolute;left:50%;top:50%;box-sizing:border-box;pointer-events:none}
+.icu-fill[data-fill="white"]{background:var(--image-crop-jpeg-fill, #FFFFFF)}
+.icu-fill[data-fill="transparent"]{background-color:var(--image-crop-checker-light, var(--neutral-50, #FAFBFC));background-image:conic-gradient(var(--image-crop-checker-dark, var(--neutral-100, #D1D5DB)) 25%, transparent 0 50%, var(--image-crop-checker-dark, var(--neutral-100, #D1D5DB)) 0 75%, transparent 0);background-size:16px 16px}
+.icu-shape{margin:0;padding:0 24px 10px;text-align:center;font-size:13px;line-height:1.45;color:var(--foreground, #2D3339)}
+.icu-shape:empty{display:none}
 .icu-advice{display:flex;flex-direction:column;gap:8px;padding:0 24px 12px}
 .icu-advice p{margin:0;font-size:13px;line-height:1.45;color:var(--foreground, #2D3339)}
 .icu-link{align-self:flex-start;min-height:44px;padding:0;border:0;background:none;font:inherit;font-size:14px;color:var(--brand-primary, #3B5998);text-decoration:underline;cursor:pointer}

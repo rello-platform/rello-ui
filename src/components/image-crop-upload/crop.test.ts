@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choiceFrom, clampOffset, cropGeometry, cropRect, destRect } from "./crop";
+import { choiceFrom, clampOffset, cropGeometry, cropRect, destRect, fitWholeZoom, placeCrop } from "./crop";
 import { readImageCropFacts } from "./image-facts";
 
 /**
@@ -91,5 +91,141 @@ describe("readImageCropFacts (PFP's header reader: magic bytes, never the name)"
     expect(readImageCropFacts(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]))).toBeNull();
     expect(readImageCropFacts(new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'/>"))).toBeNull();
     expect(readImageCropFacts(new Uint8Array())).toBeNull();
+  });
+});
+
+/**
+ * A5-1243-1 (Platform 2686): `allowFitWhole` lets the zoom go below 1.00 ("cover") down to the zoom at which the WHOLE
+ * image fits inside the window ("contain"), so a square or 8:1 logo can be saved whole into a 3:1 space.
+ */
+const HS = { width: 600, height: 200, shape: "horizontal", type: "image/png" } as const;
+const BANNER = { width: 800, height: 100, shape: "horizontal", type: "image/png" } as const;
+const SQUARE_OUT = { width: 400, height: 400, shape: "square", type: "image/jpeg" } as const;
+
+describe("fit whole (2686): the zoom floor is the zoom at which the whole image fits", () => {
+  it("square image → 8:1 space: the whole image fits at 1/8", () => {
+    expect(fitWholeZoom(BANNER, { width: 1000, height: 1000 })).toBeCloseTo(1 / 8, 10);
+  });
+
+  it("8:1 image → square space: the whole image fits at 1/8", () => {
+    expect(fitWholeZoom(SQUARE_OUT, { width: 1600, height: 200 })).toBeCloseTo(1 / 8, 10);
+  });
+
+  it("Home Scout's 3:1 space: a square logo fits at 1/3, an 8:1 logo at 3/8", () => {
+    expect(fitWholeZoom(HS, { width: 1000, height: 1000 })).toBeCloseTo(1 / 3, 10);
+    expect(fitWholeZoom(HS, { width: 1600, height: 200 })).toBeCloseTo(3 / 8, 10);
+  });
+
+  it("same shape as the space: contain is cover, so the floor stays exactly 1.00", () => {
+    expect(fitWholeZoom(HS, { width: 900, height: 300 })).toBe(1);
+    expect(fitWholeZoom(SQUARE_OUT, { width: 512, height: 512 })).toBe(1);
+  });
+
+  it("a header that can't give a size (0, NaN) never yields a floor below 1", () => {
+    expect(fitWholeZoom(HS, { width: 0, height: 300 })).toBe(1);
+    expect(fitWholeZoom(HS, { width: Number.NaN, height: 300 })).toBe(1);
+  });
+});
+
+describe("fit whole (2686): clampOffset below 1.00 keeps the image inside the window", () => {
+  it("square logo at its fit-whole zoom in a 3:1 window: it can move side to side up to the window's edge, not up or down", () => {
+    const facts = { width: 1000, height: 1000 };
+    const g = cropGeometry(HS, facts, 448);
+    const z = fitWholeZoom(HS, facts);
+    const shown = facts.width * g.base * z;
+    expect(shown).toBeCloseTo(g.wh);
+    const far = clampOffset(g, facts, z, 9999, 9999);
+    expect(far.x).toBeCloseTo((g.ww - shown) / 2);
+    expect(far.y).toBeCloseTo(0);
+    // Its right edge sits on the window's right edge: wholly inside, never past it.
+    expect(far.x + shown / 2).toBeCloseTo(g.ww / 2);
+    const left = clampOffset(g, facts, z, -9999, 0);
+    expect(left.x - shown / 2).toBeCloseTo(-g.ww / 2);
+  });
+
+  it("8:1 logo at 0.5 in a 3:1 window: wider than the window (today's clamp), shorter than it (kept inside)", () => {
+    const facts = { width: 1600, height: 200 };
+    const g = cropGeometry(HS, facts, 448);
+    const w = facts.width * g.base * 0.5;
+    const h = facts.height * g.base * 0.5;
+    expect(w).toBeGreaterThan(g.ww);
+    expect(h).toBeLessThan(g.wh);
+    const far = clampOffset(g, facts, 0.5, 9999, 9999);
+    expect(far.x).toBeCloseTo((w - g.ww) / 2);
+    expect(far.y).toBeCloseTo((g.wh - h) / 2);
+    expect(far.y + h / 2).toBeCloseTo(g.wh / 2);
+  });
+});
+
+describe("fit whole (2686): below 1.00 the whole image lands inside the output", () => {
+  it("square logo, centred, at fit-whole: cropRect is a window holding the whole image; placeCrop draws all of it, centred, 200 × 200 in 600 × 200", () => {
+    const facts = { width: 1000, height: 1000 };
+    const g = cropGeometry(HS, facts, 448);
+    const z = fitWholeZoom(HS, facts);
+    const c = choiceFrom(HS, facts, g, z, 0, 0);
+    const win = cropRect(facts, c);
+    expect(win.sx).toBeCloseTo(-1000);
+    expect(win.sy).toBeCloseTo(0);
+    expect(win.sw).toBeCloseTo(3000);
+    expect(win.sh).toBeCloseTo(1000);
+    const { s, d } = placeCrop(facts, c, HS);
+    expect(s.sx).toBeCloseTo(0);
+    expect(s.sy).toBeCloseTo(0);
+    expect(s.sw).toBeCloseTo(1000);
+    expect(s.sh).toBeCloseTo(1000);
+    expect(d.width).toBe(600);
+    expect(d.height).toBe(200);
+    expect(d.dx).toBeCloseTo(200);
+    expect(d.dy).toBeCloseTo(0);
+    expect(d.dw).toBeCloseTo(200);
+    expect(d.dh).toBeCloseTo(200);
+  });
+
+  it("moved to the window's right edge, the whole image lands at the output's right edge", () => {
+    const facts = { width: 1000, height: 1000 };
+    const g = cropGeometry(HS, facts, 448);
+    const z = fitWholeZoom(HS, facts);
+    const far = clampOffset(g, facts, z, 9999, 0);
+    const { s, d } = placeCrop(facts, choiceFrom(HS, facts, g, z, far.x, far.y), HS);
+    expect(s).toMatchObject({ sx: 0, sy: 0 });
+    expect(s.sw).toBeCloseTo(1000);
+    expect(d.dx + d.dw).toBeCloseTo(600);
+    expect(d.dw).toBeCloseTo(200);
+  });
+
+  it("8:1 logo at fit-whole in 3:1: the whole width is drawn, 600 × 75, centred vertically", () => {
+    const facts = { width: 1600, height: 200 };
+    const g = cropGeometry(HS, facts, 448);
+    const z = fitWholeZoom(HS, facts);
+    const { s, d } = placeCrop(facts, choiceFrom(HS, facts, g, z, 0, 0), HS);
+    expect(s.sx).toBeCloseTo(0);
+    expect(s.sw).toBeCloseTo(1600);
+    expect(s.sh).toBeCloseTo(200);
+    expect(d.dx).toBeCloseTo(0);
+    expect(d.dw).toBeCloseTo(600);
+    expect(d.dh).toBeCloseTo(75);
+    expect(d.dy).toBeCloseTo(62.5);
+  });
+
+  it("at 1.00 and above, placeCrop is exactly today's cropRect + destRect", () => {
+    const facts = { width: 1200, height: 800 };
+    for (const [out, zoom, x, y] of [
+      [HS, 1, 0, 0],
+      [HS, 1.6, 40, -10],
+      [SQUARE_OUT, 1, 0, 0],
+      [SQUARE_OUT, 2.25, -30, 25],
+    ] as const) {
+      const g = cropGeometry(out, facts, 448);
+      const p = clampOffset(g, facts, zoom, x, y);
+      const c = choiceFrom(out, facts, g, zoom, p.x, p.y);
+      const s = cropRect(facts, c);
+      expect(placeCrop(facts, c, out)).toEqual({ s, d: destRect(out, s) });
+    }
+  });
+
+  it("a choice below the fit-whole zoom is held at fit-whole (the image is never drawn smaller than the whole-fit)", () => {
+    const facts = { width: 1000, height: 1000 };
+    const c = { aspect: 3, zoom: 0.05, centerX: 0.5, centerY: 0.5 };
+    expect(cropRect(facts, c).sw).toBeCloseTo(3000);
   });
 });
