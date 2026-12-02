@@ -2034,6 +2034,12 @@ interface SetupGuideState {
     minimized: boolean;
     /** Ids of optional steps put off with "Do this later". */
     later: string[];
+    /**
+     * S-32 (2703): the person closed the guide before every step was done ("Close the guide", `closeEarly`). Present only
+     * as `true`; absent otherwise (never `false`), so a state saved before the field existed is unchanged. While it is set
+     * the guide stays hidden (no card, no corner button) until the app's menu reopens it, which clears it.
+     */
+    closedEarly?: true;
 }
 
 /**
@@ -2046,6 +2052,32 @@ type SetupGuideReopenedExit = "minimize" | "close";
 /** D-25: what `onClose` is told. `allDone` is true when every step was done (the "Close guide" case). */
 interface SetupGuideCloseInfo {
     allDone: boolean;
+}
+/** S-32 (2701): what `closeEarly.onClosed` is told when the person closes a guide that isn't finished. */
+interface SetupGuideCloseEarlyInfo {
+    /** The ids of the steps that were not done at the close, in the guide's order. */
+    unfinishedStepIds: string[];
+}
+/**
+ * S-32 (2701): lets the person close the guide before every step is done. Pass it and, while any step is unfinished,
+ * an X ("Close the setup guide") shows on the open card and on the corner button. The X opens a confirm panel that
+ * lists `lines[stepId]` for each unfinished step, then `reopenHint`, then "Close the guide" / "Keep setting up".
+ */
+interface SetupGuideCloseEarly {
+    /**
+     * Per step id: one line saying what won't work until that step is done. Only unfinished steps are listed, in the
+     * guide's order; a step with no line (or a blank one) is left out. Written by the app from each step's real effect.
+     */
+    lines: Readonly<Record<string, string>>;
+    /**
+     * The person pressed "Close the guide". Called exactly once per close, after the guide is gone (the card and the
+     * corner button). The close itself is saved through `onStateChange` (`closedEarly: true`, 2703), so this is for
+     * anything else the app does on it. `onClose({ allDone: false })` is also called once, as for every close. Never
+     * throws into the guide: an error is logged.
+     */
+    onClosed: (info: SetupGuideCloseEarlyInfo) => void;
+    /** Where to find the guide again. Default "You can get back to it any time at Menu > Setup guide."; empty → default. */
+    reopenHint?: string;
 }
 interface SetupGuideProps {
     /** The steps this person sees (already filtered by plan and role), each with `done` read from saved data. */
@@ -2094,6 +2126,12 @@ interface SetupGuideProps {
      * behaviour) or "close". A finished guide always offers "Close guide".
      */
     reopenedExit?: SetupGuideReopenedExit;
+    /**
+     * S-32 (2701): opt-in. While any step is unfinished, an X on the card and the corner button closes the guide after a
+     * warning (see `SetupGuideCloseEarly`). Leave it out and there is no X: today's "Minimize", exactly as before. Every
+     * step done → today's "Close guide", with no X and no warning (D-25).
+     */
+    closeEarly?: SetupGuideCloseEarly;
 }
 interface SetupGuideLayoutProps extends React.HTMLAttributes<HTMLDivElement> {
     /** The `<SetupGuide>`. On a computer it docks in a column beside `children`; on a phone it is the bottom card. */
@@ -2110,7 +2148,7 @@ interface SetupGuideLayoutProps extends React.HTMLAttributes<HTMLDivElement> {
  * Sticky needs no `overflow: hidden/auto` between this wrapper and the element that scrolls.
  */
 declare const SetupGuideLayout: React.ForwardRefExoticComponent<SetupGuideLayoutProps & React.RefAttributes<HTMLDivElement>>;
-declare function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLabel, firstName, wayThere, wayThereLabel, onClose, open, onOpenChange, openerRef, reopenedExit, }: SetupGuideProps): react_jsx_runtime.JSX.Element | null;
+declare function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLabel, firstName, wayThere, wayThereLabel, onClose, open, onOpenChange, openerRef, reopenedExit, closeEarly, }: SetupGuideProps): react_jsx_runtime.JSX.Element | null;
 declare namespace SetupGuide {
     var displayName: string;
 }
@@ -2302,4 +2340,149 @@ interface ImageCropUploadProps {
 }
 declare const ImageCropUpload: React.ForwardRefExoticComponent<ImageCropUploadProps & React.RefAttributes<HTMLButtonElement>>;
 
-export { APP_ICONS, APP_ILLUSTRATIONS, AccountabilityTrackerIcon, ActionsIcon, AddressAutocomplete, type AddressAutocompleteProps, type AgentRole, AppCard, AppCardIllustration, type AppCardIllustrationProps, type AppCardProps, AppGridIcon, AppHeader, AppHeaderAction, type AppHeaderActionProps, AppHeaderDivider, type AppHeaderProps, type AppIllustrationDef, AppShell, type AppShellProps, AtlasIcon, AudioPlayerCard, type AudioPlayerCardProps, Avatar, AvatarFallback, AvatarImage, Badge, type BadgeProps, type BadgeVariant, BehavioralTag, type BehavioralTagProps, BrainIcon, BrandColorPicker, type BrandColorPickerProps, type BrandColors, BroadcastIcon, BudgetIcon, Button, type ButtonProps, ButtonSpinner, Card, CardContent, CardDescription, CardFooter, CardHeader, CardIllustration, type CardIllustrationProps, CardLoader, type CardProps, CardTitle, CardTooltip, CardTooltipIcon, type CardTooltipIconProps, type CardTooltipProps, type CategoryApp, CategorySection, type CategorySectionProps, CelebrationIcon, Checkbox, ClosingIcon, type Column, CompassIcon, ConcentricCircles, ConversionScore, type ConversionScoreProps, CreditScoreIcon, CrossHatch, CurrencyInput, type CurrencyInputProps, DASHBOARD_ICONS, DASHBOARD_ILLUSTRATIONS, DailyExerciseIcon, DashboardCardIllustration, type DashboardCardIllustrationProps, type DashboardIllustrationDef, type DashboardNavGroup, type DashboardNavItem, DashboardShell, type DashboardShellProps, DateInput, type DateInputProps, DawnIcon, DecisionExplanationCard, type DecisionExplanationCardProps, type DecisionFactor, DialButton, type DialButtonProps, type DialPath, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, DialogTrigger, DiamondGrid, DocsIcon, DotGrid, DownPaymentIcon, DragHint, type DragHintProps, DreamHomeIcon, DropdownMenu, DropdownMenuContent, type DropdownMenuContentProps, DropdownMenuGroup, DropdownMenuItem, type DropdownMenuItemProps, DropdownMenuLabel, type DropdownMenuLabelProps, DropdownMenuPortal, DropdownMenuSeparator, type DropdownMenuSeparatorProps, DropdownMenuTrigger, type DropdownMenuTriggerProps, DrumbeatIcon, DtiIcon, EmailInput, type EmailInputProps, EmptyState, type EmptyStateAction, type EmptyStateLinkProps, type EmptyStateProps, ErrorBanner, type ErrorBannerProps, type FactorVariant, type FeatureIllustrationKey, FinishLineIcon, FlowIcon, FollowupIcon, FunnelIcon, HRAssessmentsIcon, HSProgressIcon, HarvestHomeIcon, HarvestIcon, HearthIcon, HeroActionCard, type HeroActionCardProps, type HeroActionTask, HomeReadyIcon, HomeScoutIcon, HomeStretchIcon, type IllustrationKey, type ImageCropFacts, type ImageCropNormalise, type ImageCropOutput, type ImageCropType, ImageCropUpload, type ImageCropUploadLabels, type ImageCropUploadMessages, type ImageCropUploadProps, type ImageCropUploadResult, InlineLoading, Input, type InputProps, InsightCard, type InsightCardProps, Label, LeadCaptureFormsIcon, LeadPoolIcon, LoadingOverlay, LoanVolumeIcon, LockedBadge, type LockedBadgeProps, type LockedBadgeSize, LockedFeatureBanner, type LockedFeatureBannerProps, type LockedFeatureBannerVariant, LockedFeatureDialog, type LockedFeatureDialogProps, type LockedLearnMore, type LockedOnEvent, type LockedPrimaryAction, MailboxIcon, MarketIntelIcon, MiniKanban, type MiniKanbanColumn, type MiniKanbanItem, type MiniKanbanProps, MortgageTermsIcon, type MultiFeedbackOption, type MultiFeedbackVariant, MultiFeedbackWidget, type MultiFeedbackWidgetProps, MyPipelineIcon, NeighborhoodIcon, type NewsItem, NewsRow, type NewsRowProps, type NewsTagType, NewsletterStudioIcon, OpenHouseHubIcon, OpenHouseIcon, OrbitalRings, OvenIcon, PATTERNS, PREVIEW_BLOCKED_HINT_MS, PageContainer, type PageContainerProps, PageLoader, Pagination, type PaginationProps, PathfinderIcon, PercentInput, type PercentInputProps, PhoneInput, type PhoneInputProps, type PipelineData, PipelineThermometer, type PipelineThermometerProps, type PlatformIllustrationKey, Popover, PopoverAnchor, PopoverClose, PopoverContent, type PopoverContentProps, PopoverTrigger, type PopoverTriggerProps, PreApprovalIcon, PreQualIcon, PreviewFrame, type PreviewFrameMode, type PreviewFrameProps, Progress, type ProgressProps, type ProgressSegment, PulseIcon, type QuickStat, RadialBurst, RateAlertIcon, RelloUpsellNudge, type RelloUpsellNudgeProps, RoutingIcon, SavingsIcon, type ScheduleItem, SegmentedProgress, type SegmentedProgressProps, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectScrollDownButton, SelectScrollUpButton, SelectSeparator, SelectTrigger, SelectValue, SelfPacedIcon, SessionRetryBanner, type SessionRetryBannerProps, SetupGuide, type SetupGuideCloseInfo, SetupGuideLayout, type SetupGuideLayoutProps, type SetupGuideProps, type SetupGuideReopenedExit, type SetupGuideWayThere, SetupProgressCard, type SetupProgressCardProps, type SetupProgressStep, SignalIcon, Skeleton, SkeletonCircle, type SkeletonCircleProps, type SkeletonProps, SkeletonStyles, SkeletonText, type SkeletonTextProps, SlidePanel, SlidePanelBody, SlidePanelClose, SlidePanelFooter, SlidePanelHeader, type SlidePanelProps, type SocialLinks, SocialLinksInput, type SocialLinksInputProps, SpendPanel, type SpendPanelProps, Spinner, type SpinnerProps, StatCard, type StatCardProps, StreakIcon, type StructuredAddress, type SurveyInputType, type SurveyQuestion, SurveyStepCard, type SurveyStepCardProps, Switch, TRACK_ICONS, TRACK_ILLUSTRATIONS, Table, type TableProps, type TagItem, TagSelector, type TagSelectorProps, type TaskActionType, type TaskTemperature, TeamActivityIcon, type TeamCopy, type TeamCopyOverride, TeamDawnIcon, type TeamMember, TeamMemberCard, type TeamMemberCardProps, TeamPipelineIcon, type TeamRole, TeamRoster, type TeamRosterProps, type TeamRosterVariant, TendingIcon, Textarea, type TextareaProps, TimelineIcon, Toast, type ToastData, type ToastPosition, type ToastProps, ToastProvider, type ToastVariant, type ToasterProps, TodaySchedule, type TodayScheduleProps, TrackCardIllustration, type TrackCardIllustrationProps, type TrackIconProps, type TrackIllustrationDef, TrialCountdownBanner, type TrialCountdownBannerProps, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, TrialStartModal, type TrialStartModalProps, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, TrophyIcon, type UnderlineTab, UnderlineTabBar, type UnderlineTabBarProps, UpgradeMenuItem, type UpgradeMenuItemProps, UrlInput, type UrlInputProps, VoiceCorpusInput, type VoiceCorpusInputProps, type VoiceCorpusSample, WasThisHelpful, type WasThisHelpfulProps, WeeklyChallengeIcon, WelcomeMatIcon, type WizardAutosaveStatus, WizardShell, type WizardShellProps, type WizardStep, countWords, useToast };
+/**
+ * S-33 (2701) — the bar between the two columns of a builder (settings | preview): drag it, or focus it and use the
+ * arrow keys, to make one side larger. Rebuilt from PathfinderPro's signature `ColumnSeparator` (b67f802d, D55), with
+ * the same behaviour and look:
+ *
+ *   - A WAI-ARIA window splitter: `role="separator"`, `aria-orientation="vertical"`, `aria-valuenow` = the start column's
+ *     width in % of the row, `aria-valuemin` / `aria-valuemax`, and the app's `aria-label`.
+ *   - Drag with a mouse, pen or finger (pointer events; the pointer is captured so a fast drag doesn't drop it, and the
+ *     drag's window listeners are removed when it ends or the handle unmounts). The position is measured against
+ *     `rowRef`, the row both columns sit in.
+ *   - ArrowLeft / ArrowRight move it by `step`; Home / End go to the limits. Double-click puts it back to `defaultValue`.
+ *   - Each side keeps a minimum: `min` (the start column) and `max` (100 minus the end column's minimum). Defaults 35 / 75,
+ *     the signature's readable limits.
+ *   - Hidden while the builder is stacked: below `stackBelow` px of window width (default 860, the signature's breakpoint,
+ *     where its columns stack). A CSS rule hides it from the first paint; once mounted it also carries `hidden`. Pass
+ *     `stackBelow={0}` when the app hides it itself.
+ *   - A 44 px grab area that takes 24 px of the row (it reaches 10 px over each column's edge), and the signature's grip:
+ *     a 6 × 56 px bar with three dots, grey until hovered, focused or dragged, then the brand colour.
+ *
+ * The app owns the value: it keeps it in state (and may remember it), and lays the columns out from it, e.g. the start
+ * column at `flex-basis: <value>%` and the end column `flex: 1`. Every word is a prop.
+ */
+interface SplitHandleProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "onChange" | "role" | "children" | "aria-label" | "defaultValue" | "tabIndex"> {
+    /** The start column's width, % of the row. */
+    value: number;
+    /** A new width (already held between `min` and `max`). */
+    onChange: (value: number) => void;
+    /** The row both columns sit in; the pointer is measured against it. */
+    rowRef: React.RefObject<HTMLElement | null>;
+    /** What the handle is, for a screen reader (e.g. "Resize the settings and the preview"). */
+    "aria-label": string;
+    /** The start column's smallest width, %. Default 35. */
+    min?: number;
+    /** The start column's largest width, % (= 100 minus the end column's smallest). Default 75. */
+    max?: number;
+    /** How far one arrow key moves it, %. Default 2. */
+    step?: number;
+    /** Where a double-click puts it back to, %. Default 58 (held inside min–max). */
+    defaultValue?: number;
+    /** The id of the start column (`aria-controls`). */
+    controls?: string;
+    /** Hidden below this window width, px (the builder is stacked there). Default 860; 0 = never hidden by the handle. */
+    stackBelow?: number;
+    /** The grip's distance from the top, px, or "center". Default 220 (the signature's, level with its preview). */
+    gripTop?: number | "center";
+}
+declare const SplitHandle: React.ForwardRefExoticComponent<SplitHandleProps & React.RefAttributes<HTMLDivElement>>;
+
+/**
+ * S-34 (2701) — the top card of a builder that edits one of several saved items (a signature, a Check Your Rate page,
+ * a rate widget). Built to PathfinderPro's signature top card (b67f802d SignatureEditor.tsx, D55): across one row that
+ * wraps on a phone,
+ *
+ *   "Load <things>"   a designed listbox (no native <select>) that switches to another saved item; its last entry is
+ *                     "Duplicate <current name>".
+ *   "<Thing> name"    a text box: rename by typing. Each keystroke is reported (`onNameChange`) and so is leaving the
+ *                     box (`onNameBlur`); the app owns the save timing. The signature re-arms its ~800 ms autosave on
+ *                     every keystroke and, on blur, trims the name (a blank name goes back to its default).
+ *   "+ New <thing>"   a button.
+ *   The save status   "✓ All changes saved", "Saving…", or an error line the app supplies with an optional action
+ *                     button ("Go to …", "Retry"). Announced politely; each state has its own words (and an icon for
+ *                     saved and error), so colour is never the only signal.
+ *
+ * Every word comes from props: `thing` / `things` build the defaults, `labels` overrides any of them. Not in this card:
+ * the "‹ All <things>" back button and the list page (the apps build those).
+ *
+ * The listbox (WAI-ARIA select-only pattern kept to a button + listbox, as the signature's): Enter / Space / ArrowDown /
+ * ArrowUp on the button open it at the current item; in the list ArrowDown / ArrowUp / Home / End move, Enter / Space
+ * choose, Escape or Tab close, and focus returns to the button. A press outside closes it. 44 px rows.
+ * With no saved items the button is disabled and reads `labels.empty` ("No <things> yet"); there is nothing to
+ * duplicate, so no Duplicate entry.
+ */
+interface BuilderTopCardItem {
+    id: string;
+    label: string;
+}
+/** What the save status shows. The app decides; the card only draws it. */
+type BuilderSaveStatus = {
+    kind: "saved";
+} | {
+    kind: "saving";
+} | {
+    kind: "error";
+    /** The line to show, as written (e.g. the server's refusal). */
+    message: string;
+    /** An optional button after the line, e.g. { label: "Go to Licensing", onClick } or { label: "Retry", onClick }. */
+    action?: {
+        label: string;
+        onClick: () => void;
+    };
+};
+interface BuilderTopCardLabels {
+    /** The listbox's label. Default "Load <things>". */
+    load: string;
+    /** The listbox button when nothing is chosen. Default "Choose a <thing>". */
+    placeholder: string;
+    /** The (disabled) listbox button when there are no saved items. Default "No <things> yet". */
+    empty: string;
+    /** The listbox's last entry. Default `Duplicate ${currentName}`. */
+    duplicate: (currentName: string) => string;
+    /** The name box's label. Default "<Thing> name". */
+    name: string;
+    /** The new button's words, after its "+" icon. Default "New <thing>". */
+    new: string;
+    /** The new button's words while the app is creating one. Default "Creating…". */
+    creating: string;
+    /** Default "All changes saved" (after a ✓ icon). */
+    saved: string;
+    /** Default "Saving…". */
+    saving: string;
+    /** GD-4139: the error line when the app's error message is blank. Default "Changes not saved.". */
+    error: string;
+}
+interface BuilderTopCardProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "onSelect" | "children"> {
+    /** The item, singular and lower case as it reads mid-sentence: "signature", "page", "rate widget". */
+    thing: string;
+    /** Plural: "signatures", "pages", "rate widgets". */
+    things: string;
+    /** The saved items, in the order to list them. */
+    items: readonly BuilderTopCardItem[];
+    /** The item being edited (null: none of `items`). */
+    selectedId: string | null;
+    /** Another item was chosen in the listbox (never called for the current one). */
+    onSelect: (id: string) => void;
+    /** "Duplicate <current name>" was chosen. Leave it out and the entry isn't shown. */
+    onDuplicate?: () => void;
+    /** The name on screen (the app's state). */
+    name: string;
+    /** Every change to the name box, as typed. */
+    onNameChange: (name: string) => void;
+    /** The name box lost focus, with its value trimmed at both ends (GD-4138; a whitespace-only name is ""). */
+    onNameBlur?: (name: string) => void;
+    /** Default 120. */
+    nameMaxLength?: number;
+    /** A message about the name (e.g. the server refused it), shown under the box and announced. */
+    nameError?: string | null;
+    /** "+ New <thing>" was pressed. */
+    onNew: () => void;
+    /** The app is creating one: the button is disabled and reads `labels.creating`. */
+    creating?: boolean;
+    status: BuilderSaveStatus;
+    labels?: Partial<BuilderTopCardLabels>;
+}
+declare const BuilderTopCard: React.ForwardRefExoticComponent<BuilderTopCardProps & React.RefAttributes<HTMLDivElement>>;
+
+export { APP_ICONS, APP_ILLUSTRATIONS, AccountabilityTrackerIcon, ActionsIcon, AddressAutocomplete, type AddressAutocompleteProps, type AgentRole, AppCard, AppCardIllustration, type AppCardIllustrationProps, type AppCardProps, AppGridIcon, AppHeader, AppHeaderAction, type AppHeaderActionProps, AppHeaderDivider, type AppHeaderProps, type AppIllustrationDef, AppShell, type AppShellProps, AtlasIcon, AudioPlayerCard, type AudioPlayerCardProps, Avatar, AvatarFallback, AvatarImage, Badge, type BadgeProps, type BadgeVariant, BehavioralTag, type BehavioralTagProps, BrainIcon, BrandColorPicker, type BrandColorPickerProps, type BrandColors, BroadcastIcon, BudgetIcon, type BuilderSaveStatus, BuilderTopCard, type BuilderTopCardItem, type BuilderTopCardLabels, type BuilderTopCardProps, Button, type ButtonProps, ButtonSpinner, Card, CardContent, CardDescription, CardFooter, CardHeader, CardIllustration, type CardIllustrationProps, CardLoader, type CardProps, CardTitle, CardTooltip, CardTooltipIcon, type CardTooltipIconProps, type CardTooltipProps, type CategoryApp, CategorySection, type CategorySectionProps, CelebrationIcon, Checkbox, ClosingIcon, type Column, CompassIcon, ConcentricCircles, ConversionScore, type ConversionScoreProps, CreditScoreIcon, CrossHatch, CurrencyInput, type CurrencyInputProps, DASHBOARD_ICONS, DASHBOARD_ILLUSTRATIONS, DailyExerciseIcon, DashboardCardIllustration, type DashboardCardIllustrationProps, type DashboardIllustrationDef, type DashboardNavGroup, type DashboardNavItem, DashboardShell, type DashboardShellProps, DateInput, type DateInputProps, DawnIcon, DecisionExplanationCard, type DecisionExplanationCardProps, type DecisionFactor, DialButton, type DialButtonProps, type DialPath, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, DialogTrigger, DiamondGrid, DocsIcon, DotGrid, DownPaymentIcon, DragHint, type DragHintProps, DreamHomeIcon, DropdownMenu, DropdownMenuContent, type DropdownMenuContentProps, DropdownMenuGroup, DropdownMenuItem, type DropdownMenuItemProps, DropdownMenuLabel, type DropdownMenuLabelProps, DropdownMenuPortal, DropdownMenuSeparator, type DropdownMenuSeparatorProps, DropdownMenuTrigger, type DropdownMenuTriggerProps, DrumbeatIcon, DtiIcon, EmailInput, type EmailInputProps, EmptyState, type EmptyStateAction, type EmptyStateLinkProps, type EmptyStateProps, ErrorBanner, type ErrorBannerProps, type FactorVariant, type FeatureIllustrationKey, FinishLineIcon, FlowIcon, FollowupIcon, FunnelIcon, HRAssessmentsIcon, HSProgressIcon, HarvestHomeIcon, HarvestIcon, HearthIcon, HeroActionCard, type HeroActionCardProps, type HeroActionTask, HomeReadyIcon, HomeScoutIcon, HomeStretchIcon, type IllustrationKey, type ImageCropFacts, type ImageCropNormalise, type ImageCropOutput, type ImageCropType, ImageCropUpload, type ImageCropUploadLabels, type ImageCropUploadMessages, type ImageCropUploadProps, type ImageCropUploadResult, InlineLoading, Input, type InputProps, InsightCard, type InsightCardProps, Label, LeadCaptureFormsIcon, LeadPoolIcon, LoadingOverlay, LoanVolumeIcon, LockedBadge, type LockedBadgeProps, type LockedBadgeSize, LockedFeatureBanner, type LockedFeatureBannerProps, type LockedFeatureBannerVariant, LockedFeatureDialog, type LockedFeatureDialogProps, type LockedLearnMore, type LockedOnEvent, type LockedPrimaryAction, MailboxIcon, MarketIntelIcon, MiniKanban, type MiniKanbanColumn, type MiniKanbanItem, type MiniKanbanProps, MortgageTermsIcon, type MultiFeedbackOption, type MultiFeedbackVariant, MultiFeedbackWidget, type MultiFeedbackWidgetProps, MyPipelineIcon, NeighborhoodIcon, type NewsItem, NewsRow, type NewsRowProps, type NewsTagType, NewsletterStudioIcon, OpenHouseHubIcon, OpenHouseIcon, OrbitalRings, OvenIcon, PATTERNS, PREVIEW_BLOCKED_HINT_MS, PageContainer, type PageContainerProps, PageLoader, Pagination, type PaginationProps, PathfinderIcon, PercentInput, type PercentInputProps, PhoneInput, type PhoneInputProps, type PipelineData, PipelineThermometer, type PipelineThermometerProps, type PlatformIllustrationKey, Popover, PopoverAnchor, PopoverClose, PopoverContent, type PopoverContentProps, PopoverTrigger, type PopoverTriggerProps, PreApprovalIcon, PreQualIcon, PreviewFrame, type PreviewFrameMode, type PreviewFrameProps, Progress, type ProgressProps, type ProgressSegment, PulseIcon, type QuickStat, RadialBurst, RateAlertIcon, RelloUpsellNudge, type RelloUpsellNudgeProps, RoutingIcon, SavingsIcon, type ScheduleItem, SegmentedProgress, type SegmentedProgressProps, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectScrollDownButton, SelectScrollUpButton, SelectSeparator, SelectTrigger, SelectValue, SelfPacedIcon, SessionRetryBanner, type SessionRetryBannerProps, SetupGuide, type SetupGuideCloseEarly, type SetupGuideCloseEarlyInfo, type SetupGuideCloseInfo, SetupGuideLayout, type SetupGuideLayoutProps, type SetupGuideProps, type SetupGuideReopenedExit, type SetupGuideWayThere, SetupProgressCard, type SetupProgressCardProps, type SetupProgressStep, SignalIcon, Skeleton, SkeletonCircle, type SkeletonCircleProps, type SkeletonProps, SkeletonStyles, SkeletonText, type SkeletonTextProps, SlidePanel, SlidePanelBody, SlidePanelClose, SlidePanelFooter, SlidePanelHeader, type SlidePanelProps, type SocialLinks, SocialLinksInput, type SocialLinksInputProps, SpendPanel, type SpendPanelProps, Spinner, type SpinnerProps, SplitHandle, type SplitHandleProps, StatCard, type StatCardProps, StreakIcon, type StructuredAddress, type SurveyInputType, type SurveyQuestion, SurveyStepCard, type SurveyStepCardProps, Switch, TRACK_ICONS, TRACK_ILLUSTRATIONS, Table, type TableProps, type TagItem, TagSelector, type TagSelectorProps, type TaskActionType, type TaskTemperature, TeamActivityIcon, type TeamCopy, type TeamCopyOverride, TeamDawnIcon, type TeamMember, TeamMemberCard, type TeamMemberCardProps, TeamPipelineIcon, type TeamRole, TeamRoster, type TeamRosterProps, type TeamRosterVariant, TendingIcon, Textarea, type TextareaProps, TimelineIcon, Toast, type ToastData, type ToastPosition, type ToastProps, ToastProvider, type ToastVariant, type ToasterProps, TodaySchedule, type TodayScheduleProps, TrackCardIllustration, type TrackCardIllustrationProps, type TrackIconProps, type TrackIllustrationDef, TrialCountdownBanner, type TrialCountdownBannerProps, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, TrialStartModal, type TrialStartModalProps, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, TrophyIcon, type UnderlineTab, UnderlineTabBar, type UnderlineTabBarProps, UpgradeMenuItem, type UpgradeMenuItemProps, UrlInput, type UrlInputProps, VoiceCorpusInput, type VoiceCorpusInputProps, type VoiceCorpusSample, WasThisHelpful, type WasThisHelpfulProps, WeeklyChallengeIcon, WelcomeMatIcon, type WizardAutosaveStatus, WizardShell, type WizardShellProps, type WizardStep, countWords, useToast };

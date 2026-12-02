@@ -5,6 +5,33 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.57.0 — 2026-12-02
+
+**Setup Guide: close before finished; shared split handle; shared builder top card** (PFP Gateway bucket 1 S-32/S-33/S-34, Platform 2701/2703/2705)
+
+- `SetupGuide` new optional `closeEarly: { lines, onClosed, reopenHint? }`. With it, while any step is unfinished, an X
+  ("Close the setup guide", 44 px) shows on the open card and beside the corner button. It opens a confirm panel
+  (role="dialog", aria-modal, focus trapped, Escape keeps the guide, focus returns to the X) listing the app's line for
+  each unfinished step that has one, then "You can get back to it any time at Menu > Setup guide." (`reopenHint`
+  overrides it), then "Close the guide" / "Keep setting up". "Close the guide" runs the existing close (`onClose({
+  allDone: false })` once) and calls `onClosed({ unfinishedStepIds })` exactly once.
+- The early close is kept in the saved state: `SetupGuideState.closedEarly?: true` (kept by `parseSetupGuideState`
+  only when exactly `true`). "Close the guide" reports it through `onStateChange`; a guide handed a state with it stays
+  hidden until the app's menu reopens it (`open`), and that reopen reports the state without it once. App contract: at
+  visit start, render or open the guide only when `closedEarly` is absent. Every step done keeps today's "Close guide"
+  with no X (D-25 unchanged).
+- New `SplitHandle` (client entry): the bar between a two-column builder's columns, rebuilt from PathfinderPro's
+  signature separator. role="separator" with aria values and the app's label; mouse/touch drag measured against the
+  app's `rowRef`; arrow keys by `step`, Home/End to the limits; double-click back to `defaultValue`; `min`/`max` keep
+  each column readable (default 35–75, step 2, reset 58); hidden below `stackBelow` px (default 860); 44 px grab area.
+  Pure bounds in the root entry: `SPLIT_HANDLE_DEFAULTS`, `resolveSplitBounds`, `clampSplitValue`.
+- New `BuilderTopCard` (client entry), in the signature top card's look: "Load <things>" listbox with
+  "Duplicate <current name>" as its last entry, "<Thing> name" (every keystroke reported raw; blur reports it trimmed;
+  the app owns the save timing), "+ New <thing>", and the save status ("✓ All changes saved", "Saving…", or the app's
+  error line, "Changes not saved." when blank, with an optional action button). Every word comes from props.
+- Everything is opt-in: an app that passes none of the new props, and whose saved state has no `closedEarly`, gets
+  today's behaviour (the SetupGuide compat snapshots are unchanged).
+
 ## v2.56.0 — 2026-12-02
 
 **Setup Guide: the welcome button reads "Get set up"** (Kelly, PFP walk 2026-12-02; Platform 2691)

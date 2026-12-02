@@ -210,7 +210,18 @@ interface DemoProps {
   initialOpen?: boolean;
   /** D-25: what ends a reopened guide that isn't finished (default "minimize"). */
   reopenedExit?: "minimize" | "close";
+  /** S-32 (2701): pass `closeEarly` with example lines (an X on the card and the corner button while steps remain). */
+  closeEarly?: boolean;
 }
+
+/** S-32: example "what won't work yet" lines for the fake app's steps (an app writes its own from each step's real effect). */
+const EXAMPLE_CLOSE_LINES: Record<string, string> = {
+  license: "Your licensing details won't show on quotes until you add your personal NMLS.",
+  lenders: "No rates show anywhere until you pick a lender.",
+  pay: "Quotes can't include your pay until you set it.",
+  disclosures: "Quotes go out without your disclosures until you review them.",
+  // widget and signature: no line, so they are not listed.
+};
 
 function Demo({
   initialState,
@@ -224,6 +235,7 @@ function Demo({
   wayThereLabel,
   initialOpen = false,
   reopenedExit,
+  closeEarly = false,
 }: DemoProps) {
   const [state, setState] = React.useState<SetupGuideState>(initialState);
   const [d, setD] = React.useState<Data>({ ...START, ...data });
@@ -419,6 +431,9 @@ function Demo({
       onClose={({ allDone }) => setClosedNote(allDone ? "Guide closed after every step was done." : "Guide closed before every step was done.")}
       openerRef={menuButtonRef}
       reopenedExit={reopenedExit}
+      {...(closeEarly
+        ? { closeEarly: { lines: EXAMPLE_CLOSE_LINES, onClosed: () => setClosedNote("Guide closed early. The app records it; Menu > Setup guide brings it back.") } }
+        : {})}
     />
   );
 
@@ -555,6 +570,21 @@ export const ReopenedAllDone: Story = {
   args: {
     initialState: at("license", { currentStepId: null }),
     initialOpen: true,
+    data: { nmls: "2847391", lenders: ["Orion Lending"], pay: "1.0", reviewed: true, preset: "Refinance", sig: "Classic" },
+  },
+};
+
+/** S-32 (2701): `closeEarly` passed, steps remain: an X ("Close the setup guide") beside Minimize. Press it for the warning. */
+export const CloseBeforeFinished: Story = { args: { initialState: at("lenders"), closeEarly: true } };
+
+/** S-32: minimized with `closeEarly`: the corner button carries its own X. */
+export const CloseBeforeFinishedMinimized: Story = { args: { initialState: at("lenders", { minimized: true }), closeEarly: true } };
+
+/** S-32: every step done with `closeEarly` passed: today's "Close guide", no X, no warning (D-25 unchanged). */
+export const CloseBeforeFinishedAllDone: Story = {
+  args: {
+    initialState: at("license", { currentStepId: null }),
+    closeEarly: true,
     data: { nmls: "2847391", lenders: ["Orion Lending"], pay: "1.0", reviewed: true, preset: "Refinance", sig: "Classic" },
   },
 };

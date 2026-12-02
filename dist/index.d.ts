@@ -448,6 +448,12 @@ interface SetupGuideState {
     minimized: boolean;
     /** Ids of optional steps put off with "Do this later". */
     later: string[];
+    /**
+     * S-32 (2703): the person closed the guide before every step was done ("Close the guide", `closeEarly`). Present only
+     * as `true`; absent otherwise (never `false`), so a state saved before the field existed is unchanged. While it is set
+     * the guide stays hidden (no card, no corner button) until the app's menu reopens it, which clears it.
+     */
+    closedEarly?: true;
 }
 /** The state of someone who has never opened the guide. Frozen: copy it, never mutate it. */
 declare const SETUP_GUIDE_STATE_INITIAL: SetupGuideState;
@@ -472,4 +478,36 @@ declare function parseSetupGuideState(x: unknown): SetupGuideState;
  */
 declare function nextSetupStep(steps: SetupGuideStep[], state: SetupGuideState): string | null;
 
-export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, type IllustrationKey, type PipelineData, type PlatformIllustrationKey, SETUP_GUIDE_STATE_INITIAL, STAGES, STAGE_COLORS, STAGE_LABELS, type SetupDone, type SetupGuideMissing, type SetupGuideState, type SetupGuideStep, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, cn, digitsOnly, formatCopy, formatCurrencyDisplay, formatDateDigits, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, hexAlphaToPercent, isoDateToUs, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, renderUpsellCopy, sanitizeDecimal, setupMissingItems, usPhoneToE164 };
+/**
+ * S-33 (2701) — the pure rules behind `<SplitHandle>` (client entry): the bounds of a two-column split and the clamp.
+ * Server-safe: an app can clamp a remembered split (localStorage, a saved preference) before its first render.
+ *
+ * The value is the START column's width as a percentage of the row (0–100). `min` is the start column's smallest
+ * width; `max` is 100 minus the end column's smallest width. The defaults are PathfinderPro's signature builder's
+ * (35–75, step 2, reset to 58), which keep both columns readable.
+ */
+interface SplitBoundsInput {
+    min?: number;
+    max?: number;
+    step?: number;
+    defaultValue?: number;
+}
+interface SplitBounds {
+    min: number;
+    max: number;
+    step: number;
+    defaultValue: number;
+}
+declare const SPLIT_HANDLE_DEFAULTS: Readonly<SplitBounds>;
+/**
+ * Usable bounds from whatever the app passed. Never throws.
+ * - A missing or non-finite value → its default. Percentages are held to 0–100.
+ * - `min` above `max` → swapped.
+ * - `step` ≤ 0 → the default step.
+ * - `defaultValue` → held inside min–max (a missing one is 58, held the same way).
+ */
+declare function resolveSplitBounds(input?: SplitBoundsInput): SplitBounds;
+/** `value` held inside the bounds; a non-finite value (NaN, a missing saved split) → the default. */
+declare function clampSplitValue(value: unknown, input?: SplitBoundsInput): number;
+
+export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, type IllustrationKey, type PipelineData, type PlatformIllustrationKey, SETUP_GUIDE_STATE_INITIAL, SPLIT_HANDLE_DEFAULTS, STAGES, STAGE_COLORS, STAGE_LABELS, type SetupDone, type SetupGuideMissing, type SetupGuideState, type SetupGuideStep, type SplitBounds, type SplitBoundsInput, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, clampSplitValue, cn, digitsOnly, formatCopy, formatCurrencyDisplay, formatDateDigits, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, hexAlphaToPercent, isoDateToUs, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, renderUpsellCopy, resolveSplitBounds, sanitizeDecimal, setupMissingItems, usPhoneToE164 };

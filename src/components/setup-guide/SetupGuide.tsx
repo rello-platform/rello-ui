@@ -44,6 +44,13 @@ import {
  *     props (`steps`, `state`, `onStateChange`), and an account menu usually sits in a different branch of the tree
  *     from the guide, so a prop the app already holds in state needs no ref plumbing and no second source of truth.
  *     `onOpenChange(false)` is how the app learns the reopened guide was dismissed.
+ *   - Close before finished (S-32, opt-in `closeEarly`, 2701 + 2703): "Close the guide" reports the saved state with
+ *     `closedEarly: true` through `onStateChange`, like any other change, so the app saves it with the rest of the guide's
+ *     state. The app contract: at visit start, render the guide (or open it, R5) only when the saved state has no
+ *     `closedEarly`; when the account menu reopens it (`open`), the guide reports the state without `closedEarly` once,
+ *     and the app saves that, which ends the early close. Read the saved state through `parseSetupGuideState`, which
+ *     keeps the field only when it is exactly `true`. A guide handed a state with `closedEarly` stays hidden on its own
+ *     too (no card, no corner button) until `open`.
  */
 
 /* ─── Constants ─── */
@@ -76,6 +83,34 @@ export type SetupGuideReopenedExit = "minimize" | "close";
 /** D-25: what `onClose` is told. `allDone` is true when every step was done (the "Close guide" case). */
 export interface SetupGuideCloseInfo {
   allDone: boolean;
+}
+
+/** S-32 (2701): what `closeEarly.onClosed` is told when the person closes a guide that isn't finished. */
+export interface SetupGuideCloseEarlyInfo {
+  /** The ids of the steps that were not done at the close, in the guide's order. */
+  unfinishedStepIds: string[];
+}
+
+/**
+ * S-32 (2701): lets the person close the guide before every step is done. Pass it and, while any step is unfinished,
+ * an X ("Close the setup guide") shows on the open card and on the corner button. The X opens a confirm panel that
+ * lists `lines[stepId]` for each unfinished step, then `reopenHint`, then "Close the guide" / "Keep setting up".
+ */
+export interface SetupGuideCloseEarly {
+  /**
+   * Per step id: one line saying what won't work until that step is done. Only unfinished steps are listed, in the
+   * guide's order; a step with no line (or a blank one) is left out. Written by the app from each step's real effect.
+   */
+  lines: Readonly<Record<string, string>>;
+  /**
+   * The person pressed "Close the guide". Called exactly once per close, after the guide is gone (the card and the
+   * corner button). The close itself is saved through `onStateChange` (`closedEarly: true`, 2703), so this is for
+   * anything else the app does on it. `onClose({ allDone: false })` is also called once, as for every close. Never
+   * throws into the guide: an error is logged.
+   */
+  onClosed: (info: SetupGuideCloseEarlyInfo) => void;
+  /** Where to find the guide again. Default "You can get back to it any time at Menu > Setup guide."; empty → default. */
+  reopenHint?: string;
 }
 
 export interface SetupGuideProps {
@@ -125,6 +160,12 @@ export interface SetupGuideProps {
    * behaviour) or "close". A finished guide always offers "Close guide".
    */
   reopenedExit?: SetupGuideReopenedExit;
+  /**
+   * S-32 (2701): opt-in. While any step is unfinished, an X on the card and the corner button closes the guide after a
+   * warning (see `SetupGuideCloseEarly`). Leave it out and there is no X: today's "Minimize", exactly as before. Every
+   * step done → today's "Close guide", with no X and no warning (D-25).
+   */
+  closeEarly?: SetupGuideCloseEarly;
 }
 
 interface Box {
@@ -517,6 +558,45 @@ a.sg-step .sg-step-title{text-decoration:underline;text-underline-offset:2px}
 .sg-tags .sg-tag{margin-left:0}
 `;
 
+/** S-32 (2701): the confirm panel's sentence when the app passes no `reopenHint`. */
+const DEFAULT_REOPEN_HINT = "You can get back to it any time at Menu > Setup guide.";
+
+/**
+ * S-32 (2701): the X, the corner button with an X, and the confirm panel. Added to the page only when the app passes
+ * `closeEarly`, so a guide without it renders the same markup and the same styles as before.
+ */
+const CSS_CLOSE_EARLY = `
+.sg-x{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;min-width:44px;min-height:44px;margin:0;padding:0;border:1px solid transparent;border-radius:8px;background:none;color:var(--secondary-text, var(--neutral-600, #525B62));font:inherit;cursor:pointer}
+.sg-x:hover{background:var(--neutral-50, #FAFBFC);color:var(--foreground, #2D3339)}
+.sg-x:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px}
+.sg-x svg{display:block}
+.sg-pillbar{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);display:flex;align-items:center;max-width:calc(100vw - 32px);border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-pillbar .sg-pill{position:static;min-width:0;max-width:none;padding:0 6px 0 18px;box-shadow:none;background:transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sg-pillbar .sg-pill:focus-visible{outline:2px solid var(--brand-primary-foreground, #FFFFFF);outline-offset:-4px;border-radius:999px}
+.sg-pillbar .sg-x{margin:2px 2px 2px 0;border-radius:999px;color:var(--brand-primary-foreground, #FFFFFF)}
+.sg-pillbar .sg-x:hover{background:var(--setup-guide-pill-x-hover, rgba(255, 255, 255, 0.18));color:var(--brand-primary-foreground, #FFFFFF)}
+.sg-pillbar .sg-x:focus-visible{outline:2px solid var(--brand-primary-foreground, #FFFFFF);outline-offset:-4px}
+.sg-confirm-scrim{position:fixed;inset:0;z-index:var(--z-modal, 50);background:var(--setup-guide-scrim, rgba(17, 24, 39, 0.45))}
+.sg-confirm{position:fixed;z-index:calc(var(--z-modal, 50) + 1);left:50%;top:50%;transform:translate(-50%, -50%);box-sizing:border-box;width:min(420px, calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;padding:20px;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);border:1px solid var(--card-border, #D1D5DB);border-radius:14px;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));font-size:14px;line-height:1.45;text-align:left}
+.sg-confirm *,.sg-confirm *::before,.sg-confirm *::after{box-sizing:border-box}
+.sg-confirm h2{margin:0 0 10px;font-size:16px;font-weight:700;color:var(--foreground, #2D3339)}
+.sg-confirm ul{margin:0 0 12px;padding-left:20px;display:grid;gap:6px;color:var(--foreground, #2D3339)}
+.sg-confirm p{margin:0 0 16px;color:var(--secondary-text, var(--neutral-600, #525B62))}
+.sg-confirm .sg-row{justify-content:flex-end}
+@media (max-width: 640px){.sg-confirm{top:auto;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);transform:translateX(-50%)}.sg-confirm .sg-btn{flex:1 1 auto}}
+`;
+
+/** S-32: the X drawn in the close buttons (hidden from assistive tech; the button carries the label). */
+function CloseIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+const CONFIRM_FOCUSABLE = 'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+
 /** How many recently focused elements outside the guide are kept, to give focus back to when a reopened guide ends. */
 const FOCUS_HISTORY = 5;
 
@@ -551,6 +631,7 @@ function SetupGuide({
   onOpenChange,
   openerRef,
   reopenedExit,
+  closeEarly,
 }: SetupGuideProps) {
   const dockCtx = React.useContext(DockContext);
   const [mounted, setMounted] = React.useState(false);
@@ -562,6 +643,16 @@ function SetupGuide({
   const [closed, setClosed] = React.useState(false);
   /** D-25: the reopened guide was dismissed here; stays so even if the app leaves `open` true. Reset when `open` is false. */
   const [dismissed, setDismissed] = React.useState(false);
+  /** S-32: the "close before it's finished" confirm panel is open, and which X opened it (focus goes back there). */
+  const [confirmFrom, setConfirmFrom] = React.useState<"card" | "pill" | null>(null);
+  const cardXRef = React.useRef<HTMLButtonElement | null>(null);
+  const pillXRef = React.useRef<HTMLButtonElement | null>(null);
+  const confirmRef = React.useRef<HTMLDivElement | null>(null);
+  const keepRef = React.useRef<HTMLButtonElement | null>(null);
+  /** S-32: an X to give focus back to once the panel is gone ("Keep setting up", Escape). */
+  const returnToXRef = React.useRef<"card" | "pill" | null>(null);
+  /** S-32: set by the first "Close the guide" press, so a double click (or a re-render) can't close twice. */
+  const closingRef = React.useRef(false);
 
   const cardRef = React.useRef<HTMLElement | null>(null);
   const pillRef = React.useRef<HTMLButtonElement | null>(null);
@@ -594,14 +685,22 @@ function SetupGuide({
 
   /** D-25: every step is done (never true for a step the app couldn't check, or one put off). */
   const allDone = list.length > 0 && list.every((s) => s.done === true);
+  /** S-32: the app opted in to closing an unfinished guide. */
+  const closeEarlyOn = closeEarly !== null && typeof closeEarly === "object";
   /** D-25: the app has asked for the guide to be open again, and it hasn't been dismissed since. */
   const reopened = open === true && !dismissed;
-  /** D-25: closed, and not asked for again: nothing of the guide is drawn (only the polite announcement stays). */
-  const hidden = closed && !reopened;
+  /**
+   * D-25: closed, and not asked for again: nothing of the guide is drawn (only the polite announcement stays).
+   * S-32 (2703): a saved early close (`state.closedEarly`) keeps it hidden the same way, until the menu reopens it.
+   */
+  const hidden = (closed || st.closedEarly === true) && !reopened;
   /** A reopened guide shows its card whatever the saved `minimized` says. */
   const minimized = st.minimized && !reopened;
 
   const docked = mounted && !isPhone && !minimized && !hidden && dockCtx !== null;
+  /** S-32: the X shows only with the prop, while a step is unfinished, and while some of the guide is on screen. */
+  const canCloseEarly = closeEarlyOn && list.length > 0 && !allDone && !hidden;
+  const confirmOpen = canCloseEarly && confirmFrom !== null;
   const showTargets = mounted && current !== null && !minimized && !hidden;
   // K-1731: only an explicit "menu" pulses the way there; anything else (omitted, a typo) goes straight there.
   const menuHops = wayThere === "menu";
@@ -846,6 +945,14 @@ function SetupGuide({
     if (isOpen && !prevOpenRef.current) {
       setClosed(false);
       setDismissed(false);
+      closingRef.current = false; // S-32: a reopened guide can be closed early again
+      // S-32 (2703): a menu reopen ends a saved early close. Report the state without it, once, other fields as saved.
+      const L = latestRef.current;
+      if (L.st.closedEarly === true) {
+        const { closedEarly: _ended, ...rest } = L.st;
+        void _ended;
+        L.emit(rest);
+      }
       const active = typeof document !== "undefined" ? document.activeElement : null;
       const candidates: HTMLElement[] = [];
       if (active instanceof HTMLElement && active !== document.body && !active.closest(`[${OWN_ATTR}]`)) candidates.push(active);
@@ -910,6 +1017,22 @@ function SetupGuide({
       if (frame.raf) window.cancelAnimationFrame(frame.id);
       else window.clearTimeout(frame.id);
     };
+  });
+
+  /* S-32: focus moves into the confirm panel when it opens ("Keep setting up", the safe choice). */
+  React.useEffect(() => {
+    if (!confirmOpen) return;
+    const el = keepRef.current;
+    if (el) el.focus();
+  }, [confirmOpen]);
+
+  /* S-32: once the panel is gone after "Keep setting up" (or Escape), focus goes back to the X that opened it. */
+  React.useEffect(() => {
+    const from = returnToXRef.current;
+    if (!from || confirmOpen) return;
+    returnToXRef.current = null;
+    const el = from === "pill" ? pillXRef.current : cardXRef.current;
+    if (el && el.isConnected) el.focus();
   });
 
   /* ─── Actions ─── */
@@ -986,6 +1109,66 @@ function SetupGuide({
     notifyOpenChange(false);
     emit({ ...st, minimized: true });
   };
+  /** S-32: the X. Opens the confirm panel; nothing is closed yet. */
+  const openConfirm = (from: "card" | "pill") => {
+    if (!canCloseEarly) return;
+    setListOpen(false);
+    setConfirmFrom(from);
+  };
+  /** S-32: "Keep setting up", Escape or a press outside the panel. The guide stays as it was. */
+  const keepSettingUp = () => {
+    returnToXRef.current = confirmFrom;
+    setConfirmFrom(null);
+  };
+  /**
+   * S-32: "Close the guide". The same close as D-25's "Close guide" (`closeGuide`: gone now, card and corner button,
+   * and `onClose`), then `closeEarly.onClosed` once. Steps keep their done or undone state; nothing is saved here.
+   */
+  const confirmCloseEarly = () => {
+    if (closingRef.current || !canCloseEarly) return;
+    closingRef.current = true;
+    const unfinishedStepIds = list.filter((s) => s.done !== true).map((s) => s.id);
+    setConfirmFrom(null);
+    returnToXRef.current = null;
+    closeGuide();
+    // 2703: saved through the same state path as every other change, so the close holds on later visits. Only this
+    // close adds it: D-25's "Close guide" and reopenedExit="close" report no state, as before.
+    emit({ ...st, closedEarly: true });
+    try {
+      if (typeof closeEarly?.onClosed === "function") closeEarly.onClosed({ unfinishedStepIds });
+      else console.error("[SetupGuide] closeEarly.onClosed is not a function; the close was not recorded", { unfinishedStepIds });
+    } catch (err) {
+      console.error("[SetupGuide] closeEarly.onClosed threw", { unfinishedStepIds, err });
+    }
+  };
+  /** S-32: the panel keeps focus inside itself (Tab and Shift+Tab wrap); Escape keeps the guide. */
+  const onConfirmKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      keepSettingUp();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const panel = confirmRef.current;
+    if (!panel) return;
+    const items = Array.from(panel.querySelectorAll<HTMLElement>(CONFIRM_FOCUSABLE));
+    if (items.length === 0) {
+      e.preventDefault();
+      return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !panel.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !panel.contains(active))) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
   /** The header button, and Escape: they always do the same thing. */
   const closesGuide = allDone || (reopened && reopenedExit === "close");
   const exitGuide = () => {
@@ -1069,8 +1252,11 @@ function SetupGuide({
       ? `Step ${stepIndex + 1} of ${total}: ${current.title}. ${how}`
       : "Setup finished.";
   // D-25: the polite line also says when the guide was reopened, and (kept after the card is gone) when it was closed.
+  // 2703: a guide hidden by a saved early close says nothing on load; "closed" is only for a close made on this page.
   const announcement = hidden
-    ? "Setup guide closed."
+    ? closed
+      ? "Setup guide closed."
+      : ""
     : reopened
       ? `Setup guide opened. ${progressText}. ${stepAnnouncement}`.trim()
       : stepAnnouncement;
@@ -1222,6 +1408,19 @@ function SetupGuide({
           <button type="button" className="sg-btn sg-btn--small" onClick={exitGuide}>
             {closesGuide ? "Close guide" : "Minimize"}
           </button>
+          {canCloseEarly ? (
+            <button
+              ref={cardXRef}
+              type="button"
+              className="sg-x"
+              aria-label="Close the setup guide"
+              aria-haspopup="dialog"
+              aria-expanded={confirmFrom === "card"}
+              onClick={() => openConfirm("card")}
+            >
+              <CloseIcon />
+            </button>
+          ) : null}
         </div>
       </div>
       <div className="sg-bd">
@@ -1348,20 +1547,90 @@ function SetupGuide({
     }
   }
 
+  /* ─── S-32: the confirm panel (only with `closeEarly`, while a step is unfinished) ─── */
+
+  let confirmPanel: React.ReactNode = null;
+  if (confirmOpen && closeEarly) {
+    const lines = closeEarly.lines !== null && typeof closeEarly.lines === "object" ? closeEarly.lines : {};
+    const items: { id: string; line: string }[] = [];
+    for (const s of list) {
+      if (s.done === true) continue;
+      const raw = Object.prototype.hasOwnProperty.call(lines, s.id) ? (lines as Record<string, unknown>)[s.id] : undefined;
+      if (typeof raw === "string" && raw.trim() !== "") items.push({ id: s.id, line: raw.trim() });
+    }
+    const hint =
+      typeof closeEarly.reopenHint === "string" && closeEarly.reopenHint.trim() !== "" ? closeEarly.reopenHint.trim() : DEFAULT_REOPEN_HINT;
+    confirmPanel = (
+      <>
+        <div className="sg-confirm-scrim" aria-hidden="true" data-setup-guide-confirm-scrim="" onClick={keepSettingUp} />
+        <div
+          ref={confirmRef}
+          className="sg-confirm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Close the setup guide?"
+          data-setup-guide-confirm=""
+          onKeyDown={onConfirmKey}
+        >
+          <h2>Close the setup guide?</h2>
+          {items.length > 0 ? (
+            <ul data-setup-guide-confirm-lines="">
+              {items.map((it) => (
+                <li key={it.id} data-step-id={it.id}>
+                  {it.line}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <p>{hint}</p>
+          <div className="sg-row">
+            <button type="button" className="sg-btn" onClick={confirmCloseEarly}>
+              Close the guide
+            </button>
+            <button ref={keepRef} type="button" className="sg-btn sg-btn--primary" onClick={keepSettingUp}>
+              Keep setting up
+            </button>
+          </div>
+        </div>
+      </>
+    );
+  }
+
   const bodyLayer = (
     <div data-setup-guide-root="" {...{ [OWN_ATTR]: "" }}>
       <style>{CSS}</style>
       {reopened ? <style>{CSS_REOPENED}</style> : null}
+      {closeEarlyOn ? <style>{CSS_CLOSE_EARLY}</style> : null}
       <div className="sg-sr" role="status" aria-live="polite">
         {announcement}
       </div>
       {overlays}
       {layout !== "docked" ? card : null}
       {minimized && !hidden ? (
-        <button ref={pillRef} type="button" className="sg-pill" onClick={restore}>
-          {pillText}
-        </button>
+        canCloseEarly ? (
+          <div className="sg-pillbar" data-setup-guide-pillbar="">
+            <button ref={pillRef} type="button" className="sg-pill" onClick={restore}>
+              {pillText}
+            </button>
+            <button
+              ref={pillXRef}
+              type="button"
+              className="sg-x"
+              aria-label="Close the setup guide"
+              aria-haspopup="dialog"
+              aria-expanded={confirmFrom === "pill"}
+              onClick={() => openConfirm("pill")}
+            >
+              <CloseIcon />
+            </button>
+          </div>
+        ) : (
+          <button ref={pillRef} type="button" className="sg-pill" onClick={restore}>
+            {pillText}
+          </button>
+        )
       ) : null}
+      {confirmPanel}
     </div>
   );
 

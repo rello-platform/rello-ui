@@ -12,8 +12,8 @@ function hexAlphaToPercent(byte) {
   return clamped / 255 * 100;
 }
 function alphaTint(color, percent) {
-  const pct = Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : 0;
-  const rounded = Math.round(pct * 1e4) / 1e4;
+  const pct2 = Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : 0;
+  const rounded = Math.round(pct2 * 1e4) / 1e4;
   return `color-mix(in srgb, ${color} ${rounded}%, transparent)`;
 }
 
@@ -385,7 +385,9 @@ function parseSetupGuideState(x) {
       started: typeof o.started === "boolean" ? o.started : false,
       currentStepId: isId(o.currentStepId) ? o.currentStepId : null,
       minimized: typeof o.minimized === "boolean" ? o.minimized : false,
-      later
+      later,
+      // S-32 (2703): kept only when exactly true; any other value is dropped (the key stays absent).
+      ...o.closedEarly === true ? { closedEarly: true } : {}
     };
   } catch {
     return freshInitial();
@@ -408,9 +410,28 @@ function nextSetupStep(steps, state) {
   const required = ordered.find((s) => s.required === true && notDone(s));
   return required ? required.id : null;
 }
+
+// src/lib/split-handle.ts
+var SPLIT_HANDLE_DEFAULTS = Object.freeze({ min: 35, max: 75, step: 2, defaultValue: 58 });
+var finite = (v) => typeof v === "number" && Number.isFinite(v);
+var pct = (v) => Math.min(100, Math.max(0, v));
+function resolveSplitBounds(input = {}) {
+  let min = pct(finite(input.min) ? input.min : SPLIT_HANDLE_DEFAULTS.min);
+  let max = pct(finite(input.max) ? input.max : SPLIT_HANDLE_DEFAULTS.max);
+  if (min > max) [min, max] = [max, min];
+  const step = finite(input.step) && input.step > 0 ? input.step : SPLIT_HANDLE_DEFAULTS.step;
+  const wanted = finite(input.defaultValue) ? input.defaultValue : SPLIT_HANDLE_DEFAULTS.defaultValue;
+  return { min, max, step, defaultValue: Math.min(max, Math.max(min, wanted)) };
+}
+function clampSplitValue(value, input = {}) {
+  const b = resolveSplitBounds(input);
+  if (!finite(value)) return b.defaultValue;
+  return Math.min(b.max, Math.max(b.min, value));
+}
 export {
   DEFAULT_TEAM_COPY,
   SETUP_GUIDE_STATE_INITIAL,
+  SPLIT_HANDLE_DEFAULTS,
   STAGES,
   STAGE_COLORS,
   STAGE_LABELS,
@@ -423,6 +444,7 @@ export {
   buildLocationTagSlug,
   buttonVariants,
   caretAfterFormat,
+  clampSplitValue,
   cn,
   digitsOnly,
   formatCopy,
@@ -442,6 +464,7 @@ export {
   parseTrialEndsAt,
   parseUsDate,
   renderUpsellCopy,
+  resolveSplitBounds,
   sanitizeDecimal,
   setupMissingItems,
   usPhoneToE164
