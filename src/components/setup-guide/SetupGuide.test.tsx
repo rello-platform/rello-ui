@@ -42,9 +42,11 @@ interface HarnessProps {
   layout?: boolean;
   /** K-1731: omitted → the component's own default ("direct"). */
   wayThere?: "direct" | "menu";
+  /** 2686: omitted → the component's own default ("Take me there"). */
+  wayThereLabel?: string;
 }
 
-function Harness({ steps, initial, onChange, onNavigate, onRefresh, planLabel, firstName, layout, wayThere }: HarnessProps) {
+function Harness({ steps, initial, onChange, onNavigate, onRefresh, planLabel, firstName, layout, wayThere, wayThereLabel }: HarnessProps) {
   const [state, setState] = React.useState<SetupGuideState>({ ...SETUP_GUIDE_STATE_INITIAL, later: [], ...initial });
   const guide = (
     <SetupGuide
@@ -59,6 +61,7 @@ function Harness({ steps, initial, onChange, onNavigate, onRefresh, planLabel, f
       planLabel={planLabel}
       firstName={firstName}
       {...(wayThere ? { wayThere } : {})}
+      {...(wayThereLabel !== undefined ? { wayThereLabel } : {})}
     />
   );
   return layout ? (
@@ -757,5 +760,56 @@ describe("K-1731 — 'Take me there' goes straight there; no menu-teaching hop b
     render(<Harness steps={steps3()} initial={{ started: true, currentStepId: "license" }} wayThere="menu" />);
     await waitFor(() => expect(menu).toHaveAttribute(ACTIVE, "find"));
     expect(document.querySelector("[data-setup-guide-label]")).toHaveTextContent(/Click here/);
+  });
+});
+
+/**
+ * 2686 (Kelly 2026-12-01, "q7 yes"): PathfinderPro's button reads "Show me where", because with wayThere="menu" it points
+ * at the menu. `wayThereLabel` sets the button AND the announced "how" line, so a screen reader hears the words the
+ * button shows. Default "Take me there"; empty or whitespace → the default. Not derived from wayThere.
+ */
+describe("2686 — wayThereLabel: the way-there button's words, on the button and in the announcement", () => {
+  const live = () => document.querySelector('[data-setup-guide-root] [aria-live="polite"]') as HTMLElement;
+  const noCoach = () => [mkStep("license", true, false, { coach: { find: "", tip: "t", todo: [] } })];
+
+  it("left out: the button and the announcement say 'Take me there', in both modes", async () => {
+    render(<Harness steps={noCoach()} initial={{ started: true, currentStepId: "license" }} />);
+    expect(within(guideCard()).getByRole("button", { name: "Take me there" })).toBeInTheDocument();
+    expect(live()).toHaveTextContent('Step 1 of 1: Title license. "Take me there" goes straight to it.');
+    cleanup();
+    render(<Harness wayThere="menu" steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
+    expect(within(guideCard()).getByRole("button", { name: "Take me there" })).toBeInTheDocument();
+    expect(live()).toHaveTextContent('Find lenders in your menu. "Take me there" goes straight to it.');
+  });
+
+  it('wayThere="direct": "Show me where" on the button, in the card\'s line and in the announcement; "Take me there" nowhere', async () => {
+    const onNavigate = vi.fn();
+    render(<Harness wayThereLabel="Show me where" steps={noCoach()} initial={{ started: true, currentStepId: "license" }} onNavigate={onNavigate} />);
+    const btn = within(guideCard()).getByRole("button", { name: "Show me where" });
+    expect(within(guideCard()).getByText('"Show me where" goes straight to it.')).toBeInTheDocument();
+    expect(live()).toHaveTextContent('Step 1 of 1: Title license. "Show me where" goes straight to it.');
+    expect(document.body.textContent).not.toContain("Take me there");
+    fireEvent.click(btn);
+    expect(onNavigate).toHaveBeenCalledWith("/app/license");
+  });
+
+  it('wayThere="menu": "Show me where" on the button and in the announcement', async () => {
+    render(<Harness wayThere="menu" wayThereLabel="Show me where" steps={steps3()} initial={{ started: true, currentStepId: "lenders" }} />);
+    expect(within(guideCard()).getByRole("button", { name: "Show me where" })).toBeInTheDocument();
+    expect(within(guideCard()).getByText('Find lenders in your menu. "Show me where" goes straight to it.')).toBeInTheDocument();
+    expect(live()).toHaveTextContent('Step 2 of 3: Title lenders. Find lenders in your menu. "Show me where" goes straight to it.');
+    expect(document.body.textContent).not.toContain("Take me there");
+  });
+
+  it("the label is trimmed; empty or whitespace falls back to 'Take me there'", () => {
+    render(<Harness wayThereLabel="  Show me where  " steps={noCoach()} initial={{ started: true, currentStepId: "license" }} />);
+    expect(within(guideCard()).getByRole("button", { name: "Show me where" })).toBeInTheDocument();
+    expect(live()).toHaveTextContent('"Show me where" goes straight to it.');
+    for (const blank of ["", "   ", "\t\n"]) {
+      cleanup();
+      render(<Harness wayThereLabel={blank} steps={noCoach()} initial={{ started: true, currentStepId: "license" }} />);
+      expect(within(guideCard()).getByRole("button", { name: "Take me there" })).toBeInTheDocument();
+      expect(live()).toHaveTextContent('"Take me there" goes straight to it.');
+    }
   });
 });
