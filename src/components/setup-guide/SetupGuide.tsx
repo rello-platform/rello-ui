@@ -1089,7 +1089,7 @@ function SetupGuide({
         <p>I'll walk you to each page you need and show you what to fill in, so you'll know where everything is.</p>
         <div className="sg-row">
           <button type="button" className="sg-btn sg-btn--primary" onClick={start}>
-            Show me around
+            Get set up
           </button>
         </div>
       </div>

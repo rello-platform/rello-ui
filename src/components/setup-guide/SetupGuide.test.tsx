@@ -125,13 +125,13 @@ afterEach(() => {
 });
 
 describe("SetupGuide — welcome", () => {
-  it("names the person and the plan; 'Show me around' opens the first step that isn't done", () => {
+  it("names the person and the plan; 'Get set up' opens the first step that isn't done", () => {
     const onChange = vi.fn();
     render(<Harness steps={steps3(true)} onChange={onChange} firstName="Jordan" planLabel="Rates package" />);
     const card = guideCard();
     expect(within(card).getByText("Rates package")).toBeInTheDocument();
     expect(within(card).getByRole("heading", { name: "Welcome, Jordan" })).toBeInTheDocument();
-    fireEvent.click(within(card).getByRole("button", { name: "Show me around" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Get set up" }));
     expect(onChange).toHaveBeenLastCalledWith({ version: 1, started: true, currentStepId: "lenders", minimized: false, later: [] });
     expect(within(guideCard()).getByRole("heading", { name: "Title lenders" })).toBeInTheDocument();
   });
