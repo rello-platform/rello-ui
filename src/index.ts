@@ -138,3 +138,13 @@ export {
   type SetupGuideStep,
   type SetupGuideState,
 } from "./lib/setup-guide";
+
+/* ─── Split handle bounds (pure; S-33, 2701). <SplitHandle> lives in /client ─── */
+
+export {
+  SPLIT_HANDLE_DEFAULTS,
+  resolveSplitBounds,
+  clampSplitValue,
+  type SplitBounds,
+  type SplitBoundsInput,
+} from "./lib/split-handle";
