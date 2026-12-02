@@ -526,8 +526,8 @@ function hexAlphaToPercent(byte) {
   return clamped / 255 * 100;
 }
 function alphaTint(color, percent) {
-  const pct = Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : 0;
-  const rounded = Math.round(pct * 1e4) / 1e4;
+  const pct2 = Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : 0;
+  const rounded = Math.round(pct2 * 1e4) / 1e4;
   return `color-mix(in srgb, ${color} ${rounded}%, transparent)`;
 }
 
@@ -6016,7 +6016,7 @@ function InsightCard({
   ...props
 }) {
   const [expanded, setExpanded] = useState8(defaultExpanded);
-  const pct = Math.round(confidence * 100);
+  const pct2 = Math.round(confidence * 100);
   const barColor = confidence >= 0.8 ? "var(--success, #10B981)" : confidence >= 0.6 ? "var(--warning, #F59E0B)" : "var(--neutral-400, #9CA3AF)";
   return /* @__PURE__ */ jsxs39(
     "div",
@@ -6034,7 +6034,7 @@ function InsightCard({
               "div",
               {
                 className: "h-full rounded-full transition-all",
-                style: { width: `${pct}%`, backgroundColor: barColor }
+                style: { width: `${pct2}%`, backgroundColor: barColor }
               }
             ) }),
             /* @__PURE__ */ jsx51("span", { className: "text-[10px] font-mono text-[var(--neutral-500)] w-8 text-right", children: confidence.toFixed(2) })
@@ -8213,7 +8213,7 @@ function formatQuantity(n) {
 function AllotmentBar({ allotment }) {
   const { metricName, included, used, remaining, overageCents } = allotment;
   const over = used > included;
-  const pct = included > 0 ? Math.min(Math.max(used / included * 100, 0), 100) : 0;
+  const pct2 = included > 0 ? Math.min(Math.max(used / included * 100, 0), 100) : 0;
   const fillColor = over ? COLOR.error : COLOR.brand;
   return /* @__PURE__ */ jsxs55("div", { className: "flex flex-col gap-1.5", children: [
     /* @__PURE__ */ jsxs55("div", { className: "flex items-baseline justify-between gap-2", children: [
@@ -8247,7 +8247,7 @@ function AllotmentBar({ allotment }) {
           "div",
           {
             className: "h-full rounded-full transition-all duration-300",
-            style: { width: `${pct}%`, backgroundColor: fillColor }
+            style: { width: `${pct2}%`, backgroundColor: fillColor }
           }
         )
       }
@@ -9282,7 +9282,7 @@ function SetupProgressCard({
   const total = list.length;
   const done = list.filter((s) => s.done === true).length;
   if (hideWhenComplete && done === total) return null;
-  const pct = total === 0 ? 0 : Math.round(done / total * 100);
+  const pct2 = total === 0 ? 0 : Math.round(done / total * 100);
   return /* @__PURE__ */ jsxs61(
     "section",
     {
@@ -9309,7 +9309,7 @@ function SetupProgressCard({
             "aria-valuenow": done,
             className: "mt-3 h-2 w-full overflow-hidden rounded-full",
             style: { backgroundColor: "var(--neutral-200, #BCC3CA)" },
-            children: /* @__PURE__ */ jsx74("div", { className: "h-full rounded-full", style: { width: `${pct}%`, backgroundColor: "var(--success, #6B9080)" } })
+            children: /* @__PURE__ */ jsx74("div", { className: "h-full rounded-full", style: { width: `${pct2}%`, backgroundColor: "var(--success, #6B9080)" } })
           }
         ),
         /* @__PURE__ */ jsx74("ul", { className: cn("m-0 mt-2 grid list-none grid-cols-1 p-0", compact ? "" : "md:grid-cols-2 md:gap-x-7"), children: list.map((step, i) => {
@@ -9962,7 +9962,9 @@ function parseSetupGuideState(x) {
       started: typeof o.started === "boolean" ? o.started : false,
       currentStepId: isId(o.currentStepId) ? o.currentStepId : null,
       minimized: typeof o.minimized === "boolean" ? o.minimized : false,
-      later
+      later,
+      // S-32 (2703): kept only when exactly true; any other value is dropped (the key stays absent).
+      ...o.closedEarly === true ? { closedEarly: true } : {}
     };
   } catch {
     return freshInitial();
@@ -10262,6 +10264,31 @@ a.sg-step .sg-step-title{text-decoration:underline;text-underline-offset:2px}
 .sg-tags{margin-left:auto;flex:none;display:inline-flex;gap:8px;align-items:center}
 .sg-tags .sg-tag{margin-left:0}
 `;
+var DEFAULT_REOPEN_HINT = "You can get back to it any time at Menu > Setup guide.";
+var CSS_CLOSE_EARLY = `
+.sg-x{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;min-width:44px;min-height:44px;margin:0;padding:0;border:1px solid transparent;border-radius:8px;background:none;color:var(--secondary-text, var(--neutral-600, #525B62));font:inherit;cursor:pointer}
+.sg-x:hover{background:var(--neutral-50, #FAFBFC);color:var(--foreground, #2D3339)}
+.sg-x:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px}
+.sg-x svg{display:block}
+.sg-pillbar{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);display:flex;align-items:center;max-width:calc(100vw - 32px);border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-pillbar .sg-pill{position:static;min-width:0;max-width:none;padding:0 6px 0 18px;box-shadow:none;background:transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sg-pillbar .sg-pill:focus-visible{outline:2px solid var(--brand-primary-foreground, #FFFFFF);outline-offset:-4px;border-radius:999px}
+.sg-pillbar .sg-x{margin:2px 2px 2px 0;border-radius:999px;color:var(--brand-primary-foreground, #FFFFFF)}
+.sg-pillbar .sg-x:hover{background:var(--setup-guide-pill-x-hover, rgba(255, 255, 255, 0.18));color:var(--brand-primary-foreground, #FFFFFF)}
+.sg-pillbar .sg-x:focus-visible{outline:2px solid var(--brand-primary-foreground, #FFFFFF);outline-offset:-4px}
+.sg-confirm-scrim{position:fixed;inset:0;z-index:var(--z-modal, 50);background:var(--setup-guide-scrim, rgba(17, 24, 39, 0.45))}
+.sg-confirm{position:fixed;z-index:calc(var(--z-modal, 50) + 1);left:50%;top:50%;transform:translate(-50%, -50%);box-sizing:border-box;width:min(420px, calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;padding:20px;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);border:1px solid var(--card-border, #D1D5DB);border-radius:14px;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));font-size:14px;line-height:1.45;text-align:left}
+.sg-confirm *,.sg-confirm *::before,.sg-confirm *::after{box-sizing:border-box}
+.sg-confirm h2{margin:0 0 10px;font-size:16px;font-weight:700;color:var(--foreground, #2D3339)}
+.sg-confirm ul{margin:0 0 12px;padding-left:20px;display:grid;gap:6px;color:var(--foreground, #2D3339)}
+.sg-confirm p{margin:0 0 16px;color:var(--secondary-text, var(--neutral-600, #525B62))}
+.sg-confirm .sg-row{justify-content:flex-end}
+@media (max-width: 640px){.sg-confirm{top:auto;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);transform:translateX(-50%)}.sg-confirm .sg-btn{flex:1 1 auto}}
+`;
+function CloseIcon() {
+  return /* @__PURE__ */ jsx83("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ jsx83("path", { d: "M4 4l8 8M12 4l-8 8", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round" }) });
+}
+var CONFIRM_FOCUSABLE = 'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 var FOCUS_HISTORY = 5;
 function SetupGuide({
   steps,
@@ -10277,7 +10304,8 @@ function SetupGuide({
   open,
   onOpenChange,
   openerRef,
-  reopenedExit
+  reopenedExit,
+  closeEarly
 }) {
   const dockCtx = React46.useContext(DockContext);
   const [mounted, setMounted] = React46.useState(false);
@@ -10287,6 +10315,13 @@ function SetupGuide({
   const [view, setView] = React46.useState(EMPTY_VIEW);
   const [closed, setClosed] = React46.useState(false);
   const [dismissed, setDismissed] = React46.useState(false);
+  const [confirmFrom, setConfirmFrom] = React46.useState(null);
+  const cardXRef = React46.useRef(null);
+  const pillXRef = React46.useRef(null);
+  const confirmRef = React46.useRef(null);
+  const keepRef = React46.useRef(null);
+  const returnToXRef = React46.useRef(null);
+  const closingRef = React46.useRef(false);
   const cardRef = React46.useRef(null);
   const pillRef = React46.useRef(null);
   const headingRef = React46.useRef(null);
@@ -10313,10 +10348,13 @@ function SetupGuide({
     return nextId === null ? null : list.find((s) => s.id === nextId) ?? null;
   }, [list, st]);
   const allDone = list.length > 0 && list.every((s) => s.done === true);
+  const closeEarlyOn = closeEarly !== null && typeof closeEarly === "object";
   const reopened = open === true && !dismissed;
-  const hidden = closed && !reopened;
+  const hidden = (closed || st.closedEarly === true) && !reopened;
   const minimized = st.minimized && !reopened;
   const docked = mounted && !isPhone && !minimized && !hidden && dockCtx !== null;
+  const canCloseEarly = closeEarlyOn && list.length > 0 && !allDone && !hidden;
+  const confirmOpen = canCloseEarly && confirmFrom !== null;
   const showTargets = mounted && current !== null && !minimized && !hidden;
   const menuHops = wayThere === "menu";
   const emit = React46.useCallback(
@@ -10531,6 +10569,13 @@ function SetupGuide({
     if (isOpen && !prevOpenRef.current) {
       setClosed(false);
       setDismissed(false);
+      closingRef.current = false;
+      const L = latestRef.current;
+      if (L.st.closedEarly === true) {
+        const { closedEarly: _ended, ...rest } = L.st;
+        void _ended;
+        L.emit(rest);
+      }
       const active = typeof document !== "undefined" ? document.activeElement : null;
       const candidates = [];
       if (active instanceof HTMLElement && active !== document.body && !active.closest(`[${OWN_ATTR}]`)) candidates.push(active);
@@ -10583,6 +10628,18 @@ function SetupGuide({
       if (frame.raf) window.cancelAnimationFrame(frame.id);
       else window.clearTimeout(frame.id);
     };
+  });
+  React46.useEffect(() => {
+    if (!confirmOpen) return;
+    const el = keepRef.current;
+    if (el) el.focus();
+  }, [confirmOpen]);
+  React46.useEffect(() => {
+    const from = returnToXRef.current;
+    if (!from || confirmOpen) return;
+    returnToXRef.current = null;
+    const el = from === "pill" ? pillXRef.current : cardXRef.current;
+    if (el && el.isConnected) el.focus();
   });
   const start = () => emit({ ...st, started: true, minimized: false, currentStepId: nextSetupStep(list, { ...st, currentStepId: null }) });
   const openStep = (id) => {
@@ -10648,6 +10705,56 @@ function SetupGuide({
     notifyOpenChange(false);
     emit({ ...st, minimized: true });
   };
+  const openConfirm = (from) => {
+    if (!canCloseEarly) return;
+    setListOpen(false);
+    setConfirmFrom(from);
+  };
+  const keepSettingUp = () => {
+    returnToXRef.current = confirmFrom;
+    setConfirmFrom(null);
+  };
+  const confirmCloseEarly = () => {
+    if (closingRef.current || !canCloseEarly) return;
+    closingRef.current = true;
+    const unfinishedStepIds = list.filter((s) => s.done !== true).map((s) => s.id);
+    setConfirmFrom(null);
+    returnToXRef.current = null;
+    closeGuide();
+    emit({ ...st, closedEarly: true });
+    try {
+      if (typeof closeEarly?.onClosed === "function") closeEarly.onClosed({ unfinishedStepIds });
+      else console.error("[SetupGuide] closeEarly.onClosed is not a function; the close was not recorded", { unfinishedStepIds });
+    } catch (err) {
+      console.error("[SetupGuide] closeEarly.onClosed threw", { unfinishedStepIds, err });
+    }
+  };
+  const onConfirmKey = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      keepSettingUp();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const panel = confirmRef.current;
+    if (!panel) return;
+    const items = Array.from(panel.querySelectorAll(CONFIRM_FOCUSABLE));
+    if (items.length === 0) {
+      e.preventDefault();
+      return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !panel.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !panel.contains(active))) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
   const closesGuide = allDone || reopened && reopenedExit === "close";
   const exitGuide = () => {
     if (closesGuide) closeGuide();
@@ -10708,7 +10815,7 @@ function SetupGuide({
     else how = `${current.coach?.find ?? ""} "${goLabel}" goes straight to it.`.trim();
   }
   const stepAnnouncement = !st.started ? "" : current ? `Step ${stepIndex + 1} of ${total}: ${current.title}. ${how}` : "Setup finished.";
-  const announcement = hidden ? "Setup guide closed." : reopened ? `Setup guide opened. ${progressText}. ${stepAnnouncement}`.trim() : stepAnnouncement;
+  const announcement = hidden ? closed ? "Setup guide closed." : "" : reopened ? `Setup guide opened. ${progressText}. ${stepAnnouncement}`.trim() : stepAnnouncement;
   const layout = isPhone ? "phone" : docked ? "docked" : "floating";
   const showList = !isPhone || listOpen || reopened;
   let now;
@@ -10810,7 +10917,20 @@ function SetupGuide({
                 children: listOpen ? "Hide steps" : "Steps"
               }
             ) : null,
-            /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn sg-btn--small", onClick: exitGuide, children: closesGuide ? "Close guide" : "Minimize" })
+            /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn sg-btn--small", onClick: exitGuide, children: closesGuide ? "Close guide" : "Minimize" }),
+            canCloseEarly ? /* @__PURE__ */ jsx83(
+              "button",
+              {
+                ref: cardXRef,
+                type: "button",
+                className: "sg-x",
+                "aria-label": "Close the setup guide",
+                "aria-haspopup": "dialog",
+                "aria-expanded": confirmFrom === "card",
+                onClick: () => openConfirm("card"),
+                children: /* @__PURE__ */ jsx83(CloseIcon, {})
+              }
+            ) : null
           ] })
         ] }),
         /* @__PURE__ */ jsxs64("div", { className: "sg-bd", children: [
@@ -10915,13 +11035,65 @@ function SetupGuide({
       );
     }
   }
+  let confirmPanel = null;
+  if (confirmOpen && closeEarly) {
+    const lines = closeEarly.lines !== null && typeof closeEarly.lines === "object" ? closeEarly.lines : {};
+    const items = [];
+    for (const s of list) {
+      if (s.done === true) continue;
+      const raw = Object.prototype.hasOwnProperty.call(lines, s.id) ? lines[s.id] : void 0;
+      if (typeof raw === "string" && raw.trim() !== "") items.push({ id: s.id, line: raw.trim() });
+    }
+    const hint = typeof closeEarly.reopenHint === "string" && closeEarly.reopenHint.trim() !== "" ? closeEarly.reopenHint.trim() : DEFAULT_REOPEN_HINT;
+    confirmPanel = /* @__PURE__ */ jsxs64(Fragment13, { children: [
+      /* @__PURE__ */ jsx83("div", { className: "sg-confirm-scrim", "aria-hidden": "true", "data-setup-guide-confirm-scrim": "", onClick: keepSettingUp }),
+      /* @__PURE__ */ jsxs64(
+        "div",
+        {
+          ref: confirmRef,
+          className: "sg-confirm",
+          role: "dialog",
+          "aria-modal": "true",
+          "aria-label": "Close the setup guide?",
+          "data-setup-guide-confirm": "",
+          onKeyDown: onConfirmKey,
+          children: [
+            /* @__PURE__ */ jsx83("h2", { children: "Close the setup guide?" }),
+            items.length > 0 ? /* @__PURE__ */ jsx83("ul", { "data-setup-guide-confirm-lines": "", children: items.map((it) => /* @__PURE__ */ jsx83("li", { "data-step-id": it.id, children: it.line }, it.id)) }) : null,
+            /* @__PURE__ */ jsx83("p", { children: hint }),
+            /* @__PURE__ */ jsxs64("div", { className: "sg-row", children: [
+              /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn", onClick: confirmCloseEarly, children: "Close the guide" }),
+              /* @__PURE__ */ jsx83("button", { ref: keepRef, type: "button", className: "sg-btn sg-btn--primary", onClick: keepSettingUp, children: "Keep setting up" })
+            ] })
+          ]
+        }
+      )
+    ] });
+  }
   const bodyLayer = /* @__PURE__ */ jsxs64("div", { "data-setup-guide-root": "", ...{ [OWN_ATTR]: "" }, children: [
     /* @__PURE__ */ jsx83("style", { children: CSS }),
     reopened ? /* @__PURE__ */ jsx83("style", { children: CSS_REOPENED }) : null,
+    closeEarlyOn ? /* @__PURE__ */ jsx83("style", { children: CSS_CLOSE_EARLY }) : null,
     /* @__PURE__ */ jsx83("div", { className: "sg-sr", role: "status", "aria-live": "polite", children: announcement }),
     overlays,
     layout !== "docked" ? card : null,
-    minimized && !hidden ? /* @__PURE__ */ jsx83("button", { ref: pillRef, type: "button", className: "sg-pill", onClick: restore, children: pillText }) : null
+    minimized && !hidden ? canCloseEarly ? /* @__PURE__ */ jsxs64("div", { className: "sg-pillbar", "data-setup-guide-pillbar": "", children: [
+      /* @__PURE__ */ jsx83("button", { ref: pillRef, type: "button", className: "sg-pill", onClick: restore, children: pillText }),
+      /* @__PURE__ */ jsx83(
+        "button",
+        {
+          ref: pillXRef,
+          type: "button",
+          className: "sg-x",
+          "aria-label": "Close the setup guide",
+          "aria-haspopup": "dialog",
+          "aria-expanded": confirmFrom === "pill",
+          onClick: () => openConfirm("pill"),
+          children: /* @__PURE__ */ jsx83(CloseIcon, {})
+        }
+      )
+    ] }) : /* @__PURE__ */ jsx83("button", { ref: pillRef, type: "button", className: "sg-pill", onClick: restore, children: pillText }) : null,
+    confirmPanel
   ] });
   return /* @__PURE__ */ jsxs64(Fragment13, { children: [
     createPortal(bodyLayer, document.body),
@@ -11721,6 +11893,550 @@ var CSS2 = `
 .icu-btn--primary:hover{background:var(--brand-primary, #3B5998);opacity:.92}
 .icu-btn:disabled{opacity:.6;cursor:not-allowed}
 `;
+
+// src/components/split-handle/SplitHandle.tsx
+import * as React48 from "react";
+
+// src/lib/split-handle.ts
+var SPLIT_HANDLE_DEFAULTS = Object.freeze({ min: 35, max: 75, step: 2, defaultValue: 58 });
+var finite = (v) => typeof v === "number" && Number.isFinite(v);
+var pct = (v) => Math.min(100, Math.max(0, v));
+function resolveSplitBounds(input = {}) {
+  let min = pct(finite(input.min) ? input.min : SPLIT_HANDLE_DEFAULTS.min);
+  let max = pct(finite(input.max) ? input.max : SPLIT_HANDLE_DEFAULTS.max);
+  if (min > max) [min, max] = [max, min];
+  const step = finite(input.step) && input.step > 0 ? input.step : SPLIT_HANDLE_DEFAULTS.step;
+  const wanted = finite(input.defaultValue) ? input.defaultValue : SPLIT_HANDLE_DEFAULTS.defaultValue;
+  return { min, max, step, defaultValue: Math.min(max, Math.max(min, wanted)) };
+}
+
+// src/components/split-handle/SplitHandle.tsx
+import { Fragment as Fragment14, jsx as jsx85, jsxs as jsxs66 } from "react/jsx-runtime";
+var DEFAULT_STACK_BELOW = 860;
+var DEFAULT_GRIP_TOP = 220;
+var CSS3 = `
+.rui-split-handle{position:relative;z-index:1;display:flex;justify-content:center;align-items:flex-start;box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;margin:0 -10px;border-radius:10px;cursor:col-resize;touch-action:none;user-select:none;-webkit-user-select:none;outline:none}
+.rui-split-handle[hidden]{display:none}
+.rui-split-handle:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px}
+.rui-split-handle__grip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:6px;height:56px;border-radius:3px;background:var(--neutral-300, #B0B7BF);transition:background-color .15s}
+.rui-split-handle:hover .rui-split-handle__grip,.rui-split-handle:focus-visible .rui-split-handle__grip,.rui-split-handle[data-dragging="true"] .rui-split-handle__grip{background:var(--brand-primary, #3B5998)}
+.rui-split-handle__dot{display:block;width:2px;height:2px;border-radius:50%;background:var(--card-background, #FFFFFF)}
+@media (prefers-reduced-motion: reduce){.rui-split-handle__grip{transition:none}}
+`;
+function stackQuery(stackBelow) {
+  return stackBelow > 0 ? `(max-width: ${stackBelow - 0.02}px)` : null;
+}
+function useMatches(query) {
+  const [matches, setMatches] = React48.useState(false);
+  React48.useEffect(() => {
+    if (query === null || typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      setMatches(false);
+      return void 0;
+    }
+    let mql;
+    try {
+      mql = window.matchMedia(query);
+    } catch (err) {
+      console.error("[SplitHandle] matchMedia failed", { query, err });
+      setMatches(false);
+      return void 0;
+    }
+    const onChange = () => setMatches(mql.matches);
+    onChange();
+    if (typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", onChange);
+      return () => mql.removeEventListener("change", onChange);
+    }
+    mql.addListener?.(onChange);
+    return () => mql.removeListener?.(onChange);
+  }, [query]);
+  return matches;
+}
+var SplitHandle = React48.forwardRef(function SplitHandle2({
+  value,
+  onChange,
+  rowRef,
+  "aria-label": ariaLabel,
+  min,
+  max,
+  step,
+  defaultValue,
+  controls,
+  stackBelow = DEFAULT_STACK_BELOW,
+  gripTop = DEFAULT_GRIP_TOP,
+  className,
+  style,
+  onKeyDown,
+  onPointerDown,
+  onDoubleClick,
+  ...rest
+}, ref) {
+  const bounds = resolveSplitBounds({ min, max, step, defaultValue });
+  const below = typeof stackBelow === "number" && Number.isFinite(stackBelow) && stackBelow > 0 ? stackBelow : 0;
+  const stacked = useMatches(stackQuery(below));
+  const rawId = React48.useId();
+  const scope = `rui-split-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const [dragging, setDragging] = React48.useState(false);
+  const dragRef = React48.useRef(null);
+  const shown = Number.isFinite(value) ? Math.min(bounds.max, Math.max(bounds.min, value)) : bounds.defaultValue;
+  const latest = React48.useRef({ bounds, onChange, rowRef, value: shown });
+  latest.current = { bounds, onChange, rowRef, value: shown };
+  const emit = React48.useCallback((next) => {
+    const L = latest.current;
+    const v = Math.min(L.bounds.max, Math.max(L.bounds.min, next));
+    if (!Number.isFinite(v) || v === L.value) return;
+    try {
+      L.onChange(v);
+    } catch (err) {
+      console.error("[SplitHandle] onChange threw", { value: v, err });
+    }
+  }, []);
+  React48.useEffect(
+    () => () => {
+      dragRef.current?.stop();
+    },
+    []
+  );
+  const startDrag = (e) => {
+    onPointerDown?.(e);
+    if (e.defaultPrevented) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    dragRef.current?.stop();
+    const el = e.currentTarget;
+    const pointerId = e.pointerId;
+    try {
+      el.setPointerCapture?.(pointerId);
+    } catch (err) {
+      console.warn("[SplitHandle] pointer capture failed; the drag follows window events", { err });
+    }
+    const move = (ev) => {
+      if (ev.pointerId !== pointerId) return;
+      const r = latest.current.rowRef.current?.getBoundingClientRect();
+      if (!r || !(r.width > 0)) return;
+      emit((ev.clientX - r.left) / r.width * 100);
+    };
+    const end = (ev) => {
+      if (ev.pointerId === pointerId) drag.stop();
+    };
+    const drag = {
+      stop: () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", end);
+        window.removeEventListener("pointercancel", end);
+        try {
+          if (el.hasPointerCapture?.(pointerId)) el.releasePointerCapture(pointerId);
+        } catch (err) {
+          console.warn("[SplitHandle] releasing the pointer capture failed", { err });
+        }
+        if (dragRef.current === drag) {
+          dragRef.current = null;
+          setDragging(false);
+        }
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    dragRef.current = drag;
+    setDragging(true);
+  };
+  const onKey = (e) => {
+    onKeyDown?.(e);
+    if (e.defaultPrevented) return;
+    const b = latest.current.bounds;
+    const v = latest.current.value;
+    const next = e.key === "ArrowLeft" ? v - b.step : e.key === "ArrowRight" ? v + b.step : e.key === "Home" ? b.min : e.key === "End" ? b.max : null;
+    if (next === null) return;
+    e.preventDefault();
+    emit(next);
+  };
+  const reset = (e) => {
+    onDoubleClick?.(e);
+    if (e.defaultPrevented) return;
+    emit(latest.current.bounds.defaultValue);
+  };
+  const query = stackQuery(below);
+  const center = gripTop === "center";
+  const top = !center && typeof gripTop === "number" && Number.isFinite(gripTop) && gripTop >= 0 ? gripTop : DEFAULT_GRIP_TOP;
+  return /* @__PURE__ */ jsxs66(Fragment14, { children: [
+    /* @__PURE__ */ jsx85("style", { children: CSS3 + (query ? `@media ${query}{.${scope}{display:none}}` : "") }),
+    /* @__PURE__ */ jsx85(
+      "div",
+      {
+        ref,
+        ...rest,
+        role: "separator",
+        "aria-orientation": "vertical",
+        "aria-label": ariaLabel,
+        "aria-valuemin": bounds.min,
+        "aria-valuemax": bounds.max,
+        "aria-valuenow": Math.round(shown),
+        "aria-controls": controls,
+        tabIndex: 0,
+        hidden: stacked || void 0,
+        "data-dragging": dragging ? "true" : "false",
+        className: cn("rui-split-handle", scope, className),
+        style: { alignItems: center ? "center" : "flex-start", paddingTop: center ? 0 : top, ...style },
+        onPointerDown: startDrag,
+        onKeyDown: onKey,
+        onDoubleClick: reset,
+        children: /* @__PURE__ */ jsxs66("span", { className: "rui-split-handle__grip", "aria-hidden": "true", children: [
+          /* @__PURE__ */ jsx85("span", { className: "rui-split-handle__dot" }),
+          /* @__PURE__ */ jsx85("span", { className: "rui-split-handle__dot" }),
+          /* @__PURE__ */ jsx85("span", { className: "rui-split-handle__dot" })
+        ] })
+      }
+    )
+  ] });
+});
+SplitHandle.displayName = "SplitHandle";
+
+// src/components/builder-top-card/BuilderTopCard.tsx
+import * as React49 from "react";
+import { Fragment as Fragment15, jsx as jsx86, jsxs as jsxs67 } from "react/jsx-runtime";
+var CSS4 = `
+.rui-btc{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px;box-sizing:border-box;padding:18px 20px;background:var(--card-background, #FFFFFF);border:1px solid var(--card-border, #E5E7EB);border-radius:20px;color:var(--primary-text, var(--foreground, #111827))}
+.rui-btc *,.rui-btc *::before,.rui-btc *::after{box-sizing:border-box}
+.rui-btc-field{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0}
+.rui-btc-label{font-size:15px;font-weight:500;color:var(--neutral-700, #374151)}
+.rui-btc-select{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;margin:0;padding:11px 16px;border:1px solid var(--neutral-300, #B0B7BF);border-radius:14px;background:var(--card-background, #FFFFFF);color:var(--primary-text, var(--foreground, #111827));font:inherit;font-size:15px;line-height:1.4;text-align:left;cursor:pointer}
+.rui-btc-select:disabled{cursor:not-allowed;opacity:.6}
+.rui-btc-select:focus-visible,.rui-btc-btn:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px}
+.rui-btc-select > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rui-btc-chev{flex:none;transition:transform .15s}
+.rui-btc-chev[data-open="true"]{transform:rotate(180deg)}
+.rui-btc-list{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;max-height:280px;margin:0;padding:6px;overflow:auto;list-style:none;background:var(--card-background, #FFFFFF);border:1px solid var(--card-border, #E5E7EB);border-radius:14px;box-shadow:var(--shadow-lg, 0 14px 36px rgba(17, 24, 39, 0.14));outline:none}
+.rui-btc-opt{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 12px;border-radius:10px;font-size:15px;color:var(--primary-text, var(--foreground, #111827));cursor:pointer}
+.rui-btc-opt > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rui-btc-opt[data-active="true"]{background:var(--row-background, #F4F6F8);outline:2px solid var(--brand-primary, #3B5998);outline-offset:-2px}
+.rui-btc-opt[aria-selected="true"]{font-weight:600}
+.rui-btc-opt--dup{justify-content:flex-start;margin-top:6px;position:relative;color:var(--brand-primary, #3B5998);font-weight:600}
+.rui-btc-opt--dup::before{content:"";position:absolute;left:4px;right:4px;top:-4px;border-top:1px solid var(--card-border, #E5E7EB)}
+.rui-btc-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border:1px solid var(--neutral-300, #B0B7BF);border-radius:14px;background:var(--card-background, #FFFFFF);color:var(--primary-text, var(--foreground, #111827));font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.rui-btc-btn:hover{background:var(--row-background, #F4F6F8)}
+.rui-btc-btn:disabled{cursor:wait;opacity:.6}
+.rui-btc-btn--small{min-height:44px;font-size:14px}
+.rui-btc-status{display:flex;flex-wrap:wrap;align-items:center;gap:12px;min-height:48px}
+.rui-btc-state{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--secondary-text, #6B7280)}
+.rui-btc-state[data-kind="saved"]{color:var(--status-success-text, var(--success, #166534))}
+.rui-btc-state[data-kind="error"]{color:var(--status-error-text, var(--error, #DC2626))}
+.rui-btc-err{font-size:12px;color:var(--status-error-text, var(--error, #DC2626))}
+@media (prefers-reduced-motion: reduce){.rui-btc-chev{transition:none}}
+`;
+var NAME_MAX = 120;
+function word(v, fallback) {
+  return typeof v === "string" && v.trim() !== "" ? v.trim() : fallback;
+}
+function capFirst(s) {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function defaultLabels(thing, things) {
+  return {
+    load: `Load ${things}`,
+    placeholder: `Choose a ${thing}`,
+    empty: `No ${things} yet`,
+    duplicate: (current) => `Duplicate ${current}`,
+    name: `${capFirst(thing)} name`,
+    new: `New ${thing}`,
+    creating: "Creating\u2026",
+    saved: "All changes saved",
+    saving: "Saving\u2026",
+    error: "Changes not saved."
+  };
+}
+function resolveLabels(thing, things, over) {
+  const d = defaultLabels(thing, things);
+  const o = over ?? {};
+  return {
+    load: word(o.load, d.load),
+    placeholder: word(o.placeholder, d.placeholder),
+    empty: word(o.empty, d.empty),
+    duplicate: typeof o.duplicate === "function" ? o.duplicate : d.duplicate,
+    name: word(o.name, d.name),
+    new: word(o.new, d.new),
+    creating: word(o.creating, d.creating),
+    saved: word(o.saved, d.saved),
+    saving: word(o.saving, d.saving),
+    error: word(o.error, d.error)
+  };
+}
+function call(what, fn) {
+  if (typeof fn !== "function") return;
+  try {
+    fn();
+  } catch (err) {
+    console.error(`[BuilderTopCard] ${what} threw`, { err });
+  }
+}
+function Check7() {
+  return /* @__PURE__ */ jsx86("svg", { width: "14", height: "14", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ jsx86("path", { d: "M3 8.5l3.2 3L13 4.5", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }) });
+}
+var BuilderTopCard = React49.forwardRef(function BuilderTopCard2({
+  thing,
+  things,
+  items,
+  selectedId,
+  onSelect,
+  onDuplicate,
+  name,
+  onNameChange,
+  onNameBlur,
+  nameMaxLength = NAME_MAX,
+  nameError,
+  onNew,
+  creating = false,
+  status,
+  labels,
+  className,
+  ...rest
+}, ref) {
+  const one = word(thing, "item");
+  const many = word(things, `${one}s`);
+  const L = resolveLabels(one, many, labels);
+  const list = Array.isArray(items) ? items.filter((it) => it !== null && typeof it === "object" && typeof it.id === "string" && it.id !== "") : [];
+  const id = React49.useId();
+  const labelId = `${id}-load`;
+  const buttonId = `${id}-button`;
+  const listId = `${id}-list`;
+  const nameId = `${id}-name`;
+  const nameErrId = `${id}-name-err`;
+  const wrapRef = React49.useRef(null);
+  const buttonRef = React49.useRef(null);
+  const listRef = React49.useRef(null);
+  const [open, setOpen] = React49.useState(false);
+  const [active, setActive] = React49.useState(0);
+  const current = list.find((it) => it.id === selectedId) ?? null;
+  const currentName = typeof name === "string" && name.trim() !== "" ? name.trim() : current?.label ?? "";
+  const dupShown = typeof onDuplicate === "function" && current !== null && currentName !== "";
+  const total = list.length + (dupShown ? 1 : 0);
+  const dupIndex = dupShown ? list.length : -1;
+  const selectedIndex = Math.max(0, list.findIndex((it) => it.id === selectedId));
+  const openAt = (i) => {
+    if (list.length === 0) return;
+    setActive(Math.min(Math.max(0, i), total - 1));
+    setOpen(true);
+  };
+  const close = (refocus) => {
+    setOpen(false);
+    if (refocus) buttonRef.current?.focus();
+  };
+  const choose = (i) => {
+    close(true);
+    if (i === dupIndex) {
+      call("onDuplicate", onDuplicate);
+      return;
+    }
+    const it = list[i];
+    if (it && it.id !== selectedId) call("onSelect", () => onSelect(it.id));
+  };
+  React49.useEffect(() => {
+    if (open) listRef.current?.focus();
+  }, [open]);
+  React49.useEffect(() => {
+    if (!open) return void 0;
+    const onDown = (e) => {
+      if (wrapRef.current && e.target instanceof Node && !wrapRef.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [open]);
+  React49.useEffect(() => {
+    if (!open) return;
+    const el = listRef.current?.querySelector(`[data-index="${active}"]`);
+    el?.scrollIntoView?.({ block: "nearest" });
+  }, [open, active]);
+  const listOpen = open && list.length > 0;
+  const onButtonKey = (e) => {
+    if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
+      e.preventDefault();
+      openAt(e.key === "ArrowUp" ? selectedIndex - 1 : selectedIndex);
+    }
+  };
+  const onListKey = (e) => {
+    const last = total - 1;
+    switch (e.key) {
+      case "ArrowDown":
+        e.preventDefault();
+        setActive((a) => Math.min(last, a + 1));
+        break;
+      case "ArrowUp":
+        e.preventDefault();
+        setActive((a) => Math.max(0, a - 1));
+        break;
+      case "Home":
+        e.preventDefault();
+        setActive(0);
+        break;
+      case "End":
+        e.preventDefault();
+        setActive(last);
+        break;
+      case "Enter":
+      case " ":
+        e.preventDefault();
+        choose(active);
+        break;
+      case "Escape":
+        e.preventDefault();
+        e.stopPropagation();
+        close(true);
+        break;
+      case "Tab":
+        close(false);
+        break;
+      default:
+        break;
+    }
+  };
+  const kind = status?.kind === "saving" ? "saving" : status?.kind === "error" ? "error" : "saved";
+  const errorText = status?.kind === "error" ? word(status.message, L.error) : "";
+  const action = status?.kind === "error" && status.action && word(status.action.label, "") !== "" && typeof status.action.onClick === "function" ? status.action : null;
+  const nameErr = typeof nameError === "string" && nameError.trim() !== "" ? nameError.trim() : "";
+  return /* @__PURE__ */ jsxs67("div", { ref, ...rest, className: cn("rui-btc", className), "data-builder-top-card": "", children: [
+    /* @__PURE__ */ jsx86("style", { children: CSS4 }),
+    /* @__PURE__ */ jsxs67("div", { ref: wrapRef, className: "rui-btc-field", style: { flex: "1 1 240px" }, children: [
+      /* @__PURE__ */ jsx86("span", { id: labelId, className: "rui-btc-label", children: L.load }),
+      /* @__PURE__ */ jsxs67(
+        "button",
+        {
+          ref: buttonRef,
+          id: buttonId,
+          type: "button",
+          className: "rui-btc-select",
+          "aria-haspopup": "listbox",
+          "aria-expanded": listOpen,
+          "aria-controls": listOpen ? listId : void 0,
+          "aria-labelledby": `${labelId} ${buttonId}`,
+          disabled: list.length === 0,
+          onClick: () => listOpen ? close(false) : openAt(selectedIndex),
+          onKeyDown: onButtonKey,
+          children: [
+            /* @__PURE__ */ jsx86("span", { children: current?.label ?? (list.length === 0 ? L.empty : L.placeholder) }),
+            /* @__PURE__ */ jsx86("svg", { className: "rui-btc-chev", "data-open": listOpen ? "true" : "false", width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ jsx86("path", { d: "M4 6l4 4 4-4", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round", strokeLinejoin: "round" }) })
+          ]
+        }
+      ),
+      listOpen ? /* @__PURE__ */ jsxs67(
+        "ul",
+        {
+          ref: listRef,
+          id: listId,
+          role: "listbox",
+          tabIndex: -1,
+          "aria-labelledby": labelId,
+          "aria-activedescendant": `${id}-opt-${active}`,
+          onKeyDown: onListKey,
+          className: "rui-btc-list",
+          children: [
+            list.map((it, i) => {
+              const sel = it.id === selectedId;
+              return /* @__PURE__ */ jsxs67(
+                "li",
+                {
+                  id: `${id}-opt-${i}`,
+                  "data-index": i,
+                  role: "option",
+                  "aria-selected": sel,
+                  "data-active": i === active ? "true" : "false",
+                  className: "rui-btc-opt",
+                  onMouseEnter: () => setActive(i),
+                  onClick: () => choose(i),
+                  children: [
+                    /* @__PURE__ */ jsx86("span", { children: it.label }),
+                    sel ? /* @__PURE__ */ jsx86("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", style: { flex: "none", color: "var(--brand-primary, #3B5998)" }, children: /* @__PURE__ */ jsx86("path", { d: "M3 8.5l3.2 3L13 4.5", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }) }) : null
+                  ]
+                },
+                it.id
+              );
+            }),
+            dupShown ? /* @__PURE__ */ jsxs67(
+              "li",
+              {
+                id: `${id}-opt-${dupIndex}`,
+                "data-index": dupIndex,
+                role: "option",
+                "aria-selected": false,
+                "data-active": active === dupIndex ? "true" : "false",
+                "data-builder-duplicate": "",
+                className: "rui-btc-opt rui-btc-opt--dup",
+                onMouseEnter: () => setActive(dupIndex),
+                onClick: () => choose(dupIndex),
+                children: [
+                  /* @__PURE__ */ jsxs67("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", style: { flex: "none" }, children: [
+                    /* @__PURE__ */ jsx86("rect", { x: "5", y: "5", width: "8.5", height: "8.5", rx: "1.6", fill: "none", stroke: "currentColor", strokeWidth: "1.5" }),
+                    /* @__PURE__ */ jsx86("path", { d: "M10.5 3.2V3a.8.8 0 00-.8-.8H3a.8.8 0 00-.8.8v6.7a.8.8 0 00.8.8h.2", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round" })
+                  ] }),
+                  /* @__PURE__ */ jsx86("span", { children: L.duplicate(currentName) })
+                ]
+              },
+              "__duplicate"
+            ) : null
+          ]
+        }
+      ) : null
+    ] }),
+    /* @__PURE__ */ jsxs67("div", { className: "rui-btc-field", style: { flex: "2 1 280px" }, children: [
+      /* @__PURE__ */ jsx86("label", { htmlFor: nameId, className: "rui-btc-label", children: L.name }),
+      /* @__PURE__ */ jsx86(
+        Input,
+        {
+          id: nameId,
+          type: "text",
+          value: typeof name === "string" ? name : "",
+          maxLength: typeof nameMaxLength === "number" && nameMaxLength > 0 ? nameMaxLength : NAME_MAX,
+          autoComplete: "off",
+          "aria-invalid": nameErr !== "" ? true : void 0,
+          "aria-describedby": nameErrId,
+          onChange: (e) => {
+            const v = e.target.value;
+            call("onNameChange", () => onNameChange(v));
+          },
+          onBlur: onNameBlur ? (e) => {
+            const v = e.target.value.trim();
+            call("onNameBlur", () => onNameBlur(v));
+          } : void 0,
+          style: {
+            height: "auto",
+            minHeight: 48,
+            padding: "11px 16px",
+            borderRadius: 14,
+            borderColor: "var(--neutral-300, #B0B7BF)",
+            background: "var(--card-background, #FFFFFF)",
+            color: "var(--primary-text, var(--foreground, #111827))",
+            fontSize: 15,
+            lineHeight: 1.4,
+            boxShadow: "none"
+          }
+        }
+      ),
+      /* @__PURE__ */ jsx86("span", { id: nameErrId, className: "rui-btc-err", "aria-live": "polite", style: nameErr === "" ? { position: "absolute", top: "100%" } : void 0, children: nameErr })
+    ] }),
+    /* @__PURE__ */ jsxs67("button", { type: "button", className: "rui-btc-btn", disabled: creating === true, onClick: () => call("onNew", onNew), children: [
+      /* @__PURE__ */ jsx86("svg", { width: "14", height: "14", viewBox: "0 0 14 14", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ jsx86("path", { d: "M7 2v10M2 7h10", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round" }) }),
+      creating === true ? L.creating : L.new
+    ] }),
+    /* @__PURE__ */ jsxs67("div", { className: "rui-btc-status", children: [
+      /* @__PURE__ */ jsx86("span", { role: "status", "aria-live": "polite", className: "rui-btc-state", "data-kind": kind, "data-builder-save-status": "", children: kind === "saving" ? L.saving : kind === "error" ? /* @__PURE__ */ jsxs67(Fragment15, { children: [
+        /* @__PURE__ */ jsxs67("svg", { width: "14", height: "14", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: [
+          /* @__PURE__ */ jsx86("circle", { cx: "8", cy: "8", r: "6.6", fill: "none", stroke: "currentColor", strokeWidth: "1.6" }),
+          /* @__PURE__ */ jsx86("path", { d: "M8 4.6v4.2", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round" }),
+          /* @__PURE__ */ jsx86("circle", { cx: "8", cy: "11.3", r: "1", fill: "currentColor" })
+        ] }),
+        errorText
+      ] }) : /* @__PURE__ */ jsxs67(Fragment15, { children: [
+        /* @__PURE__ */ jsx86(Check7, {}),
+        L.saved
+      ] }) }),
+      kind === "error" && action ? /* @__PURE__ */ jsx86("button", { type: "button", className: "rui-btc-btn rui-btc-btn--small", onClick: () => call("status action", action.onClick), children: action.label.trim() }) : null
+    ] })
+  ] });
+});
+BuilderTopCard.displayName = "BuilderTopCard";
 export {
   APP_ICONS,
   APP_ILLUSTRATIONS,
@@ -11745,6 +12461,7 @@ export {
   BrandColorPicker,
   BroadcastIcon,
   BudgetIcon,
+  BuilderTopCard,
   Button,
   ButtonSpinner,
   Card,
@@ -11896,6 +12613,7 @@ export {
   SocialLinksInput,
   SpendPanel,
   Spinner,
+  SplitHandle,
   StatCard,
   StreakIcon,
   SurveyStepCard,
