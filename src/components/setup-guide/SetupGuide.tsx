@@ -58,6 +58,8 @@ const ACTIVE_ATTR = "data-setup-guide-active";
 const OWN_ATTR = "data-setup-guide-own";
 const NOTE_SPACE_VAR = "--setup-guide-note-space";
 const NOTE_GAP = 12;
+/** 2686: the way-there button's words when the app passes no `wayThereLabel`. */
+const DEFAULT_WAY_THERE_LABEL = "Take me there";
 const RING_PAD = 6;
 
 /* ─── Types ─── */
@@ -82,7 +84,7 @@ export interface SetupGuideProps {
   /** The guide's saved state. Update it in `onStateChange` straight away; save it in the background. */
   state: SetupGuideState;
   onStateChange: (next: SetupGuideState) => void;
-  /** "Take me there": go to this step's page. */
+  /** "Take me there" (or `wayThereLabel`): go to this step's page. */
   onNavigate: (href: string) => void;
   /** Re-read step progress. Shown as "Retry" on a step the app couldn't check (`done: "unknown"`). */
   onRefresh?: () => void;
@@ -92,6 +94,12 @@ export interface SetupGuideProps {
   firstName?: string;
   /** K-1731: "direct" (default) goes straight to the page; "menu" also pulses the way there through the menu. */
   wayThere?: SetupGuideWayThere;
+  /**
+   * 2686: the words on the way-there button, also used in the card's and the announced "how" line ('"<label>" goes
+   * straight to it.'), so a screen reader hears what the button shows. Default "Take me there"; empty or whitespace →
+   * the default. Not derived from `wayThere`: PathfinderPro passes "Show me where" (Kelly 2026-12-01).
+   */
+  wayThereLabel?: string;
   /**
    * D-25: the guide was closed (not minimized): "Close guide" once every step is done, or a reopened guide whose
    * `reopenedExit` is "close". The guide is already gone when this is called. The app records it so a finished guide
@@ -537,6 +545,7 @@ function SetupGuide({
   planLabel,
   firstName,
   wayThere,
+  wayThereLabel,
   onClose,
   open,
   onOpenChange,
@@ -1045,13 +1054,14 @@ function SetupGuide({
 
   const atFill = current !== null && view.phase === "fill";
   const stepIndex = current ? list.findIndex((s) => s.id === current.id) : -1;
+  const goLabel = typeof wayThereLabel === "string" && wayThereLabel.trim() !== "" ? wayThereLabel.trim() : DEFAULT_WAY_THERE_LABEL;
   let how = "";
   if (current) {
     const find = typeof current.coach?.find === "string" ? current.coach.find.trim() : "";
     if (atFill) how = "Fill in the highlighted part of this page.";
-    else if (!menuHops) how = find !== "" ? find : '"Take me there" goes straight to it.';
+    else if (!menuHops) how = find !== "" ? find : `"${goLabel}" goes straight to it.`;
     else if (view.hopKey) how = `${current.coach?.find ?? ""} Click the highlighted item.`.trim();
-    else how = `${current.coach?.find ?? ""} "Take me there" goes straight to it.`.trim();
+    else how = `${current.coach?.find ?? ""} "${goLabel}" goes straight to it.`.trim();
   }
   const stepAnnouncement = !st.started
     ? ""
@@ -1127,7 +1137,7 @@ function SetupGuide({
               className={cn("sg-btn", showDone ? "" : "sg-btn--primary")}
               onClick={() => takeMeThere(current)}
             >
-              Take me there
+              {goLabel}
             </button>
           ) : null}
           {current.required ? null : (

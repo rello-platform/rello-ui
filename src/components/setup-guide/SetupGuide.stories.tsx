@@ -199,6 +199,8 @@ interface DemoProps {
   menuOpen?: boolean;
   /** K-1731: "direct" (the component's default) or the opt-in "menu" hop-by-hop pulse. */
   wayThere?: "direct" | "menu";
+  /** 2686: the way-there button's words (default "Take me there"). */
+  wayThereLabel?: string;
   /** Scroll the window this far down after the page loads (the "Scroll up to see it" hint). */
   scrollY?: number;
   data?: Partial<Data>;
@@ -219,6 +221,7 @@ function Demo({
   data,
   unknownIds = [],
   wayThere,
+  wayThereLabel,
   initialOpen = false,
   reopenedExit,
 }: DemoProps) {
@@ -410,6 +413,7 @@ function Demo({
       planLabel="Rates package"
       firstName={d.name.split(" ")[0]}
       wayThere={wayThere}
+      wayThereLabel={wayThereLabel}
       open={guideOpen}
       onOpenChange={setGuideOpen}
       onClose={({ allDone }) => setClosedNote(allDone ? "Guide closed after every step was done." : "Guide closed before every step was done.")}
@@ -503,6 +507,9 @@ export const TakeMeThere: Story = { args: { initialState: at("lenders") } };
 
 /** Opt-in `wayThere="menu"` — Find: the menu is open and "Get Started" pulses, with "Click here". */
 export const FindMenuOpen: Story = { args: { initialState: at("license"), menuOpen: true, wayThere: "menu" } };
+
+/** 2686: PathfinderPro's wording, `wayThere="menu"` with `wayThereLabel="Show me where"` (Kelly 2026-12-01). */
+export const ShowMeWhere: Story = { args: { initialState: at("lenders"), wayThere: "menu", wayThereLabel: "Show me where" } };
 
 /** Opt-in `wayThere="menu"` — Find, one hop earlier: the menu button pulses. */
 export const FindMenuButton: Story = { args: { initialState: at("lenders"), wayThere: "menu" } };

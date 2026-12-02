@@ -98,6 +98,33 @@ export const HomeScoutLogo: Story = {
   },
 };
 
+/**
+ * 2686 (A5-1243-1): Home Scout's logo window with `allowFitWhole`. Pick a square or an 8:1 logo: the window opens zoomed
+ * out so the whole logo shows inside the 3:1 window, on a checkerboard where the saved PNG will be transparent, with a
+ * polite line that the shape differs. Save keeps all of it; zoom in to crop instead.
+ */
+export const HomeScoutLogoFitWhole: Story = {
+  args: { ...HomeScoutLogo.args, output: { width: 600, height: 200, shape: "horizontal", type: "image/png" }, allowFitWhole: true },
+};
+
+/** The same with a JPEG output: the empty area is white in the window and in the saved file. */
+export const HomeScoutLogoFitWholeJpeg: Story = {
+  args: { ...HomeScoutLogo.args, output: { width: 600, height: 200, shape: "horizontal", type: "image/jpeg" }, allowFitWhole: true },
+};
+
+/**
+ * 2688 (GD-4134): an output beyond 8:1 (1600 × 100, 16:1) with `allowFitWhole`. A 1600 × 100 logo is saved whole: the
+ * save uses the same true shape as the window.
+ */
+export const WideStripFitWhole: Story = {
+  args: {
+    output: { width: 1600, height: 100, shape: "strip", type: "image/png" },
+    labels: { trigger: "Choose a logo", dialog: "Move and zoom your logo" },
+    fileName: "logo",
+    allowFitWhole: true,
+  },
+};
+
 /** PathfinderPro's signature headshot: a 400 × 400 JPEG, shown round. */
 export const Headshot: Story = {
   args: {

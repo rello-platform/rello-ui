@@ -9995,6 +9995,7 @@ var ACTIVE_ATTR = "data-setup-guide-active";
 var OWN_ATTR = "data-setup-guide-own";
 var NOTE_SPACE_VAR = "--setup-guide-note-space";
 var NOTE_GAP = 12;
+var DEFAULT_WAY_THERE_LABEL = "Take me there";
 var RING_PAD = 6;
 var EMPTY_VIEW = { phase: null, hopKey: null, dir: null, hop: null, section: null, dock: null, bandTop: 0, bandBottom: 0, vw: 0, vh: 0 };
 var DockContext = React46.createContext(null);
@@ -10271,6 +10272,7 @@ function SetupGuide({
   planLabel,
   firstName,
   wayThere,
+  wayThereLabel,
   onClose,
   open,
   onOpenChange,
@@ -10696,13 +10698,14 @@ function SetupGuide({
   const pillText = `Setup guide \xB7 ${doneN} of ${total}` + (requiredLeft > 0 ? ` \xB7 ${requiredLeft} required left` : "") + (notChecked > 0 ? ` \xB7 ${notChecked} not checked` : "");
   const atFill = current !== null && view.phase === "fill";
   const stepIndex = current ? list.findIndex((s) => s.id === current.id) : -1;
+  const goLabel = typeof wayThereLabel === "string" && wayThereLabel.trim() !== "" ? wayThereLabel.trim() : DEFAULT_WAY_THERE_LABEL;
   let how = "";
   if (current) {
     const find = typeof current.coach?.find === "string" ? current.coach.find.trim() : "";
     if (atFill) how = "Fill in the highlighted part of this page.";
-    else if (!menuHops) how = find !== "" ? find : '"Take me there" goes straight to it.';
+    else if (!menuHops) how = find !== "" ? find : `"${goLabel}" goes straight to it.`;
     else if (view.hopKey) how = `${current.coach?.find ?? ""} Click the highlighted item.`.trim();
-    else how = `${current.coach?.find ?? ""} "Take me there" goes straight to it.`.trim();
+    else how = `${current.coach?.find ?? ""} "${goLabel}" goes straight to it.`.trim();
   }
   const stepAnnouncement = !st.started ? "" : current ? `Step ${stepIndex + 1} of ${total}: ${current.title}. ${how}` : "Setup finished.";
   const announcement = hidden ? "Setup guide closed." : reopened ? `Setup guide opened. ${progressText}. ${stepAnnouncement}`.trim() : stepAnnouncement;
@@ -10757,7 +10760,7 @@ function SetupGuide({
             type: "button",
             className: cn("sg-btn", showDone ? "" : "sg-btn--primary"),
             onClick: () => takeMeThere(current),
-            children: "Take me there"
+            children: goLabel
           }
         ) : null,
         current.required ? null : /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn", onClick: () => putOff(current), children: "Do this later" })
@@ -10944,9 +10947,27 @@ function outputAspect(o) {
   const s = outputSize(o);
   return s.width / s.height;
 }
+function fitWholeFor(aspect, facts) {
+  const { width, height } = facts;
+  const ok = (v) => Number.isFinite(v) && v > 0;
+  if (!ok(width) || !ok(height) || !ok(aspect)) return ZOOM_MIN;
+  const r = width / height;
+  return Math.min(ZOOM_MIN, aspect / r, r / aspect);
+}
+function fitWholeZoom(output, facts) {
+  return fitWholeFor(outputAspect(output), facts);
+}
+function choiceAspect(choice) {
+  if (choice.fitWhole === true && Number.isFinite(choice.aspect) && choice.aspect > 0) return choice.aspect;
+  return clamp(choice.aspect, 0.25, 8);
+}
+function choiceZoom(facts, choice, aspect) {
+  if (!Number.isFinite(choice.zoom)) return ZOOM_MIN;
+  return clamp(choice.zoom, choice.fitWhole === true ? fitWholeFor(aspect, facts) : ZOOM_MIN, ZOOM_MAX);
+}
 function cropRect(facts, choice) {
-  const aspect = clamp(choice.aspect, 0.25, 8);
-  const zoom = clamp(choice.zoom, ZOOM_MIN, ZOOM_MAX);
+  const aspect = choiceAspect(choice);
+  const zoom = choiceZoom(facts, choice, aspect);
   let sw;
   let sh;
   if (facts.width / facts.height > aspect) {
@@ -10958,6 +10979,10 @@ function cropRect(facts, choice) {
   }
   sw /= zoom;
   sh /= zoom;
+  if (zoom < ZOOM_MIN) {
+    const along = (centre, size, span) => clamp((Number.isFinite(centre) ? centre : 0.5) * size - span / 2, Math.min(0, size - span), Math.max(0, size - span));
+    return { sx: along(choice.centerX, facts.width, sw), sy: along(choice.centerY, facts.height, sh), sw, sh };
+  }
   const cx = clamp(choice.centerX, 0, 1) * facts.width;
   const cy = clamp(choice.centerY, 0, 1) * facts.height;
   const sx = clamp(cx - sw / 2, 0, facts.width - sw);
@@ -10972,6 +10997,20 @@ function destRect(output, src) {
   const dx = (output.type ?? "image/png") === "image/png" ? 0 : (width - dw) / 2;
   return { dx, dy: (height - dh) / 2, dw, dh, width, height };
 }
+function placeCrop(facts, choice, output) {
+  const win = cropRect(facts, choice);
+  if (choiceZoom(facts, choice, choiceAspect(choice)) >= ZOOM_MIN) return { s: win, d: destRect(output, win) };
+  const { width, height } = outputSize(output);
+  const k = Math.min(width / win.sw, height / win.sh);
+  const ox = (width - win.sw * k) / 2;
+  const oy = (height - win.sh * k) / 2;
+  const x0 = Math.max(0, win.sx);
+  const y0 = Math.max(0, win.sy);
+  const x1 = Math.min(facts.width, win.sx + win.sw);
+  const y1 = Math.min(facts.height, win.sy + win.sh);
+  const s = { sx: x0, sy: y0, sw: Math.max(0, x1 - x0), sh: Math.max(0, y1 - y0) };
+  return { s, d: { dx: ox + (x0 - win.sx) * k, dy: oy + (y0 - win.sy) * k, dw: s.sw * k, dh: s.sh * k, width, height } };
+}
 function cropGeometry(output, facts, viewWidth) {
   const aspect = outputAspect(output);
   const room = Math.max(120, (Number.isFinite(viewWidth) && viewWidth > 0 ? viewWidth : 400) - 48);
@@ -10984,20 +11023,23 @@ function cropGeometry(output, facts, viewWidth) {
   const base = Math.max(ww / facts.width, wh / facts.height);
   return { ww, wh, base };
 }
-function clampOffset(g, facts, zoom, x, y) {
-  const mx = Math.max(0, (facts.width * g.base * zoom - g.ww) / 2);
-  const my = Math.max(0, (facts.height * g.base * zoom - g.wh) / 2);
+function clampOffset(g, facts, zoom, x, y, fitWhole = false) {
+  const room = (shown, win) => fitWhole && zoom < ZOOM_MIN ? Math.abs(shown - win) / 2 : Math.max(0, (shown - win) / 2);
+  const mx = room(facts.width * g.base * zoom, g.ww);
+  const my = room(facts.height * g.base * zoom, g.wh);
   const c = (v, m) => Number.isFinite(v) ? Math.max(-m, Math.min(m, v)) : 0;
   return { x: c(x, mx), y: c(y, my) };
 }
-function choiceFrom(output, facts, g, zoom, x, y) {
+function choiceFrom(output, facts, g, zoom, x, y, fitWhole = false) {
   const s = g.base * zoom;
-  return {
+  const choice = {
     aspect: outputAspect(output),
     zoom,
     centerX: (facts.width / 2 - x / s) / facts.width,
     centerY: (facts.height / 2 - y / s) / facts.height
   };
+  if (fitWhole) choice.fitWhole = true;
+  return choice;
 }
 
 // src/components/image-crop-upload/image-facts.ts
@@ -11082,8 +11124,7 @@ var canvasNormalise = (src, facts, choice, output, signal) => new Promise((resol
   img.onload = () => {
     done();
     try {
-      const s = cropRect(facts, choice);
-      const d = destRect(output, s);
+      const { s, d } = placeCrop(facts, choice, output);
       const canvas = document.createElement("canvas");
       canvas.width = d.width;
       canvas.height = d.height;
@@ -11129,8 +11170,15 @@ var DEFAULT_LABELS = {
   cancel: "Cancel",
   zoom: "Zoom",
   replace: "Upload a different file",
-  position: "Image position. Drag to move it, or use the arrow keys."
+  position: "Image position. Drag to move it, or use the arrow keys.",
+  shapeAdvice: "This image is a different shape from the space. Zooming out keeps all of it."
 };
+function shapeDiffers(facts, out) {
+  const p = facts.width * out.height;
+  const q = facts.height * out.width;
+  if (!(Number.isFinite(p) && Number.isFinite(q) && p > 0 && q > 0)) return false;
+  return Math.max(p, q) * 4 > Math.min(p, q) * 5;
+}
 function formatImageBytes(n) {
   if (!Number.isFinite(n) || n < 0) return "0 bytes";
   if (n >= MB) return `${Math.round(n / MB * 10) / 10} MB`;
@@ -11177,6 +11225,7 @@ var ImageCropUpload = React47.forwardRef(function ImageCropUpload2({
   labels: labelsProp,
   messages: messagesProp,
   advise,
+  allowFitWhole = false,
   fileName = "image",
   disabled = false,
   className,
@@ -11185,7 +11234,7 @@ var ImageCropUpload = React47.forwardRef(function ImageCropUpload2({
   const id = React47.useId();
   const statusId = `${id}-status`;
   const guidanceId = `${id}-guidance`;
-  const labels = { ...DEFAULT_LABELS, ...labelsProp };
+  const labels = { ...DEFAULT_LABELS, ...labelsProp, shapeAdvice: labelsProp?.shapeAdvice ?? DEFAULT_LABELS.shapeAdvice };
   const limit = Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : MB;
   const accepted = accept.length > 0 ? accept : ["image/jpeg", "image/png"];
   const messages = { ...defaultMessages(accepted, limit), ...messagesProp };
@@ -11396,6 +11445,7 @@ var ImageCropUpload = React47.forwardRef(function ImageCropUpload2({
       CropWindow,
       {
         output,
+        allowFitWhole: allowFitWhole === true,
         picked,
         preparing,
         labels,
@@ -11408,7 +11458,7 @@ var ImageCropUpload = React47.forwardRef(function ImageCropUpload2({
 });
 ImageCropUpload.displayName = "ImageCropUpload";
 var FOCUSABLE3 = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, onReplace }) {
+function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel, onConfirm, onReplace }) {
   const zoomLabelId = `${React47.useId()}-zoom`;
   const dialogRef = React47.useRef(null);
   const viewRef = React47.useRef(null);
@@ -11416,11 +11466,18 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
   const dragRef = React47.useRef(null);
   const zDragRef = React47.useRef(false);
   const { facts } = picked;
+  const zoomMin = allowFitWhole ? fitWholeZoom(output, facts) : ZOOM_MIN;
   const [viewWidth, setViewWidth] = React47.useState(400);
-  const [zoom, setZoom] = React47.useState(ZOOM_MIN);
+  const [zoom, setZoom] = React47.useState(zoomMin);
   const [pos, setPos] = React47.useState({ x: 0, y: 0 });
   const g = cropGeometry(output, facts, viewWidth);
   const out = outputSize(output);
+  const jpeg = output.type === "image/jpeg";
+  const shapeOff = allowFitWhole && shapeDiffers(facts, out);
+  const [shapeSaid, setShapeSaid] = React47.useState(false);
+  React47.useEffect(() => {
+    if (shapeOff) setShapeSaid(true);
+  }, [shapeOff]);
   React47.useEffect(() => {
     const w = viewRef.current?.getBoundingClientRect().width ?? 0;
     if (w > 0) setViewWidth(w);
@@ -11458,18 +11515,19 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
       first.focus();
     }
   };
-  const zoomRef = React47.useRef(ZOOM_MIN);
+  const zoomRef = React47.useRef(zoomMin);
   const setZoomTo = (z) => {
-    const nz = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Number.isFinite(z) ? z : ZOOM_MIN)) * 100) / 100;
+    const c = Math.max(zoomMin, Math.min(ZOOM_MAX, Number.isFinite(z) ? z : zoomMin));
+    const nz = c <= zoomMin ? zoomMin : Math.max(zoomMin, Math.round(c * 100) / 100);
     zoomRef.current = nz;
     setZoom(nz);
-    setPos((p) => clampOffset(g, facts, nz, p.x, p.y));
+    setPos((p) => clampOffset(g, facts, nz, p.x, p.y, allowFitWhole));
   };
   const zoomFromX = (clientX) => {
     const r = trackRef.current?.getBoundingClientRect();
     if (!r || r.width <= 0) return;
     const f = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
-    setZoomTo(ZOOM_MIN + f * (ZOOM_MAX - ZOOM_MIN));
+    setZoomTo(zoomMin + f * (ZOOM_MAX - zoomMin));
   };
   const capture = (e) => {
     try {
@@ -11480,7 +11538,7 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
   };
   const dispW = facts.width * g.base * zoom;
   const dispH = facts.height * g.base * zoom;
-  const zPct = (zoom - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN) * 100;
+  const zPct = (zoom - zoomMin) / (ZOOM_MAX - zoomMin) * 100;
   return /* @__PURE__ */ jsx84("div", { className: "icu-backdrop", onMouseDown: (e) => e.target === e.currentTarget && onCancel(), children: /* @__PURE__ */ jsxs65("div", { ref: dialogRef, role: "dialog", "aria-modal": "true", "aria-label": labels.dialog, className: "icu-dialog", onKeyDown: trap, children: [
     /* @__PURE__ */ jsxs65(
       "div",
@@ -11497,7 +11555,7 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
         },
         onPointerMove: (e) => {
           const d = dragRef.current;
-          if (d) setPos(clampOffset(g, facts, zoom, d.ox + e.clientX - d.sx, d.oy + e.clientY - d.sy));
+          if (d) setPos(clampOffset(g, facts, zoom, d.ox + e.clientX - d.sx, d.oy + e.clientY - d.sy, allowFitWhole));
         },
         onPointerUp: () => {
           dragRef.current = null;
@@ -11509,9 +11567,22 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
           const m = { ArrowLeft: [-NUDGE, 0], ArrowRight: [NUDGE, 0], ArrowUp: [0, -NUDGE], ArrowDown: [0, NUDGE] }[e.key];
           if (!m) return;
           e.preventDefault();
-          setPos((p) => clampOffset(g, facts, zoom, p.x + m[0], p.y + m[1]));
+          setPos((p) => clampOffset(g, facts, zoom, p.x + m[0], p.y + m[1], allowFitWhole));
         },
         children: [
+          allowFitWhole ? (
+            // 2686: behind the image, inside the window, the empty area as the file will have it (white for a JPEG; a
+            // checkerboard for a PNG's transparency). Only visible where the zoomed-out image doesn't cover the window.
+            /* @__PURE__ */ jsx84(
+              "div",
+              {
+                "aria-hidden": "true",
+                className: "icu-fill",
+                "data-fill": jpeg ? "white" : "transparent",
+                style: { width: g.ww, height: g.wh, marginLeft: -g.ww / 2, marginTop: -g.wh / 2, borderRadius: output.round ? "50%" : 8 }
+              }
+            )
+          ) : null,
           /* @__PURE__ */ jsx84(
             "img",
             {
@@ -11542,7 +11613,7 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
           role: "slider",
           tabIndex: 0,
           "aria-labelledby": zoomLabelId,
-          "aria-valuemin": ZOOM_MIN,
+          "aria-valuemin": zoomMin,
           "aria-valuemax": ZOOM_MAX,
           "aria-valuenow": zoom,
           "aria-valuetext": `${zoom.toFixed(2)} times`,
@@ -11564,7 +11635,7 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
           onKeyDown: (e) => {
             if (e.key === "Home" || e.key === "End") {
               e.preventDefault();
-              setZoomTo(e.key === "Home" ? ZOOM_MIN : ZOOM_MAX);
+              setZoomTo(e.key === "Home" ? zoomMin : ZOOM_MAX);
               return;
             }
             const step = { ArrowLeft: -ZOOM_STEP, ArrowDown: -ZOOM_STEP, ArrowRight: ZOOM_STEP, ArrowUp: ZOOM_STEP, PageDown: -0.25, PageUp: 0.25 }[e.key];
@@ -11588,6 +11659,7 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
       output.shape,
       ")"
     ] }),
+    allowFitWhole ? /* @__PURE__ */ jsx84("p", { "aria-live": "polite", className: "icu-shape", children: shapeOff && shapeSaid ? labels.shapeAdvice : null }) : null,
     picked.advice ? /* @__PURE__ */ jsxs65("div", { className: "icu-advice", children: [
       /* @__PURE__ */ jsx84("p", { role: "note", children: picked.advice }),
       /* @__PURE__ */ jsx84("button", { type: "button", className: "icu-link", onClick: onReplace, children: labels.replace })
@@ -11599,7 +11671,7 @@ function CropWindow({ output, picked, preparing, labels, onCancel, onConfirm, on
         {
           type: "button",
           className: "icu-btn icu-btn--primary",
-          onClick: () => onConfirm(choiceFrom(output, facts, g, zoom, pos.x, pos.y)),
+          onClick: () => onConfirm(choiceFrom(output, facts, g, zoom, pos.x, pos.y, allowFitWhole)),
           disabled: preparing,
           children: [
             /* @__PURE__ */ jsx84("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", children: /* @__PURE__ */ jsx84("path", { d: "M3 8.5l3.2 3L13 4.5", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }) }),
@@ -11634,6 +11706,11 @@ var CSS2 = `
 .icu-rail{position:absolute;left:0;right:0;top:19px;height:6px;border-radius:3px;background:var(--neutral-300, #CBD5E1)}
 .icu-thumb{position:absolute;top:11px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--brand-primary, #3B5998);box-shadow:var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.3))}
 .icu-output{margin:0;padding:0 24px 10px;text-align:center;font-size:12px;color:var(--muted-foreground, var(--neutral-600, #525B62))}
+.icu-fill{position:absolute;left:50%;top:50%;box-sizing:border-box;pointer-events:none}
+.icu-fill[data-fill="white"]{background:var(--image-crop-jpeg-fill, #FFFFFF)}
+.icu-fill[data-fill="transparent"]{background-color:var(--image-crop-checker-light, var(--neutral-50, #FAFBFC));background-image:conic-gradient(var(--image-crop-checker-dark, var(--neutral-100, #D1D5DB)) 25%, transparent 0 50%, var(--image-crop-checker-dark, var(--neutral-100, #D1D5DB)) 0 75%, transparent 0);background-size:16px 16px}
+.icu-shape{margin:0;padding:0 24px 10px;text-align:center;font-size:13px;line-height:1.45;color:var(--foreground, #2D3339)}
+.icu-shape:empty{display:none}
 .icu-advice{display:flex;flex-direction:column;gap:8px;padding:0 24px 12px}
 .icu-advice p{margin:0;font-size:13px;line-height:1.45;color:var(--foreground, #2D3339)}
 .icu-link{align-self:flex-start;min-height:44px;padding:0;border:0;background:none;font:inherit;font-size:14px;color:var(--brand-primary, #3B5998);text-decoration:underline;cursor:pointer}

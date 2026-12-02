@@ -5,11 +5,14 @@
  *   JPEG output → drawn on white (a transparent PNG gets a white background), quality 0.9 (PFP's headshot).
  *   PNG output  → transparent, the crop fitted left-aligned and centred vertically (PFP's logo).
  *
+ * Zoomed out below 1 (`allowFitWhole`), the part of the output the image doesn't cover stays empty: transparent in a
+ * PNG (nothing is painted), white in a JPEG (the white is painted before the image).
+ *
  * The caller's server should still re-check what it receives; this only prepares it.
  *
  * Internal to <ImageCropUpload>: exported from neither package entry.
  */
-import { cropRect, destRect, type CropChoice, type ImageCropOutput } from "./crop";
+import { placeCrop, type CropChoice, type ImageCropOutput } from "./crop";
 import type { ImageCropFacts } from "./image-facts";
 
 /**
@@ -40,8 +43,7 @@ export const canvasNormalise: ImageCropNormalise = (src, facts, choice, output, 
     img.onload = () => {
       done();
       try {
-        const s = cropRect(facts, choice);
-        const d = destRect(output, s);
+        const { s, d } = placeCrop(facts, choice, output);
         const canvas = document.createElement("canvas");
         canvas.width = d.width;
         canvas.height = d.height;

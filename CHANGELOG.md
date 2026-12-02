@@ -5,6 +5,25 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.55.0 — 2026-12-02
+
+**ImageCropUpload: a logo of any shape can be saved whole; SetupGuide: the way-there button's words** (PFP Gateway, Platform 2686/2688)
+
+- `ImageCropUpload` new optional `allowFitWhole` (opt-in, default false). The zoom goes below 1.00 ("cover") down to
+  the zoom at which the whole image fits inside the window, and the window starts there, so a square or 8:1 logo is
+  saved whole unless the person zooms in. Where the image is smaller than the window it can be moved anywhere inside
+  it. The output's empty area is transparent for a PNG and white for a JPEG, and the preview shows it that way
+  (checkerboard / white). When the image's shape differs from the output's by more than 1.25× either way, a polite
+  line says so (`labels.shapeAdvice`, optional, with a default); it never disables Save. The save uses the window's
+  true output shape, including outputs beyond 1:4–8:1.
+- `SetupGuide` new optional `wayThereLabel` (default "Take me there"; empty or whitespace → the default). It is the
+  button's text and the words in the card's and the announced "how" line. PathfinderPro passes "Show me where".
+- No change for callers that pass neither: with `allowFitWhole` absent the crop helpers return v2.54.0's results (zoom
+  1.00–3.00, the 1:4–8:1 clamp), and SetupGuide reads "Take me there" as before. `ImageCropUploadLabels.shapeAdvice`
+  is optional, so a complete v2.54.0 labels object still compiles. Nothing is added to the root entry.
+- Closes DISCOVERED-RELLO-UI-IMAGE-CROP-UPLOAD-PNG-NO-FILL-UNTESTED-261201: a PNG output is now tested to fill nothing
+  and a JPEG output to fill `#FFFFFF`.
+
 ## v2.54.0 — 2026-12-01
 
 **ImageCropUpload: one shared image upload window with preview, crop and zoom** (PFP D-16a, Platform 2625)
