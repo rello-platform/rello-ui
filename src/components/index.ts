@@ -110,3 +110,7 @@ export * from "./image-crop-upload";
 // S-33 (2701) — PFP GATEWAY bucket 1: the bar between a two-column builder's columns (drag, arrow keys, double-click
 // reset, hidden when stacked). Its pure bounds (resolveSplitBounds, clampSplitValue) live in the root entry.
 export * from "./split-handle";
+
+// S-34 (2701) — PFP GATEWAY bucket 1: a builder's top card in the signature's look ("Load <things>" with Duplicate last,
+// "<Thing> name", "+ New <thing>", the save status). Every word is a prop.
+export * from "./builder-top-card";
