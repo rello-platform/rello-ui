@@ -2027,7 +2027,7 @@ interface SetupGuideMissing {
 /** The guide's own per-user state. The app saves it (on the server, against the user) and passes it back in. */
 interface SetupGuideState {
     version: 1;
-    /** The person pressed "Show me around" (or opened a step). */
+    /** The person pressed "Get set up" (or opened a step). */
     started: boolean;
     /** The step on screen. `null` = not started, or finished. */
     currentStepId: string | null;
