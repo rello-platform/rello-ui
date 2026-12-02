@@ -2053,7 +2053,7 @@ interface SetupGuideProps {
     /** The guide's saved state. Update it in `onStateChange` straight away; save it in the background. */
     state: SetupGuideState;
     onStateChange: (next: SetupGuideState) => void;
-    /** "Take me there": go to this step's page. */
+    /** "Take me there" (or `wayThereLabel`): go to this step's page. */
     onNavigate: (href: string) => void;
     /** Re-read step progress. Shown as "Retry" on a step the app couldn't check (`done: "unknown"`). */
     onRefresh?: () => void;
@@ -2063,6 +2063,12 @@ interface SetupGuideProps {
     firstName?: string;
     /** K-1731: "direct" (default) goes straight to the page; "menu" also pulses the way there through the menu. */
     wayThere?: SetupGuideWayThere;
+    /**
+     * 2686: the words on the way-there button, also used in the card's and the announced "how" line ('"<label>" goes
+     * straight to it.'), so a screen reader hears what the button shows. Default "Take me there"; empty or whitespace →
+     * the default. Not derived from `wayThere`: PathfinderPro passes "Show me where" (Kelly 2026-12-01).
+     */
+    wayThereLabel?: string;
     /**
      * D-25: the guide was closed (not minimized): "Close guide" once every step is done, or a reopened guide whose
      * `reopenedExit` is "close". The guide is already gone when this is called. The app records it so a finished guide
@@ -2104,7 +2110,7 @@ interface SetupGuideLayoutProps extends React.HTMLAttributes<HTMLDivElement> {
  * Sticky needs no `overflow: hidden/auto` between this wrapper and the element that scrolls.
  */
 declare const SetupGuideLayout: React.ForwardRefExoticComponent<SetupGuideLayoutProps & React.RefAttributes<HTMLDivElement>>;
-declare function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLabel, firstName, wayThere, onClose, open, onOpenChange, openerRef, reopenedExit, }: SetupGuideProps): react_jsx_runtime.JSX.Element | null;
+declare function SetupGuide({ steps, state, onStateChange, onNavigate, onRefresh, planLabel, firstName, wayThere, wayThereLabel, onClose, open, onOpenChange, openerRef, reopenedExit, }: SetupGuideProps): react_jsx_runtime.JSX.Element | null;
 declare namespace SetupGuide {
     var displayName: string;
 }
@@ -2155,8 +2161,18 @@ interface ImageCropOutput {
 interface CropChoice {
     /** Width ÷ height of the crop: the output's shape. */
     aspect: number;
-    /** 1 = the largest crop of that shape that fits; up to 3 = a third of that, closer in. */
+    /**
+     * 1 = the largest crop of that shape that fits; up to 3 = a third of that, closer in. Below 1 (only with the window's
+     * `allowFitWhole`): the crop is larger than the image on one axis, down to the zoom at which the whole image fits
+     * (`fitWholeZoom`); the part of the output the image doesn't cover is left empty.
+     */
     zoom: number;
+    /**
+     * 2688: set (true) by `choiceFrom` only for the window's `allowFitWhole`. It makes the crop use the TRUE output shape
+     * (the one the window, the floor and the geometry use), not the [1:4, 8:1] clamp, and allows zoom below 1. Absent →
+     * every helper is exactly v2.54.0's.
+     */
+    fitWhole?: boolean;
     /** The crop's centre as a fraction of the image (0–1 each). */
     centerX: number;
     centerY: number;
@@ -2168,6 +2184,9 @@ interface CropChoice {
  *
  *   JPEG output → drawn on white (a transparent PNG gets a white background), quality 0.9 (PFP's headshot).
  *   PNG output  → transparent, the crop fitted left-aligned and centred vertically (PFP's logo).
+ *
+ * Zoomed out below 1 (`allowFitWhole`), the part of the output the image doesn't cover stays empty: transparent in a
+ * PNG (nothing is painted), white in a JPEG (the white is painted before the image).
  *
  * The caller's server should still re-check what it receives; this only prepares it.
  *
@@ -2237,6 +2256,12 @@ interface ImageCropUploadLabels {
     replace: string;
     /** The crop area's accessible name. Default "Image position. Drag to move it, or use the arrow keys." */
     position: string;
+    /**
+     * 2686: with `allowFitWhole`, the polite line shown when the image's shape differs from the output's by more than
+     * 1.25× either way. Advice only: it never disables Save. Default "This image is a different shape from the space.
+     * Zooming out keeps all of it." Optional (2688, GD-4135), so a complete v2.54.0 labels object still compiles.
+     */
+    shapeAdvice?: string;
 }
 interface ImageCropUploadProps {
     /** The stored size and shape, e.g. { width: 320, height: 80, shape: "horizontal" }. */
@@ -2258,6 +2283,15 @@ interface ImageCropUploadProps {
      * what a crop can't fix (a JPEG has a solid background; a small photo stays soft). Return null for no note.
      */
     advise?: (facts: ImageCropFacts) => string | null;
+    /**
+     * 2686 (A5-1243-1): let the zoom go below 1.00 ("cover") down to the zoom at which the WHOLE image fits inside the
+     * window ("contain"), and start there, so a logo that isn't the output's shape is saved whole unless the person zooms
+     * in. On an axis where the image is smaller than the window it can be moved anywhere that keeps it inside the window.
+     * The output's empty area is transparent for a PNG and white for a JPEG, and the preview shows it that way. When the
+     * image's shape differs from the output's by more than 1.25× either way, a polite line says so (`labels.shapeAdvice`).
+     * Default false: the window is exactly as before (zoom 1.00–3.00, starting at 1.00, always covered).
+     */
+    allowFitWhole?: boolean;
     /** The returned file's name without extension. Default "image". */
     fileName?: string;
     /** The trigger can't be pressed (e.g. while the caller uploads). */
