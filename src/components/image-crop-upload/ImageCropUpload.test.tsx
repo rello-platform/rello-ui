@@ -702,3 +702,46 @@ describe("2686 allowFitWhole — the shape line advises, never holds", () => {
     expect(screen.queryByText(SHAPE_LINE)).toBeNull();
   });
 });
+
+/**
+ * 2688 (GD-4134), the auditor's two reproductions through the real save (canvasNormalise): with allowFitWhole, an
+ * output beyond 1:4–8:1 of the image's own shape saves the WHOLE source, every edge column and row.
+ */
+function sourceCoverage(draw: number[], outW: number, outH: number) {
+  const [sx, sy, sw, sh, dx, dy, dw, dh] = draw;
+  const cols = new Set<number>();
+  const rows = new Set<number>();
+  // Map each output pixel centre inside the destination back to the source pixel it samples.
+  for (let px = 0; px < outW; px++) if (px + 0.5 >= dx && px + 0.5 < dx + dw) cols.add(Math.floor(sx + ((px + 0.5 - dx) * sw) / dw));
+  for (let py = 0; py < outH; py++) if (py + 0.5 >= dy && py + 0.5 < dy + dh) rows.add(Math.floor(sy + ((py + 0.5 - dy) * sh) / dh));
+  return { cols, rows };
+}
+
+describe("2688 allowFitWhole — outputs beyond 1:4–8:1 save the whole source (real save)", () => {
+  it.each([
+    ["1600 × 100 source → 1600 × 100 output", 1600, 100],
+    ["100 × 800 source → 100 × 800 output", 100, 800],
+  ])("%s: drawImage's source is the whole image and every source column and row reaches the file", async (_name, w, h) => {
+    const { saved } = pixelCanvas();
+    const { pick, onConfirm } = setup({ output: { width: w, height: h, shape: "strip", type: "image/png" }, allowFitWhole: true, normalise: canvasNormalise });
+    await pick(png(w, h));
+    expect(slider()).toHaveAttribute("aria-valuemin", "1");
+    await save();
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    const draw = saved[0].draws[0];
+    expect(draw.slice(0, 4).map((v) => Math.round(v * 1000) / 1000)).toEqual([0, 0, w, h]);
+    const { cols, rows } = sourceCoverage(draw, w, h);
+    expect(cols.size).toBe(w);
+    expect(rows.size).toBe(h);
+    expect(cols.has(0) && cols.has(w - 1) && rows.has(0) && rows.has(h - 1)).toBe(true);
+  });
+
+  it("without allowFitWhole the same 1600 × 100 output keeps v2.54.0's crop (the default path is untouched)", async () => {
+    const { saved } = pixelCanvas();
+    const { pick, onConfirm } = setup({ output: { width: 1600, height: 100, shape: "strip", type: "image/png" }, normalise: canvasNormalise });
+    await pick(png(1600, 100));
+    await save();
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    expect(saved[0].draws[0].slice(0, 4)).toEqual([400, 0, 800, 100]);
+  });
+});

@@ -134,12 +134,12 @@ describe("fit whole (2686): clampOffset below 1.00 keeps the image inside the wi
     const z = fitWholeZoom(HS, facts);
     const shown = facts.width * g.base * z;
     expect(shown).toBeCloseTo(g.wh);
-    const far = clampOffset(g, facts, z, 9999, 9999);
+    const far = clampOffset(g, facts, z, 9999, 9999, true);
     expect(far.x).toBeCloseTo((g.ww - shown) / 2);
     expect(far.y).toBeCloseTo(0);
     // Its right edge sits on the window's right edge: wholly inside, never past it.
     expect(far.x + shown / 2).toBeCloseTo(g.ww / 2);
-    const left = clampOffset(g, facts, z, -9999, 0);
+    const left = clampOffset(g, facts, z, -9999, 0, true);
     expect(left.x - shown / 2).toBeCloseTo(-g.ww / 2);
   });
 
@@ -150,7 +150,7 @@ describe("fit whole (2686): clampOffset below 1.00 keeps the image inside the wi
     const h = facts.height * g.base * 0.5;
     expect(w).toBeGreaterThan(g.ww);
     expect(h).toBeLessThan(g.wh);
-    const far = clampOffset(g, facts, 0.5, 9999, 9999);
+    const far = clampOffset(g, facts, 0.5, 9999, 9999, true);
     expect(far.x).toBeCloseTo((w - g.ww) / 2);
     expect(far.y).toBeCloseTo((g.wh - h) / 2);
     expect(far.y + h / 2).toBeCloseTo(g.wh / 2);
@@ -162,7 +162,7 @@ describe("fit whole (2686): below 1.00 the whole image lands inside the output",
     const facts = { width: 1000, height: 1000 };
     const g = cropGeometry(HS, facts, 448);
     const z = fitWholeZoom(HS, facts);
-    const c = choiceFrom(HS, facts, g, z, 0, 0);
+    const c = choiceFrom(HS, facts, g, z, 0, 0, true);
     const win = cropRect(facts, c);
     expect(win.sx).toBeCloseTo(-1000);
     expect(win.sy).toBeCloseTo(0);
@@ -185,8 +185,8 @@ describe("fit whole (2686): below 1.00 the whole image lands inside the output",
     const facts = { width: 1000, height: 1000 };
     const g = cropGeometry(HS, facts, 448);
     const z = fitWholeZoom(HS, facts);
-    const far = clampOffset(g, facts, z, 9999, 0);
-    const { s, d } = placeCrop(facts, choiceFrom(HS, facts, g, z, far.x, far.y), HS);
+    const far = clampOffset(g, facts, z, 9999, 0, true);
+    const { s, d } = placeCrop(facts, choiceFrom(HS, facts, g, z, far.x, far.y, true), HS);
     expect(s).toMatchObject({ sx: 0, sy: 0 });
     expect(s.sw).toBeCloseTo(1000);
     expect(d.dx + d.dw).toBeCloseTo(600);
@@ -197,7 +197,7 @@ describe("fit whole (2686): below 1.00 the whole image lands inside the output",
     const facts = { width: 1600, height: 200 };
     const g = cropGeometry(HS, facts, 448);
     const z = fitWholeZoom(HS, facts);
-    const { s, d } = placeCrop(facts, choiceFrom(HS, facts, g, z, 0, 0), HS);
+    const { s, d } = placeCrop(facts, choiceFrom(HS, facts, g, z, 0, 0, true), HS);
     expect(s.sx).toBeCloseTo(0);
     expect(s.sw).toBeCloseTo(1600);
     expect(s.sh).toBeCloseTo(200);
@@ -223,9 +223,116 @@ describe("fit whole (2686): below 1.00 the whole image lands inside the output",
     }
   });
 
-  it("a choice below the fit-whole zoom is held at fit-whole (the image is never drawn smaller than the whole-fit)", () => {
+  it("a fit-whole choice below the fit-whole zoom is held at fit-whole (the image is never drawn smaller than the whole-fit)", () => {
     const facts = { width: 1000, height: 1000 };
-    const c = { aspect: 3, zoom: 0.05, centerX: 0.5, centerY: 0.5 };
+    const c = { aspect: 3, zoom: 0.05, centerX: 0.5, centerY: 0.5, fitWhole: true };
     expect(cropRect(facts, c).sw).toBeCloseTo(3000);
+  });
+});
+
+/**
+ * 2688 (GD-4134): with allowFitWhole the save uses the TRUE output shape, the same one the window and the floor use,
+ * also beyond 1:4–8:1. Without it every helper is v2.54.0's, including the [0.25, 8] clamp and the 1.00 zoom floor.
+ */
+describe("2688 fit whole: outputs beyond 1:4–8:1 place the whole image", () => {
+  it("12:1 output (1200 × 100), square source: floor 1/12, the whole 500 × 500 drawn as 100 × 100, centred", () => {
+    const out = { width: 1200, height: 100, shape: "banner", type: "image/png" } as const;
+    const facts = { width: 500, height: 500 };
+    const g = cropGeometry(out, facts, 448);
+    const z = fitWholeZoom(out, facts);
+    expect(z).toBeCloseTo(1 / 12, 10);
+    const c = choiceFrom(out, facts, g, z, 0, 0, true);
+    expect(c.aspect).toBe(12);
+    const { s, d } = placeCrop(facts, c, out);
+    expect([s.sx, s.sy, s.sw, s.sh].map((v) => Math.round(v * 1000) / 1000)).toEqual([0, 0, 500, 500]);
+    expect(d.width).toBe(1200);
+    expect(d.height).toBe(100);
+    expect(d.dx).toBeCloseTo(550);
+    expect(d.dy).toBeCloseTo(0);
+    expect(d.dw).toBeCloseTo(100);
+    expect(d.dh).toBeCloseTo(100);
+  });
+
+  it("1:6 output (100 × 600), 2:1 source: floor 1/12, the whole 800 × 400 drawn as 100 × 50, centred", () => {
+    const out = { width: 100, height: 600, shape: "tall", type: "image/png" } as const;
+    const facts = { width: 800, height: 400 };
+    const g = cropGeometry(out, facts, 448);
+    const z = fitWholeZoom(out, facts);
+    expect(z).toBeCloseTo(1 / 12, 10);
+    const { s, d } = placeCrop(facts, choiceFrom(out, facts, g, z, 0, 0, true), out);
+    expect([s.sx, s.sy, s.sw, s.sh].map((v) => Math.round(v * 1000) / 1000)).toEqual([0, 0, 800, 400]);
+    expect(d.dx).toBeCloseTo(0);
+    expect(d.dw).toBeCloseTo(100);
+    expect(d.dh).toBeCloseTo(50);
+    expect(d.dy).toBeCloseTo(275);
+  });
+
+  it("12:1 output, 10:1 source (contain close to cover): the whole 1000 × 100 is drawn, 1000 × 100 centred in 1200 × 100", () => {
+    const out = { width: 1200, height: 100, shape: "banner", type: "image/png" } as const;
+    const facts = { width: 1000, height: 100 };
+    const g = cropGeometry(out, facts, 448);
+    const z = fitWholeZoom(out, facts);
+    expect(z).toBeCloseTo(10 / 12, 10);
+    const { s, d } = placeCrop(facts, choiceFrom(out, facts, g, z, 0, 0, true), out);
+    expect([s.sx, s.sy, s.sw, s.sh].map((v) => Math.round(v * 1000) / 1000)).toEqual([0, 0, 1000, 100]);
+    expect(d.dw).toBeCloseTo(1000);
+    expect(d.dh).toBeCloseTo(100);
+    expect(d.dx).toBeCloseTo(100);
+  });
+
+  it("1:6 output, 1:5 source (contain close to cover): the whole 100 × 500 is drawn", () => {
+    const out = { width: 100, height: 600, shape: "tall", type: "image/png" } as const;
+    const facts = { width: 100, height: 500 };
+    const g = cropGeometry(out, facts, 448);
+    const z = fitWholeZoom(out, facts);
+    expect(z).toBeCloseTo(5 / 6, 10);
+    const { s, d } = placeCrop(facts, choiceFrom(out, facts, g, z, 0, 0, true), out);
+    expect([s.sx, s.sy, s.sw, s.sh].map((v) => Math.round(v * 1000) / 1000)).toEqual([0, 0, 100, 500]);
+    expect(d.dh).toBeCloseTo(500);
+    expect(d.dy).toBeCloseTo(50);
+  });
+
+  it("12:1 output, square source moved to the window's right edge: the file has it at the output's right edge (preview = file)", () => {
+    const out = { width: 1200, height: 100, shape: "banner", type: "image/png" } as const;
+    const facts = { width: 500, height: 500 };
+    const g = cropGeometry(out, facts, 448);
+    const z = fitWholeZoom(out, facts);
+    const far = clampOffset(g, facts, z, 9999, 0, true);
+    const { s, d } = placeCrop(facts, choiceFrom(out, facts, g, z, far.x, far.y, true), out);
+    expect(s.sw).toBeCloseTo(500);
+    expect(d.dx + d.dw).toBeCloseTo(1200);
+  });
+
+  it("same shape beyond 8:1 (1600 × 100 into 1600 × 100): contain is cover (floor 1) and the whole source is drawn", () => {
+    const out = { width: 1600, height: 100, shape: "strip", type: "image/png" } as const;
+    const facts = { width: 1600, height: 100 };
+    const g = cropGeometry(out, facts, 448);
+    expect(fitWholeZoom(out, facts)).toBe(1);
+    const { s, d } = placeCrop(facts, choiceFrom(out, facts, g, 1, 0, 0, true), out);
+    expect(s).toEqual({ sx: 0, sy: 0, sw: 1600, sh: 100 });
+    expect(d).toEqual({ dx: 0, dy: 0, dw: 1600, dh: 100, width: 1600, height: 100 });
+  });
+});
+
+describe("2688 default path: exactly v2.54.0, clamp and floor included", () => {
+  it("an output beyond 8:1 without fitWhole keeps v2.54.0's clamped crop ([400, 0, 800, 100] for 1600 × 100 → 1600 × 100)", () => {
+    const out = { width: 1600, height: 100, shape: "strip", type: "image/png" } as const;
+    const facts = { width: 1600, height: 100 };
+    const g = cropGeometry(out, facts, 448);
+    const c = choiceFrom(out, facts, g, 1, 0, 0);
+    expect(c).toEqual({ aspect: 16, zoom: 1, centerX: 0.5, centerY: 0.5 });
+    expect("fitWhole" in c).toBe(false);
+    expect(cropRect(facts, c)).toEqual({ sx: 400, sy: 0, sw: 800, sh: 100 });
+    const s = cropRect(facts, c);
+    expect(placeCrop(facts, c, out)).toEqual({ s, d: destRect(out, s) });
+  });
+
+  it("a zoom below 1 without fitWhole is held at 1.00 (v2.54.0's floor), and clampOffset below 1 keeps v2.54.0's cover rule", () => {
+    const facts = { width: 1000, height: 1000 };
+    expect(cropRect(facts, { aspect: 3, zoom: 0.05, centerX: 0.5, centerY: 0.5 })).toEqual(cropRect(facts, { aspect: 3, zoom: 1, centerX: 0.5, centerY: 0.5 }));
+    const g = cropGeometry(HS, facts, 448);
+    const p = clampOffset(g, facts, 1 / 3, 9999, 9999);
+    expect(p.x).toBe(0);
+    expect(p.y).toBe(0);
   });
 });

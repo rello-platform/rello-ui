@@ -36,6 +36,12 @@ export interface CropChoice {
    * (`fitWholeZoom`); the part of the output the image doesn't cover is left empty.
    */
   zoom: number;
+  /**
+   * 2688: set (true) by `choiceFrom` only for the window's `allowFitWhole`. It makes the crop use the TRUE output shape
+   * (the one the window, the floor and the geometry use), not the [1:4, 8:1] clamp, and allows zoom below 1. Absent →
+   * every helper is exactly v2.54.0's.
+   */
+  fitWhole?: boolean;
   /** The crop's centre as a fraction of the image (0–1 each). */
   centerX: number;
   centerY: number;
@@ -93,10 +99,19 @@ export function fitWholeZoom(output: Pick<ImageCropOutput, "width" | "height">, 
   return fitWholeFor(outputAspect(output), facts);
 }
 
-/** The choice's zoom: 1–3, or down to the fit-whole zoom below 1. A zoom that isn't a number is 1, as before. */
+/**
+ * The crop's shape. Default (v2.54.0): clamped to 1:4–8:1. Fit-whole: the true output shape, so the saved crop is the
+ * window the person saw; an aspect that isn't a positive number still falls back through the clamp, as before.
+ */
+function choiceAspect(choice: CropChoice): number {
+  if (choice.fitWhole === true && Number.isFinite(choice.aspect) && choice.aspect > 0) return choice.aspect;
+  return clamp(choice.aspect, 0.25, 8);
+}
+
+/** The choice's zoom: 1–3 (v2.54.0), or, fit-whole only, down to the fit-whole zoom. A zoom that isn't a number is 1. */
 function choiceZoom(facts: Pick<ImageCropFacts, "width" | "height">, choice: CropChoice, aspect: number): number {
   if (!Number.isFinite(choice.zoom)) return ZOOM_MIN;
-  return clamp(choice.zoom, fitWholeFor(aspect, facts), ZOOM_MAX);
+  return clamp(choice.zoom, choice.fitWhole === true ? fitWholeFor(aspect, facts) : ZOOM_MIN, ZOOM_MAX);
 }
 
 /**
@@ -106,7 +121,7 @@ function choiceZoom(facts: Pick<ImageCropFacts, "width" | "height">, choice: Cro
  * image; `placeCrop` draws only the image's part of it.
  */
 export function cropRect(facts: Pick<ImageCropFacts, "width" | "height">, choice: CropChoice): SourceRect {
-  const aspect = clamp(choice.aspect, 0.25, 8);
+  const aspect = choiceAspect(choice);
   const zoom = choiceZoom(facts, choice, aspect);
   let sw: number;
   let sh: number;
@@ -159,7 +174,7 @@ export function placeCrop(
   output: ImageCropOutput,
 ): { s: SourceRect; d: DestRect } {
   const win = cropRect(facts, choice);
-  if (choiceZoom(facts, choice, clamp(choice.aspect, 0.25, 8)) >= ZOOM_MIN) return { s: win, d: destRect(output, win) };
+  if (choiceZoom(facts, choice, choiceAspect(choice)) >= ZOOM_MIN) return { s: win, d: destRect(output, win) };
   const { width, height } = outputSize(output);
   const k = Math.min(width / win.sw, height / win.sh);
   // The window has the output's shape, so it fills the output; any leftover (an output beyond 8:1) is shared evenly.
@@ -201,15 +216,25 @@ export function cropGeometry(output: ImageCropOutput, facts: Pick<ImageCropFacts
  * zoom 1 (`allowFitWhole`), on an axis where the image is smaller than the window it may move anywhere that keeps it
  * wholly inside the window; on an axis where it is larger, the rule above still holds.
  */
-export function clampOffset(g: CropGeometry, facts: Pick<ImageCropFacts, "width" | "height">, zoom: number, x: number, y: number): { x: number; y: number } {
-  const room = (shown: number, win: number) => (zoom < ZOOM_MIN ? Math.abs(shown - win) / 2 : Math.max(0, (shown - win) / 2));
+export function clampOffset(
+  g: CropGeometry,
+  facts: Pick<ImageCropFacts, "width" | "height">,
+  zoom: number,
+  x: number,
+  y: number,
+  fitWhole = false,
+): { x: number; y: number } {
+  const room = (shown: number, win: number) => (fitWhole && zoom < ZOOM_MIN ? Math.abs(shown - win) / 2 : Math.max(0, (shown - win) / 2));
   const mx = room(facts.width * g.base * zoom, g.ww);
   const my = room(facts.height * g.base * zoom, g.wh);
   const c = (v: number, m: number) => (Number.isFinite(v) ? Math.max(-m, Math.min(m, v)) : 0);
   return { x: c(x, mx), y: c(y, my) };
 }
 
-/** The window's position and zoom as the normaliser's choice (PFP `choiceFrom`). */
+/**
+ * The window's position and zoom as the normaliser's choice (PFP `choiceFrom`). `fitWhole` (the window's
+ * `allowFitWhole`) marks the choice so the save uses the window's own true shape; left out, the choice is v2.54.0's.
+ */
 export function choiceFrom(
   output: ImageCropOutput,
   facts: Pick<ImageCropFacts, "width" | "height">,
@@ -217,12 +242,15 @@ export function choiceFrom(
   zoom: number,
   x: number,
   y: number,
+  fitWhole = false,
 ): CropChoice {
   const s = g.base * zoom;
-  return {
+  const choice: CropChoice = {
     aspect: outputAspect(output),
     zoom,
     centerX: (facts.width / 2 - x / s) / facts.width,
     centerY: (facts.height / 2 - y / s) / facts.height,
   };
+  if (fitWhole) choice.fitWhole = true;
+  return choice;
 }

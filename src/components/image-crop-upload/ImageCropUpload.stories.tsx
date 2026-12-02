@@ -112,6 +112,19 @@ export const HomeScoutLogoFitWholeJpeg: Story = {
   args: { ...HomeScoutLogo.args, output: { width: 600, height: 200, shape: "horizontal", type: "image/jpeg" }, allowFitWhole: true },
 };
 
+/**
+ * 2688 (GD-4134): an output beyond 8:1 (1600 × 100, 16:1) with `allowFitWhole`. A 1600 × 100 logo is saved whole: the
+ * save uses the same true shape as the window.
+ */
+export const WideStripFitWhole: Story = {
+  args: {
+    output: { width: 1600, height: 100, shape: "strip", type: "image/png" },
+    labels: { trigger: "Choose a logo", dialog: "Move and zoom your logo" },
+    fileName: "logo",
+    allowFitWhole: true,
+  },
+};
+
 /** PathfinderPro's signature headshot: a 400 × 400 JPEG, shown round. */
 export const Headshot: Story = {
   args: {

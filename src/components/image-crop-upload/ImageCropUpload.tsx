@@ -79,10 +79,13 @@ export interface ImageCropUploadLabels {
   /**
    * 2686: with `allowFitWhole`, the polite line shown when the image's shape differs from the output's by more than
    * 1.25× either way. Advice only: it never disables Save. Default "This image is a different shape from the space.
-   * Zooming out keeps all of it."
+   * Zooming out keeps all of it." Optional (2688, GD-4135), so a complete v2.54.0 labels object still compiles.
    */
-  shapeAdvice: string;
+  shapeAdvice?: string;
 }
+
+/** Every label resolved to words (the caller's, else the default). */
+type ResolvedImageCropLabels = Required<ImageCropUploadLabels>;
 
 export interface ImageCropUploadProps {
   /** The stored size and shape, e.g. { width: 320, height: 80, shape: "horizontal" }. */
@@ -129,7 +132,7 @@ const HEAD_BYTES = 256 * 1024;
 
 const TYPE_WORD: Record<ImageCropType, string> = { "image/jpeg": "JPEG", "image/png": "PNG" };
 
-const DEFAULT_LABELS: ImageCropUploadLabels = {
+const DEFAULT_LABELS: ResolvedImageCropLabels = {
   trigger: "Choose an image",
   dialog: "Move and zoom your image",
   save: "Save",
@@ -224,7 +227,7 @@ const ImageCropUpload = React.forwardRef<HTMLButtonElement, ImageCropUploadProps
   const id = React.useId();
   const statusId = `${id}-status`;
   const guidanceId = `${id}-guidance`;
-  const labels = { ...DEFAULT_LABELS, ...labelsProp };
+  const labels: ResolvedImageCropLabels = { ...DEFAULT_LABELS, ...labelsProp, shapeAdvice: labelsProp?.shapeAdvice ?? DEFAULT_LABELS.shapeAdvice };
   const limit = Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : MB;
   const accepted: readonly ImageCropType[] = accept.length > 0 ? accept : ["image/jpeg", "image/png"];
   const messages = { ...defaultMessages(accepted, limit), ...messagesProp };
@@ -478,7 +481,7 @@ interface CropWindowProps {
   allowFitWhole: boolean;
   picked: Picked;
   preparing: boolean;
-  labels: ImageCropUploadLabels;
+  labels: ResolvedImageCropLabels;
   onCancel: () => void;
   onConfirm: (choice: CropChoice) => void;
   onReplace: () => void;
@@ -562,7 +565,7 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
     const nz = c <= zoomMin ? zoomMin : Math.max(zoomMin, Math.round(c * 100) / 100);
     zoomRef.current = nz;
     setZoom(nz);
-    setPos((p) => clampOffset(g, facts, nz, p.x, p.y));
+    setPos((p) => clampOffset(g, facts, nz, p.x, p.y, allowFitWhole));
   };
   const zoomFromX = (clientX: number) => {
     const r = trackRef.current?.getBoundingClientRect();
@@ -598,7 +601,7 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
           }}
           onPointerMove={(e) => {
             const d = dragRef.current;
-            if (d) setPos(clampOffset(g, facts, zoom, d.ox + e.clientX - d.sx, d.oy + e.clientY - d.sy));
+            if (d) setPos(clampOffset(g, facts, zoom, d.ox + e.clientX - d.sx, d.oy + e.clientY - d.sy, allowFitWhole));
           }}
           onPointerUp={() => {
             dragRef.current = null;
@@ -610,7 +613,7 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
             const m = ({ ArrowLeft: [-NUDGE, 0], ArrowRight: [NUDGE, 0], ArrowUp: [0, -NUDGE], ArrowDown: [0, NUDGE] } as Record<string, [number, number]>)[e.key];
             if (!m) return;
             e.preventDefault();
-            setPos((p) => clampOffset(g, facts, zoom, p.x + m[0], p.y + m[1]));
+            setPos((p) => clampOffset(g, facts, zoom, p.x + m[0], p.y + m[1], allowFitWhole));
           }}
         >
           {allowFitWhole ? (
@@ -704,7 +707,7 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
           <button
             type="button"
             className="icu-btn icu-btn--primary"
-            onClick={() => onConfirm(choiceFrom(output, facts, g, zoom, pos.x, pos.y))}
+            onClick={() => onConfirm(choiceFrom(output, facts, g, zoom, pos.x, pos.y, allowFitWhole))}
             disabled={preparing}
           >
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
