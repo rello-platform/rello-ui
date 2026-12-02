@@ -194,7 +194,7 @@ describe("S-34 — Load <things>", () => {
 });
 
 describe("S-34 — <Thing> name", () => {
-  it("typing reports each change, as typed; leaving the box reports its value", () => {
+  it("typing reports each change, as typed (raw); leaving the box reports its value trimmed (GD-4138)", () => {
     const onNameChange = vi.fn();
     const onNameBlur = vi.fn();
     render(<Harness onNameChange={onNameChange} onNameBlur={onNameBlur} />);
@@ -203,7 +203,20 @@ describe("S-34 — <Thing> name", () => {
     expect(onNameChange).toHaveBeenLastCalledWith("Jumbo loans ");
     expect(box).toHaveValue("Jumbo loans ");
     fireEvent.blur(box);
-    expect(onNameBlur).toHaveBeenCalledWith("Jumbo loans ");
+    expect(onNameBlur).toHaveBeenCalledTimes(1);
+    expect(onNameBlur).toHaveBeenCalledWith("Jumbo loans");
+  });
+
+  it("GD-4138: leading and inner spaces: blur trims the ends only; a whitespace-only name blurs as ''", () => {
+    const onNameBlur = vi.fn();
+    render(<Harness onNameBlur={onNameBlur} />);
+    const box = screen.getByLabelText("Signature name");
+    fireEvent.change(box, { target: { value: "  Spring  promo  " } });
+    fireEvent.blur(box);
+    expect(onNameBlur).toHaveBeenLastCalledWith("Spring  promo");
+    fireEvent.change(box, { target: { value: "   " } });
+    fireEvent.blur(box);
+    expect(onNameBlur).toHaveBeenLastCalledWith("");
   });
 
   it("max length 120 by default; the app's own limit is used", () => {
@@ -274,9 +287,21 @@ describe("S-34 — the save status", () => {
     expect(screen.queryByRole("button", { name: /^Go to/ })).toBeNull();
   });
 
-  it("an error with a blank message reads as saved (never an empty red line)", () => {
-    show({ kind: "error", message: "   " });
-    expect(status()).toHaveTextContent("All changes saved");
+  it("GD-4139: an error with a blank message stays an error: the default line, the error icon, and its action", () => {
+    const go = vi.fn();
+    show({ kind: "error", message: "   ", action: { label: "Retry", onClick: go } });
+    expect(status()).toHaveAttribute("data-kind", "error");
+    expect(status()).toHaveTextContent(/^Changes not saved\.$/);
+    expect(status()).not.toHaveTextContent("All changes saved");
+    expect(status().querySelector("circle")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(go).toHaveBeenCalledTimes(1);
+  });
+
+  it("GD-4139: the default error line can be overridden through labels.error", () => {
+    render(<Harness status={{ kind: "error", message: "" }} labels={{ error: "Your page wasn't saved." }} />);
+    expect(status()).toHaveAttribute("data-kind", "error");
+    expect(status()).toHaveTextContent("Your page wasn't saved.");
   });
 
   it("a throwing callback is logged, never thrown into the page", () => {

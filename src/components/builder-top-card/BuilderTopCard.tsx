@@ -65,6 +65,8 @@ export interface BuilderTopCardLabels {
   saved: string;
   /** Default "Saving…". */
   saving: string;
+  /** GD-4139: the error line when the app's error message is blank. Default "Changes not saved.". */
+  error: string;
 }
 
 export interface BuilderTopCardProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "onSelect" | "children"> {
@@ -84,7 +86,7 @@ export interface BuilderTopCardProps extends Omit<React.HTMLAttributes<HTMLDivEl
   name: string;
   /** Every change to the name box, as typed. */
   onNameChange: (name: string) => void;
-  /** The name box lost focus, with its value. */
+  /** The name box lost focus, with its value trimmed at both ends (GD-4138; a whitespace-only name is ""). */
   onNameBlur?: (name: string) => void;
   /** Default 120. */
   nameMaxLength?: number;
@@ -149,6 +151,7 @@ function defaultLabels(thing: string, things: string): BuilderTopCardLabels {
     creating: "Creating…",
     saved: "All changes saved",
     saving: "Saving…",
+    error: "Changes not saved.",
   };
 }
 
@@ -165,6 +168,7 @@ function resolveLabels(thing: string, things: string, over: Partial<BuilderTopCa
     creating: word(o.creating, d.creating),
     saved: word(o.saved, d.saved),
     saving: word(o.saving, d.saving),
+    error: word(o.error, d.error),
   };
 }
 
@@ -324,8 +328,9 @@ const BuilderTopCard = React.forwardRef<HTMLDivElement, BuilderTopCardProps>(fun
     }
   };
 
-  const errorText = status?.kind === "error" ? word(status.message, "") : "";
-  const kind: "saved" | "saving" | "error" = status?.kind === "saving" ? "saving" : status?.kind === "error" && errorText !== "" ? "error" : "saved";
+  // GD-4139: an error always stays an error. A blank message shows the default line (labels.error), never "saved".
+  const kind: "saved" | "saving" | "error" = status?.kind === "saving" ? "saving" : status?.kind === "error" ? "error" : "saved";
+  const errorText = status?.kind === "error" ? word(status.message, L.error) : "";
   const action = status?.kind === "error" && status.action && word(status.action.label, "") !== "" && typeof status.action.onClick === "function" ? status.action : null;
   const nameErr = typeof nameError === "string" && nameError.trim() !== "" ? nameError.trim() : "";
 
@@ -432,7 +437,8 @@ const BuilderTopCard = React.forwardRef<HTMLDivElement, BuilderTopCardProps>(fun
             call("onNameChange", () => onNameChange(v));
           }}
           onBlur={onNameBlur ? (e) => {
-            const v = e.target.value;
+            // GD-4138: the name is trimmed on blur, as the signature does; onNameChange keeps every raw keystroke.
+            const v = e.target.value.trim();
             call("onNameBlur", () => onNameBlur(v));
           } : undefined}
           style={{
