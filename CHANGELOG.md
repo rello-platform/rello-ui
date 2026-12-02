@@ -5,6 +5,15 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.56.0 — 2026-12-02
+
+**Setup Guide: the welcome button reads "Get set up"** (Kelly, PFP walk 2026-12-02; Platform 2691)
+
+- `SetupGuide`'s welcome card's primary button now reads "Get set up" in every app, replacing the welcome label of
+  v2.55.0 and earlier. Copy only: no API change, no new prop, no behaviour or style change.
+- Apps whose tests assert the previous welcome label update them at their bump. PathfinderPro is the one known consumer
+  that does (1 file).
+
 ## v2.55.0 — 2026-12-02
 
 **ImageCropUpload: a logo of any shape can be saved whole; SetupGuide: the way-there button's words** (PFP Gateway, Platform 2686/2688)

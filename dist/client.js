@@ -10717,7 +10717,7 @@ function SetupGuide({
       /* @__PURE__ */ jsx83("p", { className: "sg-kicker", children: planLabel && planLabel.trim() !== "" ? planLabel : "Welcome" }),
       /* @__PURE__ */ jsx83("h3", { children: firstName && firstName.trim() !== "" ? `Welcome, ${firstName.trim()}` : "Welcome" }),
       /* @__PURE__ */ jsx83("p", { children: "I'll walk you to each page you need and show you what to fill in, so you'll know where everything is." }),
-      /* @__PURE__ */ jsx83("div", { className: "sg-row", children: /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn sg-btn--primary", onClick: start, children: "Show me around" }) })
+      /* @__PURE__ */ jsx83("div", { className: "sg-row", children: /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn sg-btn--primary", onClick: start, children: "Get set up" }) })
     ] });
   } else if (!current) {
     const optionalLeft = list.filter((s) => s.done !== true).length;
