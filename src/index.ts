@@ -143,6 +143,7 @@ export {
 
 export {
   HELP_BUBBLE_CODES,
+  HELP_BUBBLE_COMPOSER_TAB_ID,
   HELP_BUBBLE_DEFAULT_COPY,
   HELP_BUBBLE_SEND_TIMEOUT_MS,
   HELP_BUBBLE_SCREENSHOT_ACCEPT,
@@ -153,6 +154,7 @@ export {
   resolveHelpBubbleCopy,
   type HelpBubbleCategory,
   type HelpBubbleCode,
+  type HelpBubbleComposerTabPosition,
   type HelpBubbleContext,
   type HelpBubbleCopy,
   type HelpBubbleCornerInput,
@@ -163,6 +165,7 @@ export {
   type HelpBubbleScreenshotResult,
   type HelpBubbleSendOptions,
   type HelpBubbleSendResult,
+  type HelpBubbleSent,
   type HelpBubbleSentWords,
 } from "./lib/help-bubble";
 

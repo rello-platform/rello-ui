@@ -26,6 +26,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { ChatBubble, SendDiagonal, Xmark } from "iconoir-react";
 import {
+  HELP_BUBBLE_COMPOSER_TAB_ID,
   HELP_BUBBLE_DEFAULT_COPY,
   HELP_BUBBLE_SCREENSHOT_ACCEPT,
   HELP_BUBBLE_SEND_TIMEOUT_MS,
@@ -33,23 +34,41 @@ import {
   helpBubbleFailure,
   resolveHelpBubbleCopy,
   type HelpBubbleCategory,
+  type HelpBubbleComposerTabPosition,
   type HelpBubbleContext,
   type HelpBubbleCopy,
   type HelpBubbleDraft,
   type HelpBubbleScreenshotResult,
   type HelpBubbleSendOptions,
   type HelpBubbleSendResult,
+  type HelpBubbleSent,
 } from "../../lib/help-bubble";
 import { cornerSnapshot, serverCornerSnapshot, subscribeCorner } from "../../lib/corner-stack";
-import { dropSendIntent, readSendDraft, saveSendDraft, sendIntentId, settleSendIntent, type SendDraft } from "./send-intent";
+import {
+  dropSendIntent,
+  firstConfirmation,
+  readSendDraft,
+  saveSendDraft,
+  sendIntentId,
+  settleSendIntent,
+  type SendDraft,
+} from "./send-intent";
 import { runHelpBubbleSend } from "./send";
 import { useScreenshot } from "./use-screenshot";
 
-/** What an extra tab's `render` gets. */
+export type { HelpBubbleSent };
+
+/** What an extra tab's `render` (and `onSent`) gets. */
 export interface HelpBubbleTabApi {
   close: () => void;
   /** Switch to the composer, putting `prefill` in it when it is empty. */
   openComposer: (prefill?: string) => void;
+  /**
+   * v2.59.0: show the tab with this id (an app tab's, or `HELP_BUBBLE_COMPOSER_TAB_ID` for the composer's). With the
+   * panel open, focus moves to that tab's button, as when it is clicked or reached with the arrows. An id no tab has:
+   * nothing changes, and a console.warn names it.
+   */
+  selectTab: (id: string) => void;
 }
 
 export interface HelpBubbleTab {
@@ -85,9 +104,25 @@ export interface HelpBubbleProps {
   /** Controlled open state. Omitted: the bubble keeps its own. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * v2.59.0: the tab shown the first time the panel opens for this person (an app tab's id, or
+   * `HELP_BUBBLE_COMPOSER_TAB_ID`). After that the panel keeps the last tab shown, as before. Omitted, or an id no tab
+   * has: the composer's tab.
+   */
+  initialTab?: string;
+  /** v2.59.0: `"last"` puts the composer's tab after the app's tabs. Omitted (or anything else): first, as before. */
+  composerTabPosition?: HelpBubbleComposerTabPosition;
+  /**
+   * v2.59.0: called once for each send the bubble confirms, just after the confirmation shows, with the app's ticket
+   * number and the message's clientRequestId, and the tab API (e.g. to open the new ticket in an app tab). Never on a
+   * failure, never twice for one id on a page (a retry the app answers `ok: true` after an unconfirmed try is that
+   * message's first confirmation, so it is called then), and not when the bubble is gone before the answer (nothing
+   * was shown). A throw inside it is caught and logged; the confirmation stays.
+   */
+  onSent?: (sent: HelpBubbleSent, api: HelpBubbleTabApi) => void;
 }
 
-const COMPOSER_TAB = "message";
+const COMPOSER_TAB = HELP_BUBBLE_COMPOSER_TAB_ID;
 /** How long after the last keystroke the composer's words are saved (AUDIT 111 A-7876: ≤ 500 ms). */
 const DRAFT_SAVE_DELAY_MS = 300;
 const PHONE_MAX = "639.98px";
@@ -218,6 +253,9 @@ function HelpBubbleSession({
   bottomOffset,
   open: openProp,
   onOpenChange,
+  initialTab,
+  composerTabPosition,
+  onSent,
 }: HelpBubbleProps): React.ReactElement | null {
   const copy = React.useMemo(() => resolveHelpBubbleCopy(copyOverrides), [copyOverrides]);
   const extraTabs = React.useMemo(() => validTabs(tabs), [tabs]);
@@ -245,7 +283,10 @@ function HelpBubbleSession({
   );
   const close = React.useCallback(() => setOpen(false), [setOpen]);
 
-  const [activeTab, setActiveTab] = React.useState<string>(COMPOSER_TAB);
+  // An id no tab has falls back to the composer's below (`shownTab`), as an app tab that goes away always did.
+  const [activeTab, setActiveTab] = React.useState<string>(() =>
+    typeof initialTab === "string" && initialTab.trim() !== "" ? initialTab : COMPOSER_TAB,
+  );
   const shownTab = activeTab === COMPOSER_TAB || extraTabs.some((t) => t.id === activeTab) ? activeTab : COMPOSER_TAB;
 
   /* ─── composer state: kept here, so the words and an in-flight send survive the panel closing ─── */
@@ -269,6 +310,10 @@ function HelpBubbleSession({
   const screenshot = useScreenshot(uploadScreenshot, copy, HELP_BUBBLE_SEND_TIMEOUT_MS);
   const sendRef = React.useRef(send);
   sendRef.current = send;
+  const onSentRef = React.useRef(onSent);
+  onSentRef.current = onSent;
+  /** The tab API, for `onSent` (set below, once the tab ids exist). */
+  const tabApiRef = React.useRef<HelpBubbleTabApi | null>(null);
 
   /* ─── the draft, saved as it is typed (AUDIT 111 A-7876): debounced, and at once on close, pagehide and unmount ─── */
   const hasCategories = cats.length > 0;
@@ -414,6 +459,15 @@ function HelpBubbleSession({
         screenshot.clear();
         const words = { ticket: displayTicket(result.ticketNumber), email: typeof userEmail === "string" ? userEmail : null };
         setSentLine(wordsOf(copy.sent, HELP_BUBBLE_DEFAULT_COPY.sent, words, "sent"));
+        const notify = onSentRef.current;
+        const api = tabApiRef.current;
+        if (typeof notify === "function" && api && firstConfirmation(appSlug, userId, clientRequestId)) {
+          try {
+            notify({ ticketNumber: result.ticketNumber, clientRequestId }, api);
+          } catch (err) {
+            console.error("[rello-ui.help-bubble] onSent threw", { clientRequestId, err });
+          }
+        }
         return;
       }
       const failure = helpBubbleFailure(result.failure, copy);
@@ -445,7 +499,6 @@ function HelpBubbleSession({
       requestAnimationFrame(() => textareaRef.current?.focus());
     }
   }, []);
-  const tabApi = React.useMemo<HelpBubbleTabApi>(() => ({ close, openComposer }), [close, openComposer]);
 
   /* ─── the corner ─── */
 
@@ -463,11 +516,29 @@ function HelpBubbleSession({
 
   const titleId = React.useId();
   const tabBase = React.useId();
-  const tabDomId = (id: string) => `${tabBase}-tab-${id}`;
+  const tabDomId = React.useCallback((id: string) => `${tabBase}-tab-${id}`, [tabBase]);
   const panelDomId = (id: string) => `${tabBase}-panel-${id}`;
   const panelRef = React.useRef<HTMLDivElement | null>(null);
   const launcherRef = React.useRef<HTMLButtonElement | null>(null);
   const previouslyFocusedRef = React.useRef<HTMLElement | null>(null);
+
+  const extraTabsRef = React.useRef(extraTabs);
+  extraTabsRef.current = extraTabs;
+  const selectTab = React.useCallback(
+    (id: string) => {
+      const known = id === COMPOSER_TAB || extraTabsRef.current.some((t) => t.id === id);
+      if (typeof id !== "string" || !known) {
+        console.warn("[rello-ui.help-bubble] selectTab: no tab has this id", { id });
+        return;
+      }
+      setActiveTab(id);
+      // The tab buttons are already in the page while the panel is open: focus moves as a click or an arrow moves it.
+      document.getElementById(tabDomId(id))?.focus();
+    },
+    [tabDomId],
+  );
+  const tabApi = React.useMemo<HelpBubbleTabApi>(() => ({ close, openComposer, selectTab }), [close, openComposer, selectTab]);
+  tabApiRef.current = tabApi;
 
   React.useEffect(() => {
     if (!isOpen || !mounted) return undefined;
@@ -516,7 +587,8 @@ function HelpBubbleSession({
     return () => window.removeEventListener("keydown", handler);
   }, [isOpen, close]);
 
-  const allTabIds = [COMPOSER_TAB, ...extraTabs.map((t) => t.id)];
+  const appTabIds = extraTabs.map((t) => t.id);
+  const allTabIds = composerTabPosition === "last" ? [...appTabIds, COMPOSER_TAB] : [COMPOSER_TAB, ...appTabIds];
   const handleTabKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();

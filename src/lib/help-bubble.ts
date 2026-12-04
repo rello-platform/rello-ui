@@ -121,6 +121,23 @@ export type HelpBubbleCode = (typeof HELP_BUBBLE_CODES)[keyof typeof HELP_BUBBLE
 /** How long the bubble waits for `send` (as Rello's `SEND_TIMEOUT_MS`). */
 export const HELP_BUBBLE_SEND_TIMEOUT_MS = 60_000;
 
+/**
+ * The composer's own tab id (v2.59.0; the id v2.58.0 already reserved). An app passes it to `initialTab` or the tab
+ * API's `selectTab` to name the composer's tab. No app tab may use it.
+ */
+export const HELP_BUBBLE_COMPOSER_TAB_ID = "message";
+
+/** Where the composer's tab sits among the app's tabs (v2.59.0 `composerTabPosition`). */
+export type HelpBubbleComposerTabPosition = "first" | "last";
+
+/** What `onSent` gets (v2.59.0): the send the bubble just confirmed. */
+export interface HelpBubbleSent {
+  /** The ticket number as the app's `send` answered it (before `formatTicketNumber`); `null` when it gave none. */
+  ticketNumber: string | null;
+  /** The confirmed message's replay key (`draft.clientRequestId`): an app can match it to its own record. */
+  clientRequestId: string;
+}
+
 const SCREENSHOT_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 export const HELP_BUBBLE_SCREENSHOT_ACCEPT = SCREENSHOT_TYPES.join(",");
 export const HELP_BUBBLE_SCREENSHOT_MAX_BYTES = 5 * 1024 * 1024;

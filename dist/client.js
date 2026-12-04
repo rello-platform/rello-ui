@@ -12540,6 +12540,7 @@ var HELP_BUBBLE_CODES = {
   SCREENSHOT_REFUSED: "SCREENSHOT_REFUSED"
 };
 var HELP_BUBBLE_SEND_TIMEOUT_MS = 6e4;
+var HELP_BUBBLE_COMPOSER_TAB_ID = "message";
 var SCREENSHOT_TYPES = ["image/png", "image/jpeg", "image/webp"];
 var HELP_BUBBLE_SCREENSHOT_ACCEPT = SCREENSHOT_TYPES.join(",");
 var HELP_BUBBLE_SCREENSHOT_MAX_BYTES = 5 * 1024 * 1024;
@@ -12732,6 +12733,18 @@ function dropSendIntent(appSlug, userId) {
   const held = read(key, userId);
   if (held) write(key, userId, { draft: held.draft, intent: null });
 }
+var confirmed = /* @__PURE__ */ new Set();
+var CONFIRMED_MAX = 200;
+function firstConfirmation(appSlug, userId, clientRequestId) {
+  const k = `${sendIntentKey(appSlug, userId)}\0${clientRequestId}`;
+  if (confirmed.has(k)) return false;
+  confirmed.add(k);
+  if (confirmed.size > CONFIRMED_MAX) {
+    const oldest = confirmed.values().next().value;
+    if (oldest !== void 0) confirmed.delete(oldest);
+  }
+  return true;
+}
 
 // src/components/help-bubble/send.ts
 async function runHelpBubbleSend(send, draft, timeoutMs, parent) {
@@ -12857,7 +12870,7 @@ function useScreenshot(uploadFn, copy, timeoutMs) {
 
 // src/components/help-bubble/HelpBubble.tsx
 import { Fragment as Fragment16, jsx as jsx87, jsxs as jsxs68 } from "react/jsx-runtime";
-var COMPOSER_TAB = "message";
+var COMPOSER_TAB = HELP_BUBBLE_COMPOSER_TAB_ID;
 var DRAFT_SAVE_DELAY_MS = 300;
 var PHONE_MAX = "639.98px";
 var FOCUSABLE4 = "button, [href], input, select, textarea, [tabindex]";
@@ -12970,7 +12983,10 @@ function HelpBubbleSession({
   categories,
   bottomOffset,
   open: openProp,
-  onOpenChange
+  onOpenChange,
+  initialTab,
+  composerTabPosition,
+  onSent
 }) {
   const copy = React50.useMemo(() => resolveHelpBubbleCopy(copyOverrides), [copyOverrides]);
   const extraTabs = React50.useMemo(() => validTabs(tabs), [tabs]);
@@ -12994,7 +13010,9 @@ function HelpBubbleSession({
     [controlled]
   );
   const close = React50.useCallback(() => setOpen(false), [setOpen]);
-  const [activeTab, setActiveTab] = React50.useState(COMPOSER_TAB);
+  const [activeTab, setActiveTab] = React50.useState(
+    () => typeof initialTab === "string" && initialTab.trim() !== "" ? initialTab : COMPOSER_TAB
+  );
   const shownTab = activeTab === COMPOSER_TAB || extraTabs.some((t) => t.id === activeTab) ? activeTab : COMPOSER_TAB;
   const [saved] = React50.useState(() => readSendDraft(appSlug, userId));
   const [body, setBody] = React50.useState(saved?.text ?? "");
@@ -13012,6 +13030,9 @@ function HelpBubbleSession({
   const screenshot = useScreenshot(uploadScreenshot, copy, HELP_BUBBLE_SEND_TIMEOUT_MS);
   const sendRef = React50.useRef(send);
   sendRef.current = send;
+  const onSentRef = React50.useRef(onSent);
+  onSentRef.current = onSent;
+  const tabApiRef = React50.useRef(null);
   const hasCategories = cats.length > 0;
   const wordsRef = React50.useRef({ text: body });
   wordsRef.current = hasCategories && category !== void 0 ? { text: body, category } : { text: body };
@@ -13142,6 +13163,15 @@ function HelpBubbleSession({
         screenshot.clear();
         const words = { ticket: displayTicket(result.ticketNumber), email: typeof userEmail === "string" ? userEmail : null };
         setSentLine(wordsOf(copy.sent, HELP_BUBBLE_DEFAULT_COPY.sent, words, "sent"));
+        const notify = onSentRef.current;
+        const api = tabApiRef.current;
+        if (typeof notify === "function" && api && firstConfirmation(appSlug, userId, clientRequestId)) {
+          try {
+            notify({ ticketNumber: result.ticketNumber, clientRequestId }, api);
+          } catch (err) {
+            console.error("[rello-ui.help-bubble] onSent threw", { clientRequestId, err });
+          }
+        }
         return;
       }
       const failure = helpBubbleFailure(result.failure, copy);
@@ -13170,7 +13200,6 @@ function HelpBubbleSession({
       requestAnimationFrame(() => textareaRef.current?.focus());
     }
   }, []);
-  const tabApi = React50.useMemo(() => ({ close, openComposer }), [close, openComposer]);
   const occupant = React50.useSyncExternalStore(subscribeCorner, cornerSnapshot, serverCornerSnapshot);
   const [viewport, setViewport] = React50.useState(readViewport);
   React50.useEffect(() => {
@@ -13182,11 +13211,27 @@ function HelpBubbleSession({
   const placement = helpBubbleCornerPlacement({ occupant, viewportWidth: viewport.w, viewportHeight: viewport.h, bottomOffset });
   const titleId = React50.useId();
   const tabBase = React50.useId();
-  const tabDomId = (id) => `${tabBase}-tab-${id}`;
+  const tabDomId = React50.useCallback((id) => `${tabBase}-tab-${id}`, [tabBase]);
   const panelDomId = (id) => `${tabBase}-panel-${id}`;
   const panelRef = React50.useRef(null);
   const launcherRef = React50.useRef(null);
   const previouslyFocusedRef = React50.useRef(null);
+  const extraTabsRef = React50.useRef(extraTabs);
+  extraTabsRef.current = extraTabs;
+  const selectTab = React50.useCallback(
+    (id) => {
+      const known = id === COMPOSER_TAB || extraTabsRef.current.some((t) => t.id === id);
+      if (typeof id !== "string" || !known) {
+        console.warn("[rello-ui.help-bubble] selectTab: no tab has this id", { id });
+        return;
+      }
+      setActiveTab(id);
+      document.getElementById(tabDomId(id))?.focus();
+    },
+    [tabDomId]
+  );
+  const tabApi = React50.useMemo(() => ({ close, openComposer, selectTab }), [close, openComposer, selectTab]);
+  tabApiRef.current = tabApi;
   React50.useEffect(() => {
     if (!isOpen || !mounted) return void 0;
     previouslyFocusedRef.current = document.activeElement ?? null;
@@ -13229,7 +13274,8 @@ function HelpBubbleSession({
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, [isOpen, close]);
-  const allTabIds = [COMPOSER_TAB, ...extraTabs.map((t) => t.id)];
+  const appTabIds = extraTabs.map((t) => t.id);
+  const allTabIds = composerTabPosition === "last" ? [...appTabIds, COMPOSER_TAB] : [COMPOSER_TAB, ...appTabIds];
   const handleTabKey = (e) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();

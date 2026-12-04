@@ -172,6 +172,27 @@ export function clearSendIntent(appSlug: string, userId: string | null): void {
 }
 
 /** Test seam: forget what this page holds in memory, as a closed tab would. */
+/**
+ * v2.59.0 `onSent`: the ids this page has already confirmed, so one message is told to the app once, even if the same
+ * id is confirmed again (a remount re-sending a stored id the server answers as already received). Per page, kept to
+ * the last 200 (an id is a UUID; nobody sends 200 messages in one page).
+ */
+const confirmed = new Set<string>();
+const CONFIRMED_MAX = 200;
+
+/** True the first time this app, user and id is confirmed on this page; false after that. */
+export function firstConfirmation(appSlug: string, userId: string | null, clientRequestId: string): boolean {
+  const k = `${sendIntentKey(appSlug, userId)}\u0000${clientRequestId}`;
+  if (confirmed.has(k)) return false;
+  confirmed.add(k);
+  if (confirmed.size > CONFIRMED_MAX) {
+    const oldest = confirmed.values().next().value;
+    if (oldest !== undefined) confirmed.delete(oldest);
+  }
+  return true;
+}
+
 export function forgetSendIntentMemory(): void {
   memory.clear();
+  confirmed.clear();
 }
