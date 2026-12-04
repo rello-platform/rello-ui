@@ -41,7 +41,7 @@ import {
   type HelpBubbleSendResult,
 } from "../../lib/help-bubble";
 import { cornerSnapshot, serverCornerSnapshot, subscribeCorner } from "../../lib/corner-stack";
-import { clearSendIntent, readSendDraft, sendIntentId } from "./send-intent";
+import { dropSendIntent, readSendDraft, saveSendDraft, sendIntentId, settleSendIntent, type SendDraft } from "./send-intent";
 import { runHelpBubbleSend } from "./send";
 import { useScreenshot } from "./use-screenshot";
 
@@ -88,6 +88,8 @@ export interface HelpBubbleProps {
 }
 
 const COMPOSER_TAB = "message";
+/** How long after the last keystroke the composer's words are saved (AUDIT 111 A-7876: ≤ 500 ms). */
+const DRAFT_SAVE_DELAY_MS = 300;
 const PHONE_MAX = "639.98px";
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]';
 
@@ -248,8 +250,8 @@ function HelpBubbleSession({
 
   /* ─── composer state: kept here, so the words and an in-flight send survive the panel closing ─── */
 
-  // A send the app never answered (a closed tab, an unmount): the words come back, so sending them again is the
-  // same message and not a second one.
+  // The words last typed (saved as they are typed) or a send the app never answered (a closed tab, an unmount): they
+  // come back. Sending unchanged words again is the same message and not a second one.
   const [saved] = React.useState(() => readSendDraft(appSlug, userId));
   const [body, setBody] = React.useState(saved?.text ?? "");
   const defaultCategory = cats[0]?.value;
@@ -267,6 +269,54 @@ function HelpBubbleSession({
   const screenshot = useScreenshot(uploadScreenshot, copy, HELP_BUBBLE_SEND_TIMEOUT_MS);
   const sendRef = React.useRef(send);
   sendRef.current = send;
+
+  /* ─── the draft, saved as it is typed (AUDIT 111 A-7876): debounced, and at once on close, pagehide and unmount ─── */
+  const hasCategories = cats.length > 0;
+  const wordsRef = React.useRef<SendDraft>({ text: body });
+  wordsRef.current = hasCategories && category !== undefined ? { text: body, category } : { text: body };
+  const signature = (d: SendDraft) => `${d.text}\u0000${d.category ?? ""}`;
+  const lastSavedRef = React.useRef(signature(wordsRef.current));
+  const saveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushDraft = React.useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const words = wordsRef.current;
+    const sig = signature(words);
+    if (sig === lastSavedRef.current) return;
+    lastSavedRef.current = sig;
+    try {
+      saveSendDraft(appSlug, userId, words);
+    } catch (err) {
+      console.error("[rello-ui.help-bubble] the draft couldn't be saved", { appSlug, err });
+    }
+  }, [appSlug, userId]);
+  React.useEffect(() => {
+    if (saveTimerRef.current !== null) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      flushDraft();
+    }, DRAFT_SAVE_DELAY_MS);
+    return () => {
+      if (saveTimerRef.current !== null) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [body, category, flushDraft]);
+  React.useEffect(() => {
+    window.addEventListener("pagehide", flushDraft);
+    return () => {
+      window.removeEventListener("pagehide", flushDraft);
+      flushDraft();
+    };
+  }, [flushDraft]);
+  const wasOpenRef = React.useRef(isOpen);
+  React.useEffect(() => {
+    if (wasOpenRef.current && !isOpen) flushDraft();
+    wasOpenRef.current = isOpen;
+  }, [isOpen, flushDraft]);
   const formatRef = React.useRef(formatTicketNumber);
   formatRef.current = formatTicketNumber;
 
@@ -339,17 +389,23 @@ function HelpBubbleSession({
       };
       const result = await runHelpBubbleSend(sendRef.current, draft, HELP_BUBBLE_SEND_TIMEOUT_MS, lifetime.signal);
       if (result.ok) {
-        clearSendIntent(appSlug, userId);
+        // Clear only the words that were sent (A-7877): newer words typed while it waited stay, saved, with no id.
+        const sent: SendDraft = chosen !== undefined ? { text: description, category: chosen } : { text: description };
+        const current = wordsRef.current;
+        const cleared = settleSendIntent(appSlug, userId, sent, current);
+        lastSavedRef.current = cleared ? signature({ text: "" }) : signature(current);
         if (!alive()) return;
-        setBody("");
-        setCategory(defaultCategory);
+        if (cleared) {
+          setBody("");
+          setCategory(defaultCategory);
+        }
         screenshot.clear();
         const words = { ticket: displayTicket(result.ticketNumber), email: typeof userEmail === "string" ? userEmail : null };
         setSentLine(wordsOf(copy.sent, HELP_BUBBLE_DEFAULT_COPY.sent, words, "sent"));
         return;
       }
       const failure = helpBubbleFailure(result.failure, copy);
-      if (failure.clearIntent) clearSendIntent(appSlug, userId);
+      if (failure.clearIntent) dropSendIntent(appSlug, userId);
       if (!alive()) return;
       setError(failure.message);
       setScreenshotFailed(failure.screenshotFailed);

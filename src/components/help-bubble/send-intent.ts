@@ -7,7 +7,11 @@
  * screenshot added or swapped, are a different message and get a new id: a replayed answer must never stand in for
  * something that wasn't sent.
  *
- * When storage is unavailable (private window, blocked site data), or the user isn't known yet, the id is held in
+ * The words in the composer are kept under the same key as they are typed (PFP GATEWAY 1703, AUDIT 111 A-7876), apart
+ * from the id: a reload brings back what is in the box now, while the id stays bound to the words it was made for.
+ * Changed words get a new id at the next send; unchanged words after a failure keep theirs.
+ *
+ * When storage is unavailable (private window, blocked site data), or the user isn't known yet, everything is held in
  * memory for this page only: a draft is never stored where another person on this browser could be shown it.
  *
  * Internal: exported from neither entry.
@@ -19,9 +23,16 @@ export interface SendDraft {
   screenshot?: string;
 }
 
-interface Stored {
+/** A send the app never answered: its id, and the words it was made for. */
+interface Intent {
   id: string;
   draft: SendDraft;
+}
+
+interface Stored {
+  /** The words in the composer now (no screenshot: a file can't come back after a reload). */
+  draft: SendDraft;
+  intent: Intent | null;
 }
 
 const PREFIX = "rello-ui.help-bubble.send.";
@@ -44,15 +55,43 @@ function read(key: string, userId: string | null): Stored | null {
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return null;
-    const value = JSON.parse(raw) as Partial<Stored> | null;
-    return typeof value?.id === "string" && typeof value.draft?.text === "string" ? (value as Stored) : null;
+    return parseStored(JSON.parse(raw));
   } catch (err) {
     console.warn("[rello-ui.help-bubble.send-intent] the saved draft couldn't be read", { key, err });
     return null;
   }
 }
 
+const isDraft = (v: unknown): v is SendDraft =>
+  typeof v === "object" && v !== null && typeof (v as SendDraft).text === "string";
+
+/** The stored value, or null if it isn't one. Also reads the first shape (`{ id, draft }`, the sent words). */
+function parseStored(value: unknown): Stored | null {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as { id?: unknown; draft?: unknown; intent?: unknown };
+  if (!isDraft(v.draft)) return null;
+  if (typeof v.id === "string") return { draft: v.draft, intent: { id: v.id, draft: v.draft } };
+  const i = v.intent as { id?: unknown; draft?: unknown } | null | undefined;
+  const intent = i && typeof i.id === "string" && isDraft(i.draft) ? { id: i.id, draft: i.draft } : null;
+  return { draft: v.draft, intent };
+}
+
+function remove(key: string, userId: string | null): void {
+  memory.delete(key);
+  if (!persists(userId)) return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch (err) {
+    console.warn("[rello-ui.help-bubble.send-intent] the saved draft couldn't be cleared", { key, err });
+  }
+}
+
+/** Nothing worth keeping (no words and no unanswered send) is removed rather than written. */
 function write(key: string, userId: string | null, value: Stored): void {
+  if (value.draft.text.trim() === "" && value.intent === null) {
+    remove(key, userId);
+    return;
+  }
   memory.set(key, value);
   if (!persists(userId)) return;
   try {
@@ -61,6 +100,8 @@ function write(key: string, userId: string | null, value: Stored): void {
     console.warn("[rello-ui.help-bubble.send-intent] the draft couldn't be saved in this browser", { key, err });
   }
 }
+
+const wordsOnly = (d: SendDraft): SendDraft => (d.category === undefined ? { text: d.text } : { text: d.text, category: d.category });
 
 /** Same words, same choices, and no screenshot that the first try didn't have. Removing a screenshot keeps the id. */
 const sameMessage = (a: SendDraft, b: SendDraft) =>
@@ -79,29 +120,55 @@ function newId(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
+/** The id for a send of `draft`: the unanswered one's when the words are the same, otherwise a new one. */
 export function sendIntentId(appSlug: string, userId: string | null, draft: SendDraft): string {
   const key = sendIntentKey(appSlug, userId);
   const held = read(key, userId);
-  if (held && sameMessage(held.draft, draft)) return held.id;
+  if (held?.intent && sameMessage(held.intent.draft, draft)) {
+    write(key, userId, { draft: wordsOnly(draft), intent: held.intent });
+    return held.intent.id;
+  }
   const id = newId();
-  write(key, userId, { id, draft });
+  write(key, userId, { draft: wordsOnly(draft), intent: { id, draft } });
   return id;
 }
 
-/** The words of a send the app never answered, to put back in the composer. */
+/** Save the words in the composer now. The unanswered send's id, if any, is kept with the words it was made for. */
+export function saveSendDraft(appSlug: string, userId: string | null, draft: SendDraft): void {
+  const key = sendIntentKey(appSlug, userId);
+  write(key, userId, { draft: wordsOnly(draft), intent: read(key, userId)?.intent ?? null });
+}
+
+/** The words to put back in the composer: the last ones typed (or sent and never answered). */
 export function readSendDraft(appSlug: string, userId: string | null): SendDraft | null {
   return read(sendIntentKey(appSlug, userId), userId)?.draft ?? null;
 }
 
-export function clearSendIntent(appSlug: string, userId: string | null): void {
+/**
+ * The app answered `sent`. Its id is done. When the composer still holds the same words (`current`), everything goes;
+ * newer words typed while it waited stay saved, with no id (sending them is a new message). Returns true when the
+ * words were cleared.
+ */
+export function settleSendIntent(appSlug: string, userId: string | null, sent: SendDraft, current: SendDraft): boolean {
   const key = sendIntentKey(appSlug, userId);
-  memory.delete(key);
-  if (!persists(userId)) return;
-  try {
-    window.localStorage.removeItem(key);
-  } catch (err) {
-    console.warn("[rello-ui.help-bubble.send-intent] the saved draft couldn't be cleared", { key, err });
+  if (current.text.trim() === sent.text.trim() && current.category === sent.category) {
+    remove(key, userId);
+    return true;
   }
+  write(key, userId, { draft: wordsOnly(current), intent: null });
+  return false;
+}
+
+/** Forget the id but keep the words (the app said the id was used for other words: the next try is new). */
+export function dropSendIntent(appSlug: string, userId: string | null): void {
+  const key = sendIntentKey(appSlug, userId);
+  const held = read(key, userId);
+  if (held) write(key, userId, { draft: held.draft, intent: null });
+}
+
+/** Forget everything kept for this app and user. */
+export function clearSendIntent(appSlug: string, userId: string | null): void {
+  remove(sendIntentKey(appSlug, userId), userId);
 }
 
 /** Test seam: forget what this page holds in memory, as a closed tab would. */

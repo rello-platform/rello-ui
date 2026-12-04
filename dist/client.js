@@ -12530,9 +12530,9 @@ import { ChatBubble, SendDiagonal as SendDiagonal2, Xmark as Xmark6 } from "icon
 var HELP_BUBBLE_CODES = {
   /** The hub refused the message itself (400/413/422): change it and try again. */
   REFUSED: "REFUSED",
-  /** Support can't be reached (5xx, 429, a key problem): the words stay, try later. */
+  /** The app can't reach support right now (a key problem, or the hub refusing the app's key): the words stay, try later. */
   UNAVAILABLE: "UNAVAILABLE",
-  /** The outcome isn't known (timeout, network): the retry is a replay. */
+  /** The outcome isn't known (5xx, 429, network or timeout): the safe retry, a replay that is never a second message. */
   UNCONFIRMED: "UNCONFIRMED",
   /** The server refused this id for these words: the next try is a new message. */
   REQUEST_ID_REUSED: "REQUEST_ID_REUSED",
@@ -12649,14 +12649,36 @@ function read(key, userId) {
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return null;
-    const value = JSON.parse(raw);
-    return typeof value?.id === "string" && typeof value.draft?.text === "string" ? value : null;
+    return parseStored(JSON.parse(raw));
   } catch (err) {
     console.warn("[rello-ui.help-bubble.send-intent] the saved draft couldn't be read", { key, err });
     return null;
   }
 }
+var isDraft = (v) => typeof v === "object" && v !== null && typeof v.text === "string";
+function parseStored(value) {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value;
+  if (!isDraft(v.draft)) return null;
+  if (typeof v.id === "string") return { draft: v.draft, intent: { id: v.id, draft: v.draft } };
+  const i = v.intent;
+  const intent = i && typeof i.id === "string" && isDraft(i.draft) ? { id: i.id, draft: i.draft } : null;
+  return { draft: v.draft, intent };
+}
+function remove(key, userId) {
+  memory.delete(key);
+  if (!persists(userId)) return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch (err) {
+    console.warn("[rello-ui.help-bubble.send-intent] the saved draft couldn't be cleared", { key, err });
+  }
+}
 function write(key, userId, value) {
+  if (value.draft.text.trim() === "" && value.intent === null) {
+    remove(key, userId);
+    return;
+  }
   memory.set(key, value);
   if (!persists(userId)) return;
   try {
@@ -12665,6 +12687,7 @@ function write(key, userId, value) {
     console.warn("[rello-ui.help-bubble.send-intent] the draft couldn't be saved in this browser", { key, err });
   }
 }
+var wordsOnly = (d) => d.category === void 0 ? { text: d.text } : { text: d.text, category: d.category };
 var sameMessage = (a, b) => a.text === b.text && a.category === b.category && (b.screenshot === void 0 || b.screenshot === a.screenshot);
 function newId() {
   const c = globalThis.crypto;
@@ -12680,23 +12703,34 @@ function newId() {
 function sendIntentId(appSlug, userId, draft) {
   const key = sendIntentKey(appSlug, userId);
   const held = read(key, userId);
-  if (held && sameMessage(held.draft, draft)) return held.id;
+  if (held?.intent && sameMessage(held.intent.draft, draft)) {
+    write(key, userId, { draft: wordsOnly(draft), intent: held.intent });
+    return held.intent.id;
+  }
   const id = newId();
-  write(key, userId, { id, draft });
+  write(key, userId, { draft: wordsOnly(draft), intent: { id, draft } });
   return id;
+}
+function saveSendDraft(appSlug, userId, draft) {
+  const key = sendIntentKey(appSlug, userId);
+  write(key, userId, { draft: wordsOnly(draft), intent: read(key, userId)?.intent ?? null });
 }
 function readSendDraft(appSlug, userId) {
   return read(sendIntentKey(appSlug, userId), userId)?.draft ?? null;
 }
-function clearSendIntent(appSlug, userId) {
+function settleSendIntent(appSlug, userId, sent, current) {
   const key = sendIntentKey(appSlug, userId);
-  memory.delete(key);
-  if (!persists(userId)) return;
-  try {
-    window.localStorage.removeItem(key);
-  } catch (err) {
-    console.warn("[rello-ui.help-bubble.send-intent] the saved draft couldn't be cleared", { key, err });
+  if (current.text.trim() === sent.text.trim() && current.category === sent.category) {
+    remove(key, userId);
+    return true;
   }
+  write(key, userId, { draft: wordsOnly(current), intent: null });
+  return false;
+}
+function dropSendIntent(appSlug, userId) {
+  const key = sendIntentKey(appSlug, userId);
+  const held = read(key, userId);
+  if (held) write(key, userId, { draft: held.draft, intent: null });
 }
 
 // src/components/help-bubble/send.ts
@@ -12824,6 +12858,7 @@ function useScreenshot(uploadFn, copy, timeoutMs) {
 // src/components/help-bubble/HelpBubble.tsx
 import { Fragment as Fragment16, jsx as jsx87, jsxs as jsxs68 } from "react/jsx-runtime";
 var COMPOSER_TAB = "message";
+var DRAFT_SAVE_DELAY_MS = 300;
 var PHONE_MAX = "639.98px";
 var FOCUSABLE4 = "button, [href], input, select, textarea, [tabindex]";
 function focusableIn(node) {
@@ -12977,6 +13012,52 @@ function HelpBubbleSession({
   const screenshot = useScreenshot(uploadScreenshot, copy, HELP_BUBBLE_SEND_TIMEOUT_MS);
   const sendRef = React50.useRef(send);
   sendRef.current = send;
+  const hasCategories = cats.length > 0;
+  const wordsRef = React50.useRef({ text: body });
+  wordsRef.current = hasCategories && category !== void 0 ? { text: body, category } : { text: body };
+  const signature = (d) => `${d.text}\0${d.category ?? ""}`;
+  const lastSavedRef = React50.useRef(signature(wordsRef.current));
+  const saveTimerRef = React50.useRef(null);
+  const flushDraft = React50.useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const words = wordsRef.current;
+    const sig = signature(words);
+    if (sig === lastSavedRef.current) return;
+    lastSavedRef.current = sig;
+    try {
+      saveSendDraft(appSlug, userId, words);
+    } catch (err) {
+      console.error("[rello-ui.help-bubble] the draft couldn't be saved", { appSlug, err });
+    }
+  }, [appSlug, userId]);
+  React50.useEffect(() => {
+    if (saveTimerRef.current !== null) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      flushDraft();
+    }, DRAFT_SAVE_DELAY_MS);
+    return () => {
+      if (saveTimerRef.current !== null) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [body, category, flushDraft]);
+  React50.useEffect(() => {
+    window.addEventListener("pagehide", flushDraft);
+    return () => {
+      window.removeEventListener("pagehide", flushDraft);
+      flushDraft();
+    };
+  }, [flushDraft]);
+  const wasOpenRef = React50.useRef(isOpen);
+  React50.useEffect(() => {
+    if (wasOpenRef.current && !isOpen) flushDraft();
+    wasOpenRef.current = isOpen;
+  }, [isOpen, flushDraft]);
   const formatRef = React50.useRef(formatTicketNumber);
   formatRef.current = formatTicketNumber;
   const lifetimeRef = React50.useRef(null);
@@ -13045,17 +13126,22 @@ function HelpBubbleSession({
       };
       const result = await runHelpBubbleSend(sendRef.current, draft, HELP_BUBBLE_SEND_TIMEOUT_MS, lifetime.signal);
       if (result.ok) {
-        clearSendIntent(appSlug, userId);
+        const sent = chosen !== void 0 ? { text: description, category: chosen } : { text: description };
+        const current = wordsRef.current;
+        const cleared = settleSendIntent(appSlug, userId, sent, current);
+        lastSavedRef.current = cleared ? signature({ text: "" }) : signature(current);
         if (!alive()) return;
-        setBody("");
-        setCategory(defaultCategory);
+        if (cleared) {
+          setBody("");
+          setCategory(defaultCategory);
+        }
         screenshot.clear();
         const words = { ticket: displayTicket(result.ticketNumber), email: typeof userEmail === "string" ? userEmail : null };
         setSentLine(wordsOf(copy.sent, HELP_BUBBLE_DEFAULT_COPY.sent, words, "sent"));
         return;
       }
       const failure = helpBubbleFailure(result.failure, copy);
-      if (failure.clearIntent) clearSendIntent(appSlug, userId);
+      if (failure.clearIntent) dropSendIntent(appSlug, userId);
       if (!alive()) return;
       setError(failure.message);
       setScreenshotFailed(failure.screenshotFailed);

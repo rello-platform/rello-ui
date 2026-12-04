@@ -574,9 +574,9 @@ interface HelpBubbleCopy {
 declare const HELP_BUBBLE_CODES: {
     /** The hub refused the message itself (400/413/422): change it and try again. */
     readonly REFUSED: "REFUSED";
-    /** Support can't be reached (5xx, 429, a key problem): the words stay, try later. */
+    /** The app can't reach support right now (a key problem, or the hub refusing the app's key): the words stay, try later. */
     readonly UNAVAILABLE: "UNAVAILABLE";
-    /** The outcome isn't known (timeout, network): the retry is a replay. */
+    /** The outcome isn't known (5xx, 429, network or timeout): the safe retry, a replay that is never a second message. */
     readonly UNCONFIRMED: "UNCONFIRMED";
     /** The server refused this id for these words: the next try is a new message. */
     readonly REQUEST_ID_REUSED: "REQUEST_ID_REUSED";
