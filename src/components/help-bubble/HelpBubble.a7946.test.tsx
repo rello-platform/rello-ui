@@ -74,7 +74,7 @@ async function earlierDraftAfterAFailedSend(code: string) {
 }
 
 /** After the ending: a reload shows "earlier draft", and sending it carries a NEW id. */
-async function reloadShowsEarlierAndSendsANewId(send: ReturnType<typeof vi.fn>) {
+async function reloadShowsEarlierAndSendsANewId(send: ReturnType<typeof vi.fn<SendFn>>) {
   forgetSendIntentMemory();
   const view = render(bubble({ send }));
   open();
