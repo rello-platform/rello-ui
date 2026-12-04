@@ -13017,6 +13017,9 @@ function HelpBubbleSession({
   wordsRef.current = hasCategories && category !== void 0 ? { text: body, category } : { text: body };
   const signature = (d) => `${d.text}\0${d.category ?? ""}`;
   const lastSavedRef = React50.useRef(signature(wordsRef.current));
+  const markStored = React50.useCallback(() => {
+    lastSavedRef.current = signature(readSendDraft(appSlug, userId) ?? { text: "" });
+  }, [appSlug, userId]);
   const saveTimerRef = React50.useRef(null);
   const flushDraft = React50.useCallback(() => {
     if (saveTimerRef.current !== null) {
@@ -13104,6 +13107,7 @@ function HelpBubbleSession({
         category: chosen,
         screenshot: attach ? screenshot.signature : void 0
       });
+      markStored();
       let screenshotKey = null;
       if (attach) {
         setProgress(copy.screenshotUploading);
@@ -13129,7 +13133,7 @@ function HelpBubbleSession({
         const sent = chosen !== void 0 ? { text: description, category: chosen } : { text: description };
         const current = wordsRef.current;
         const cleared = settleSendIntent(appSlug, userId, sent, current);
-        lastSavedRef.current = cleared ? signature({ text: "" }) : signature(current);
+        markStored();
         if (!alive()) return;
         if (cleared) {
           setBody("");
@@ -13141,7 +13145,10 @@ function HelpBubbleSession({
         return;
       }
       const failure = helpBubbleFailure(result.failure, copy);
-      if (failure.clearIntent) dropSendIntent(appSlug, userId);
+      if (failure.clearIntent) {
+        dropSendIntent(appSlug, userId);
+        markStored();
+      }
       if (!alive()) return;
       setError(failure.message);
       setScreenshotFailed(failure.screenshotFailed);

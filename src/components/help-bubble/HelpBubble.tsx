@@ -275,7 +275,18 @@ function HelpBubbleSession({
   const wordsRef = React.useRef<SendDraft>({ text: body });
   wordsRef.current = hasCategories && category !== undefined ? { text: body, category } : { text: body };
   const signature = (d: SendDraft) => `${d.text}\u0000${d.category ?? ""}`;
+  /** What the store holds now, as far as a flush is concerned: a flush whose words match it writes nothing. */
   const lastSavedRef = React.useRef(signature(wordsRef.current));
+  /**
+   * AUDIT 111 A-7946: set the marker from what the store holds after a write, read back rather than assumed, so a flush
+   * skips only when the words in the box are the stored ones. Called after every write that isn't the autosave's own
+   * (which sets the marker to exactly what it writes): Send (`sendIntentId` stores the sent words), a success
+   * (`settleSendIntent`) and REQUEST_ID_REUSED (`dropSendIntent`). Without it, words edited back to an earlier autosave
+   * after a failed send matched a stale marker, and pagehide, close, unmount and the debounce all skipped them.
+   */
+  const markStored = React.useCallback(() => {
+    lastSavedRef.current = signature(readSendDraft(appSlug, userId) ?? { text: "" });
+  }, [appSlug, userId]);
   const saveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const flushDraft = React.useCallback(() => {
     if (saveTimerRef.current !== null) {
@@ -367,6 +378,7 @@ function HelpBubbleSession({
         category: chosen,
         screenshot: attach ? screenshot.signature : undefined,
       });
+      markStored();
       let screenshotKey: string | null = null;
       if (attach) {
         setProgress(copy.screenshotUploading);
@@ -393,7 +405,7 @@ function HelpBubbleSession({
         const sent: SendDraft = chosen !== undefined ? { text: description, category: chosen } : { text: description };
         const current = wordsRef.current;
         const cleared = settleSendIntent(appSlug, userId, sent, current);
-        lastSavedRef.current = cleared ? signature({ text: "" }) : signature(current);
+        markStored();
         if (!alive()) return;
         if (cleared) {
           setBody("");
@@ -405,7 +417,10 @@ function HelpBubbleSession({
         return;
       }
       const failure = helpBubbleFailure(result.failure, copy);
-      if (failure.clearIntent) dropSendIntent(appSlug, userId);
+      if (failure.clearIntent) {
+        dropSendIntent(appSlug, userId);
+        markStored();
+      }
       if (!alive()) return;
       setError(failure.message);
       setScreenshotFailed(failure.screenshotFailed);
