@@ -411,6 +411,163 @@ function nextSetupStep(steps, state) {
   return required ? required.id : null;
 }
 
+// node_modules/@rello-platform/slugs/dist/index.js
+var APP_SLUGS = [
+  "arive",
+  "rello",
+  "harvest-home",
+  "home-ready",
+  "home-stretch",
+  "home-scout",
+  "market-intel",
+  "newsletter-studio",
+  "the-oven",
+  "the-drumbeat",
+  "open-house-hub",
+  "pathfinder-pro",
+  // prequal-pro: consumer-facing pre-qualification app (its own repo,
+  // PreQual-Pro). Emits document-upload / signal traffic to Rello with
+  // sourceApp "prequal-pro" / "PREQUAL_PRO". Added v0.8.0 (C-49) — it had a
+  // Rello App row and emitters but was missing from this registry, which forced
+  // Rello's document-upload receiver to hand-roll a bridge for it (A-107).
+  "prequal-pro"
+];
+var ENGINE_SLUGS = [
+  "milo-engine",
+  "content-engine",
+  "property-engine",
+  "journey-engine",
+  "report-engine",
+  "drumbeat-video-engine",
+  "tracking-engine"
+];
+var PLATFORM_SLUGS = [...APP_SLUGS, ...ENGINE_SLUGS];
+var CANONICAL_SET = new Set(PLATFORM_SLUGS);
+var FEATURE_SLUGS = [
+  "pfp-rates",
+  "pfp-full",
+  "check-your-rate",
+  "refi-radar",
+  "pfp-signature"
+];
+var FEATURE_SET = new Set(FEATURE_SLUGS);
+var PLATFORM_BRAND = Object.freeze({
+  name: "Rallyroo",
+  domain: "hellorallyroo.com",
+  appUrl: "https://hellorallyroo.com",
+  supportEmail: "support@hellorallyroo.com",
+  logoUrl: "https://hellorallyroo.com/email/logos/rallyroo.png",
+  legacyName: "Rello"
+});
+
+// src/lib/help-bubble.ts
+var HELP_BUBBLE_CODES = {
+  /** The hub refused the message itself (400/413/422): change it and try again. */
+  REFUSED: "REFUSED",
+  /** The app can't reach support right now (a key problem, or the hub refusing the app's key): the words stay, try later. */
+  UNAVAILABLE: "UNAVAILABLE",
+  /** The outcome isn't known (5xx, 429, network or timeout): the safe retry, a replay that is never a second message. */
+  UNCONFIRMED: "UNCONFIRMED",
+  /** The server refused this id for these words: the next try is a new message. */
+  REQUEST_ID_REUSED: "REQUEST_ID_REUSED",
+  /** The screenshot was refused: sending without it is the way through. */
+  SCREENSHOT_REFUSED: "SCREENSHOT_REFUSED"
+};
+var HELP_BUBBLE_SEND_TIMEOUT_MS = 6e4;
+var SCREENSHOT_TYPES = ["image/png", "image/jpeg", "image/webp"];
+var HELP_BUBBLE_SCREENSHOT_ACCEPT = SCREENSHOT_TYPES.join(",");
+var HELP_BUBBLE_SCREENSHOT_MAX_BYTES = 5 * 1024 * 1024;
+var SUPPORT = `${PLATFORM_BRAND.name} Support`;
+var filled = (v) => typeof v === "string" && v.trim() !== "";
+var HELP_BUBBLE_DEFAULT_COPY = Object.freeze({
+  launcherLabel: "Open help and support",
+  launcherLabelUnread: (count) => `Open help and support, ${count} unread`,
+  title: "Help",
+  intro: `Send us a message. ${SUPPORT} will answer you by email.`,
+  closeLabel: "Close help",
+  tabsLabel: "Help sections",
+  composerTab: "Messages",
+  messageLabel: "Your message",
+  categoryLabel: "Ticket category",
+  placeholder: "What's on your mind?",
+  send: "Send",
+  sending: "Sending\u2026",
+  sendingStatus: "Sending your message\u2026",
+  sent: ({ ticket, email }) => [
+    "We got your message.",
+    filled(ticket) ? `Your ticket number is #${ticket.trim()}.` : null,
+    filled(email) ? `${SUPPORT} will answer you at ${email.trim()}.` : `${SUPPORT} will answer you by email.`
+  ].filter(Boolean).join(" "),
+  empty: "Type a message first.",
+  retry: "Try again",
+  unconfirmed: "We couldn't confirm your message was sent. Check your connection, then try again. It won't be sent twice.",
+  refused: "This message couldn't be sent. Shorten or change it, then try again.",
+  unavailable: "Support can't be reached right now. Your message is saved here; try again in a minute.",
+  screenshotAdd: "Add a screenshot (optional)",
+  screenshotRemove: "Remove screenshot",
+  screenshotAlt: "Screenshot to attach",
+  screenshotFileLabel: "Screenshot file",
+  screenshotUploading: "Uploading the screenshot\u2026",
+  screenshotFailed: "The screenshot didn't upload. Try again, or send your message without it.",
+  sendWithoutScreenshot: "Send without the screenshot",
+  screenshotWrongType: "The screenshot must be a PNG, JPEG or WebP image.",
+  screenshotEmpty: "The screenshot file is empty.",
+  screenshotTooLarge: "The screenshot must be 5 MB or smaller."
+});
+function resolveHelpBubbleCopy(overrides) {
+  if (!overrides || typeof overrides !== "object") return HELP_BUBBLE_DEFAULT_COPY;
+  const out = { ...HELP_BUBBLE_DEFAULT_COPY };
+  for (const key of Object.keys(HELP_BUBBLE_DEFAULT_COPY)) {
+    const value = overrides[key];
+    const fallback = HELP_BUBBLE_DEFAULT_COPY[key];
+    if (typeof fallback === "function" ? typeof value === "function" : filled(value)) out[key] = value;
+  }
+  return out;
+}
+function helpBubbleScreenshotProblem(contentType, sizeBytes, copy = HELP_BUBBLE_DEFAULT_COPY) {
+  if (typeof contentType !== "string" || !SCREENSHOT_TYPES.includes(contentType)) return copy.screenshotWrongType;
+  if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) return copy.screenshotEmpty;
+  if (sizeBytes > HELP_BUBBLE_SCREENSHOT_MAX_BYTES) return copy.screenshotTooLarge;
+  return null;
+}
+function helpBubbleFailure(result, copy) {
+  const unconfirmed = { message: copy.unconfirmed, clearIntent: false, screenshotFailed: false };
+  if (!result || typeof result !== "object" || result.ok !== false) return unconfirmed;
+  const { error, code } = result;
+  const byCode = code === HELP_BUBBLE_CODES.REFUSED ? copy.refused : code === HELP_BUBBLE_CODES.UNAVAILABLE ? copy.unavailable : copy.unconfirmed;
+  return {
+    message: filled(error) ? error.trim() : byCode,
+    clearIntent: code === HELP_BUBBLE_CODES.REQUEST_ID_REUSED,
+    screenshotFailed: code === HELP_BUBBLE_CODES.SCREENSHOT_REFUSED
+  };
+}
+var HELP_BUBBLE_CORNER_MARGIN = 16;
+var HELP_BUBBLE_CORNER_GAP = 12;
+var HELP_BUBBLE_LAUNCHER_SIZE = 56;
+var finitePositive = (n) => typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0;
+function helpBubbleCornerPlacement(input) {
+  const M = HELP_BUBBLE_CORNER_MARGIN;
+  const G = HELP_BUBBLE_CORNER_GAP;
+  const S = HELP_BUBBLE_LAUNCHER_SIZE;
+  const lift = M + finitePositive(input.bottomOffset);
+  const rest = {
+    bottom: `calc(env(safe-area-inset-bottom, 0px) + ${lift}px)`,
+    right: `max(${M}px, calc(env(safe-area-inset-right, 0px) + ${M}px))`
+  };
+  const o = input.occupant;
+  const fromBottom = finitePositive(o?.fromBottom);
+  const fromRight = finitePositive(o?.fromRight);
+  if (!o || fromBottom === 0) return { ...rest, stack: "rest" };
+  const vh = finitePositive(input.viewportHeight);
+  const vw = finitePositive(input.viewportWidth);
+  const above = fromBottom + G;
+  if (lift >= above) return { ...rest, stack: "rest" };
+  if (vh === 0 || above + S + M <= vh) return { bottom: `${above}px`, right: rest.right, stack: "above" };
+  const beside = fromRight + G;
+  if (fromRight > 0 && beside + S + M <= vw) return { bottom: rest.bottom, right: `${beside}px`, stack: "beside" };
+  return { bottom: `${Math.max(lift, vh - S - M)}px`, right: rest.right, stack: "overlap" };
+}
+
 // src/lib/split-handle.ts
 var SPLIT_HANDLE_DEFAULTS = Object.freeze({ min: 35, max: 75, step: 2, defaultValue: 58 });
 var finite = (v) => typeof v === "number" && Number.isFinite(v);
@@ -430,6 +587,11 @@ function clampSplitValue(value, input = {}) {
 }
 export {
   DEFAULT_TEAM_COPY,
+  HELP_BUBBLE_CODES,
+  HELP_BUBBLE_DEFAULT_COPY,
+  HELP_BUBBLE_SCREENSHOT_ACCEPT,
+  HELP_BUBBLE_SCREENSHOT_MAX_BYTES,
+  HELP_BUBBLE_SEND_TIMEOUT_MS,
   SETUP_GUIDE_STATE_INITIAL,
   SPLIT_HANDLE_DEFAULTS,
   STAGES,
@@ -454,6 +616,9 @@ export {
   formatUsPhone,
   getTeamCopy,
   getTrialTimeRemaining,
+  helpBubbleCornerPlacement,
+  helpBubbleFailure,
+  helpBubbleScreenshotProblem,
   hexAlphaToPercent,
   isoDateToUs,
   nextSetupStep,
@@ -464,6 +629,7 @@ export {
   parseTrialEndsAt,
   parseUsDate,
   renderUpsellCopy,
+  resolveHelpBubbleCopy,
   resolveSplitBounds,
   sanitizeDecimal,
   setupMissingItems,

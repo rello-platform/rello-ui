@@ -4905,13 +4905,13 @@ function SegmentedProgress({
       ...props,
       children: Array.from({ length: total }).map((_, i) => {
         let color = "var(--neutral-200)";
-        let filled = 0;
+        let filled2 = 0;
         for (const seg of segments) {
-          if (i < filled + seg.value) {
+          if (i < filled2 + seg.value) {
             color = seg.color;
             break;
           }
-          filled += seg.value;
+          filled2 += seg.value;
         }
         const isFilled = i < segments.reduce((sum, s) => sum + s.value, 0);
         return /* @__PURE__ */ jsx41(
@@ -7867,9 +7867,9 @@ function TrialStartModal({
     let result;
     try {
       const raw = await onConfirmRef.current();
-      const read = readResult(raw);
-      if (read) {
-        result = read;
+      const read2 = readResult(raw);
+      if (read2) {
+        result = read2;
       } else {
         console.error("[TrialStartModal] onConfirm resolved with an unreadable trial-start result; showing the error state", {
           received: raw === null ? "null" : typeof raw
@@ -9915,6 +9915,58 @@ PercentInput.displayName = "PercentInput";
 import * as React46 from "react";
 import { createPortal } from "react-dom";
 
+// src/lib/corner-stack.ts
+var occupants = /* @__PURE__ */ new Map();
+var listeners = /* @__PURE__ */ new Set();
+var snapshot = null;
+function recompute() {
+  let top = null;
+  for (const o of occupants.values()) {
+    if (!top || o.fromBottom > top.fromBottom) top = o;
+  }
+  const same = top === snapshot || top !== null && snapshot !== null && top.fromBottom === snapshot.fromBottom && top.fromRight === snapshot.fromRight;
+  if (same) return;
+  snapshot = top ? { ...top } : null;
+  for (const l of Array.from(listeners)) {
+    try {
+      l();
+    } catch (err) {
+      console.error("[rello-ui.corner-stack] a listener threw", err);
+    }
+  }
+}
+function reportCornerOccupant(id, occupant) {
+  const usable = occupant !== null && Number.isFinite(occupant.fromBottom) && Number.isFinite(occupant.fromRight) && occupant.fromBottom > 0 && occupant.fromRight > 0;
+  if (usable) occupants.set(id, { fromBottom: occupant.fromBottom, fromRight: occupant.fromRight });
+  else occupants.delete(id);
+  recompute();
+}
+function subscribeCorner(listener) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+function cornerSnapshot() {
+  return snapshot;
+}
+function serverCornerSnapshot() {
+  return null;
+}
+function measureCornerOccupant(el) {
+  if (!el || typeof window === "undefined") return null;
+  try {
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return null;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+    return { fromBottom: vh - r.top, fromRight: vw - r.left };
+  } catch (err) {
+    console.error("[rello-ui.corner-stack] couldn't measure the corner widget", err);
+    return null;
+  }
+}
+
 // src/lib/setup-guide.ts
 function setupMissingItems(step) {
   const raw = step.missing;
@@ -10796,6 +10848,37 @@ function SetupGuide({
     scrollToTarget(el, isPhone ? "start" : "center");
     schedule.current();
   };
+  const cornerId = React46.useId();
+  const cornerShown = mounted && list.length > 0 && !hidden && (minimized || !docked);
+  useIsoLayoutEffect(() => {
+    if (!cornerShown || typeof window === "undefined") {
+      reportCornerOccupant(cornerId, null);
+      return void 0;
+    }
+    const pick = () => {
+      if (!minimized) return cardRef.current;
+      const pill = pillRef.current;
+      return pill?.closest("[data-setup-guide-pillbar]") ?? pill;
+    };
+    const measure2 = () => reportCornerOccupant(cornerId, measureCornerOccupant(pick()));
+    measure2();
+    const el = pick();
+    let observer = null;
+    if (el && typeof ResizeObserver !== "undefined") {
+      try {
+        observer = new ResizeObserver(measure2);
+        observer.observe(el);
+      } catch (err) {
+        console.error("[SetupGuide] could not watch the corner widget's size", { err });
+      }
+    }
+    window.addEventListener("resize", measure2);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure2);
+      reportCornerOccupant(cornerId, null);
+    };
+  }, [cornerShown, minimized, isPhone, docked, canCloseEarly, cornerId]);
   if (!mounted || list.length === 0 || typeof document === "undefined") return null;
   const total = list.length;
   const doneN = list.filter((s) => s.done === true).length;
@@ -11377,13 +11460,13 @@ function declared(type) {
   return t === "image/jpg" || t === "image/pjpeg" ? "image/jpeg" : t;
 }
 async function readHead(file) {
-  const part = file.slice(0, HEAD_BYTES);
-  if (typeof part.arrayBuffer === "function") return new Uint8Array(await part.arrayBuffer());
+  const part2 = file.slice(0, HEAD_BYTES);
+  if (typeof part2.arrayBuffer === "function") return new Uint8Array(await part2.arrayBuffer());
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(new Uint8Array(r.result));
     r.onerror = () => reject(r.error ?? new Error("The file couldn't be read."));
-    r.readAsArrayBuffer(part);
+    r.readAsArrayBuffer(part2);
   });
 }
 var isAbort = (e) => e?.name === "AbortError";
@@ -12437,6 +12520,897 @@ var BuilderTopCard = React49.forwardRef(function BuilderTopCard2({
   ] });
 });
 BuilderTopCard.displayName = "BuilderTopCard";
+
+// src/components/help-bubble/HelpBubble.tsx
+import * as React50 from "react";
+import { createPortal as createPortal2 } from "react-dom";
+import { ChatBubble, SendDiagonal as SendDiagonal2, Xmark as Xmark6 } from "iconoir-react";
+
+// src/lib/help-bubble.ts
+var HELP_BUBBLE_CODES = {
+  /** The hub refused the message itself (400/413/422): change it and try again. */
+  REFUSED: "REFUSED",
+  /** The app can't reach support right now (a key problem, or the hub refusing the app's key): the words stay, try later. */
+  UNAVAILABLE: "UNAVAILABLE",
+  /** The outcome isn't known (5xx, 429, network or timeout): the safe retry, a replay that is never a second message. */
+  UNCONFIRMED: "UNCONFIRMED",
+  /** The server refused this id for these words: the next try is a new message. */
+  REQUEST_ID_REUSED: "REQUEST_ID_REUSED",
+  /** The screenshot was refused: sending without it is the way through. */
+  SCREENSHOT_REFUSED: "SCREENSHOT_REFUSED"
+};
+var HELP_BUBBLE_SEND_TIMEOUT_MS = 6e4;
+var SCREENSHOT_TYPES = ["image/png", "image/jpeg", "image/webp"];
+var HELP_BUBBLE_SCREENSHOT_ACCEPT = SCREENSHOT_TYPES.join(",");
+var HELP_BUBBLE_SCREENSHOT_MAX_BYTES = 5 * 1024 * 1024;
+var SUPPORT = `${PLATFORM_BRAND.name} Support`;
+var filled = (v) => typeof v === "string" && v.trim() !== "";
+var HELP_BUBBLE_DEFAULT_COPY = Object.freeze({
+  launcherLabel: "Open help and support",
+  launcherLabelUnread: (count) => `Open help and support, ${count} unread`,
+  title: "Help",
+  intro: `Send us a message. ${SUPPORT} will answer you by email.`,
+  closeLabel: "Close help",
+  tabsLabel: "Help sections",
+  composerTab: "Messages",
+  messageLabel: "Your message",
+  categoryLabel: "Ticket category",
+  placeholder: "What's on your mind?",
+  send: "Send",
+  sending: "Sending\u2026",
+  sendingStatus: "Sending your message\u2026",
+  sent: ({ ticket, email }) => [
+    "We got your message.",
+    filled(ticket) ? `Your ticket number is #${ticket.trim()}.` : null,
+    filled(email) ? `${SUPPORT} will answer you at ${email.trim()}.` : `${SUPPORT} will answer you by email.`
+  ].filter(Boolean).join(" "),
+  empty: "Type a message first.",
+  retry: "Try again",
+  unconfirmed: "We couldn't confirm your message was sent. Check your connection, then try again. It won't be sent twice.",
+  refused: "This message couldn't be sent. Shorten or change it, then try again.",
+  unavailable: "Support can't be reached right now. Your message is saved here; try again in a minute.",
+  screenshotAdd: "Add a screenshot (optional)",
+  screenshotRemove: "Remove screenshot",
+  screenshotAlt: "Screenshot to attach",
+  screenshotFileLabel: "Screenshot file",
+  screenshotUploading: "Uploading the screenshot\u2026",
+  screenshotFailed: "The screenshot didn't upload. Try again, or send your message without it.",
+  sendWithoutScreenshot: "Send without the screenshot",
+  screenshotWrongType: "The screenshot must be a PNG, JPEG or WebP image.",
+  screenshotEmpty: "The screenshot file is empty.",
+  screenshotTooLarge: "The screenshot must be 5 MB or smaller."
+});
+function resolveHelpBubbleCopy(overrides) {
+  if (!overrides || typeof overrides !== "object") return HELP_BUBBLE_DEFAULT_COPY;
+  const out = { ...HELP_BUBBLE_DEFAULT_COPY };
+  for (const key of Object.keys(HELP_BUBBLE_DEFAULT_COPY)) {
+    const value = overrides[key];
+    const fallback = HELP_BUBBLE_DEFAULT_COPY[key];
+    if (typeof fallback === "function" ? typeof value === "function" : filled(value)) out[key] = value;
+  }
+  return out;
+}
+function helpBubbleScreenshotProblem(contentType, sizeBytes, copy = HELP_BUBBLE_DEFAULT_COPY) {
+  if (typeof contentType !== "string" || !SCREENSHOT_TYPES.includes(contentType)) return copy.screenshotWrongType;
+  if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) return copy.screenshotEmpty;
+  if (sizeBytes > HELP_BUBBLE_SCREENSHOT_MAX_BYTES) return copy.screenshotTooLarge;
+  return null;
+}
+function helpBubbleFailure(result, copy) {
+  const unconfirmed = { message: copy.unconfirmed, clearIntent: false, screenshotFailed: false };
+  if (!result || typeof result !== "object" || result.ok !== false) return unconfirmed;
+  const { error, code } = result;
+  const byCode = code === HELP_BUBBLE_CODES.REFUSED ? copy.refused : code === HELP_BUBBLE_CODES.UNAVAILABLE ? copy.unavailable : copy.unconfirmed;
+  return {
+    message: filled(error) ? error.trim() : byCode,
+    clearIntent: code === HELP_BUBBLE_CODES.REQUEST_ID_REUSED,
+    screenshotFailed: code === HELP_BUBBLE_CODES.SCREENSHOT_REFUSED
+  };
+}
+var HELP_BUBBLE_CORNER_MARGIN = 16;
+var HELP_BUBBLE_CORNER_GAP = 12;
+var HELP_BUBBLE_LAUNCHER_SIZE = 56;
+var finitePositive = (n) => typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0;
+function helpBubbleCornerPlacement(input) {
+  const M = HELP_BUBBLE_CORNER_MARGIN;
+  const G = HELP_BUBBLE_CORNER_GAP;
+  const S = HELP_BUBBLE_LAUNCHER_SIZE;
+  const lift = M + finitePositive(input.bottomOffset);
+  const rest = {
+    bottom: `calc(env(safe-area-inset-bottom, 0px) + ${lift}px)`,
+    right: `max(${M}px, calc(env(safe-area-inset-right, 0px) + ${M}px))`
+  };
+  const o = input.occupant;
+  const fromBottom = finitePositive(o?.fromBottom);
+  const fromRight = finitePositive(o?.fromRight);
+  if (!o || fromBottom === 0) return { ...rest, stack: "rest" };
+  const vh = finitePositive(input.viewportHeight);
+  const vw = finitePositive(input.viewportWidth);
+  const above = fromBottom + G;
+  if (lift >= above) return { ...rest, stack: "rest" };
+  if (vh === 0 || above + S + M <= vh) return { bottom: `${above}px`, right: rest.right, stack: "above" };
+  const beside = fromRight + G;
+  if (fromRight > 0 && beside + S + M <= vw) return { bottom: rest.bottom, right: `${beside}px`, stack: "beside" };
+  return { bottom: `${Math.max(lift, vh - S - M)}px`, right: rest.right, stack: "overlap" };
+}
+
+// src/components/help-bubble/send-intent.ts
+var PREFIX = "rello-ui.help-bubble.send.";
+var memory = /* @__PURE__ */ new Map();
+var part = (v) => typeof v === "string" && v.trim() !== "" ? encodeURIComponent(v.trim()) : null;
+function sendIntentKey(appSlug, userId) {
+  return `${PREFIX}${part(appSlug) ?? "app"}.${part(userId) ?? "anon"}.new`;
+}
+var persists = (userId) => part(userId) !== null;
+function read(key, userId) {
+  const held = memory.get(key);
+  if (held) return held;
+  if (!persists(userId)) return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    return parseStored(JSON.parse(raw));
+  } catch (err) {
+    console.warn("[rello-ui.help-bubble.send-intent] the saved draft couldn't be read", { key, err });
+    return null;
+  }
+}
+var isDraft = (v) => typeof v === "object" && v !== null && typeof v.text === "string";
+function parseStored(value) {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value;
+  if (!isDraft(v.draft)) return null;
+  if (typeof v.id === "string") return { draft: v.draft, intent: { id: v.id, draft: v.draft } };
+  const i = v.intent;
+  const intent = i && typeof i.id === "string" && isDraft(i.draft) ? { id: i.id, draft: i.draft } : null;
+  return { draft: v.draft, intent };
+}
+function remove(key, userId) {
+  memory.delete(key);
+  if (!persists(userId)) return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch (err) {
+    console.warn("[rello-ui.help-bubble.send-intent] the saved draft couldn't be cleared", { key, err });
+  }
+}
+function write(key, userId, value) {
+  if (value.draft.text.trim() === "" && value.intent === null) {
+    remove(key, userId);
+    return;
+  }
+  memory.set(key, value);
+  if (!persists(userId)) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch (err) {
+    console.warn("[rello-ui.help-bubble.send-intent] the draft couldn't be saved in this browser", { key, err });
+  }
+}
+var wordsOnly = (d) => d.category === void 0 ? { text: d.text } : { text: d.text, category: d.category };
+var sameMessage = (a, b) => a.text === b.text && a.category === b.category && (b.screenshot === void 0 || b.screenshot === a.screenshot);
+function newId() {
+  const c = globalThis.crypto;
+  if (c && typeof c.randomUUID === "function") return c.randomUUID();
+  const b = new Uint8Array(16);
+  if (c && typeof c.getRandomValues === "function") c.getRandomValues(b);
+  else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+  b[6] = b[6] & 15 | 64;
+  b[8] = b[8] & 63 | 128;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+function sendIntentId(appSlug, userId, draft) {
+  const key = sendIntentKey(appSlug, userId);
+  const held = read(key, userId);
+  if (held?.intent && sameMessage(held.intent.draft, draft)) {
+    write(key, userId, { draft: wordsOnly(draft), intent: held.intent });
+    return held.intent.id;
+  }
+  const id = newId();
+  write(key, userId, { draft: wordsOnly(draft), intent: { id, draft } });
+  return id;
+}
+function saveSendDraft(appSlug, userId, draft) {
+  const key = sendIntentKey(appSlug, userId);
+  write(key, userId, { draft: wordsOnly(draft), intent: read(key, userId)?.intent ?? null });
+}
+function readSendDraft(appSlug, userId) {
+  return read(sendIntentKey(appSlug, userId), userId)?.draft ?? null;
+}
+function settleSendIntent(appSlug, userId, sent, current) {
+  const key = sendIntentKey(appSlug, userId);
+  if (current.text.trim() === sent.text.trim() && current.category === sent.category) {
+    remove(key, userId);
+    return true;
+  }
+  write(key, userId, { draft: wordsOnly(current), intent: null });
+  return false;
+}
+function dropSendIntent(appSlug, userId) {
+  const key = sendIntentKey(appSlug, userId);
+  const held = read(key, userId);
+  if (held) write(key, userId, { draft: held.draft, intent: null });
+}
+
+// src/components/help-bubble/send.ts
+async function runHelpBubbleSend(send, draft, timeoutMs, parent) {
+  const controller = new AbortController();
+  const onParentAbort = () => controller.abort();
+  if (parent.aborted) controller.abort();
+  else parent.addEventListener("abort", onParentAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const answer = await Promise.race([
+      Promise.resolve().then(() => send(draft, { signal: controller.signal })),
+      new Promise((_, reject) => {
+        if (controller.signal.aborted) reject(new Error("help bubble send aborted"));
+        controller.signal.addEventListener("abort", () => reject(new Error("help bubble send aborted")), { once: true });
+      })
+    ]);
+    if (answer && typeof answer === "object" && answer.ok === true) {
+      const n = answer.ticketNumber;
+      return { ok: true, ticketNumber: typeof n === "string" && n.trim() !== "" ? n.trim() : null };
+    }
+    if (!answer || typeof answer !== "object" || answer.ok !== false) {
+      console.error("[rello-ui.help-bubble.send] the app's send answered something unreadable", { clientRequestId: draft.clientRequestId });
+    }
+    return { ok: false, failure: answer };
+  } catch (err) {
+    console.error("[rello-ui.help-bubble.send] no answer", { clientRequestId: draft.clientRequestId, err });
+    return { ok: false, failure: err };
+  } finally {
+    clearTimeout(timer);
+    parent.removeEventListener("abort", onParentAbort);
+  }
+}
+
+// src/components/help-bubble/use-screenshot.ts
+import { useCallback as useCallback15, useEffect as useEffect20, useRef as useRef20, useState as useState22 } from "react";
+function useScreenshot(uploadFn, copy, timeoutMs) {
+  const [file, setFile] = useState22(null);
+  const [previewUrl, setPreviewUrl] = useState22(null);
+  const [problem, setProblem] = useState22(null);
+  const urlRef = useRef20(null);
+  const uploadedRef = useRef20(null);
+  const abortRef = useRef20(null);
+  const uploadFnRef = useRef20(uploadFn);
+  uploadFnRef.current = uploadFn;
+  const release = useCallback15(() => {
+    if (urlRef.current) {
+      try {
+        URL.revokeObjectURL(urlRef.current);
+      } catch (err) {
+        console.error("[rello-ui.help-bubble.screenshot] couldn't release the preview", err);
+      }
+      urlRef.current = null;
+    }
+  }, []);
+  useEffect20(
+    () => () => {
+      abortRef.current?.abort();
+      release();
+    },
+    [release]
+  );
+  const choose = useCallback15(
+    (next) => {
+      release();
+      uploadedRef.current = null;
+      const refusal = helpBubbleScreenshotProblem(next.type, next.size, copy);
+      setProblem(refusal);
+      if (refusal) {
+        setFile(null);
+        setPreviewUrl(null);
+        return;
+      }
+      try {
+        urlRef.current = URL.createObjectURL(next);
+      } catch (err) {
+        console.error("[rello-ui.help-bubble.screenshot] couldn't preview the file", err);
+        urlRef.current = null;
+      }
+      setFile(next);
+      setPreviewUrl(urlRef.current);
+    },
+    [release, copy]
+  );
+  const clear = useCallback15(() => {
+    abortRef.current?.abort();
+    release();
+    uploadedRef.current = null;
+    setFile(null);
+    setPreviewUrl(null);
+    setProblem(null);
+  }, [release]);
+  const upload = useCallback15(async () => {
+    const fn = uploadFnRef.current;
+    if (!file || !fn) return { ok: true, key: null };
+    if (uploadedRef.current?.file === file) return { ok: true, key: uploadedRef.current.key };
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const result = await Promise.race([
+        Promise.resolve().then(() => fn(file, { signal: controller.signal })),
+        new Promise((_, reject) => {
+          controller.signal.addEventListener("abort", () => reject(new Error("screenshot upload aborted")), { once: true });
+        })
+      ]);
+      if (result && typeof result === "object" && result.ok === true && typeof result.key === "string" && result.key !== "") {
+        uploadedRef.current = { file, key: result.key };
+        return { ok: true, key: result.key };
+      }
+      const error = result && typeof result === "object" && result.ok === false ? result.error : null;
+      return { ok: false, error: typeof error === "string" && error.trim() !== "" ? error.trim() : copy.screenshotFailed };
+    } catch (err) {
+      console.error("[rello-ui.help-bubble.screenshot] the upload failed", { name: file.name, err });
+      return { ok: false, error: copy.screenshotFailed };
+    } finally {
+      clearTimeout(timer);
+      if (abortRef.current === controller) abortRef.current = null;
+    }
+  }, [file, copy, timeoutMs]);
+  const signature = file ? `${file.name}:${file.size}:${file.lastModified}` : void 0;
+  return { file, previewUrl, problem, signature, choose, clear, upload };
+}
+
+// src/components/help-bubble/HelpBubble.tsx
+import { Fragment as Fragment16, jsx as jsx87, jsxs as jsxs68 } from "react/jsx-runtime";
+var COMPOSER_TAB = "message";
+var DRAFT_SAVE_DELAY_MS = 300;
+var PHONE_MAX = "639.98px";
+var FOCUSABLE4 = "button, [href], input, select, textarea, [tabindex]";
+function focusableIn(node) {
+  return Array.from(node.querySelectorAll(FOCUSABLE4)).filter(
+    (el) => el.tabIndex >= 0 && !el.disabled && !el.closest("[hidden]")
+  );
+}
+function readViewport() {
+  if (typeof window === "undefined") return { w: 0, h: 0 };
+  return { w: window.innerWidth || 0, h: window.innerHeight || 0 };
+}
+function collectContext() {
+  const out = {};
+  try {
+    const path = window.location.pathname;
+    if (typeof path === "string" && path !== "") out.pagePath = path;
+  } catch (err) {
+    console.warn("[rello-ui.help-bubble] the page path couldn't be read", err);
+  }
+  const { w, h } = readViewport();
+  if (w > 0 && h > 0) out.viewport = `${w}x${h}`;
+  try {
+    if (typeof navigator !== "undefined" && navigator.userAgent) out.userAgent = navigator.userAgent;
+  } catch (err) {
+    console.warn("[rello-ui.help-bubble] the user agent couldn't be read", err);
+  }
+  return out;
+}
+function wordsOf(fn, fallback, arg, name) {
+  try {
+    const out = fn(arg);
+    if (typeof out === "string" && out.trim() !== "") return out;
+  } catch (err) {
+    console.error("[rello-ui.help-bubble] a copy function threw", { name, err });
+  }
+  return fallback(arg);
+}
+function validTabs(tabs) {
+  if (!Array.isArray(tabs)) return [];
+  const seen = /* @__PURE__ */ new Set([COMPOSER_TAB]);
+  const out = [];
+  for (const t of tabs) {
+    if (!t || typeof t.id !== "string" || t.id.trim() === "" || typeof t.label !== "string" || t.label.trim() === "") continue;
+    if (typeof t.render !== "function" || seen.has(t.id)) continue;
+    seen.add(t.id);
+    out.push(t);
+  }
+  return out;
+}
+function validCategories(categories) {
+  if (!Array.isArray(categories)) return [];
+  return categories.filter(
+    (c) => c && typeof c.value === "string" && c.value !== "" && typeof c.label === "string" && c.label.trim() !== ""
+  );
+}
+var SHADOW_LG = "var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))";
+var SHADOW_XL = "var(--shadow-xl, 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1))";
+var RING = "outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px";
+var CSS5 = `
+.rhb-root,.rhb-root *,.rhb-root *::before,.rhb-root *::after{box-sizing:border-box}
+.rhb-launcher{position:fixed;z-index:calc(var(--z-modal, 50) - 1);bottom:var(--rhb-bottom, calc(env(safe-area-inset-bottom, 0px) + 16px));right:var(--rhb-right, max(16px, calc(env(safe-area-inset-right, 0px) + 16px)));display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;padding:0;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);box-shadow:${SHADOW_LG};cursor:pointer;transition:transform 200ms ease-out, box-shadow 200ms ease-out}
+.rhb-launcher:hover{transform:scale(1.05);box-shadow:${SHADOW_XL}}
+.rhb-launcher:focus-visible{${RING}}
+.rhb-launcher[data-corner="overlap"]{z-index:var(--z-modal, 50)}
+.rhb-badge{position:absolute;top:-2px;right:-2px;display:flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 4px;border-radius:999px;background:var(--error, #C9605D);color:var(--brand-primary-foreground, #FFFFFF);font-size:10px;font-weight:700;line-height:1}
+.rhb-panel{position:fixed;z-index:var(--z-modal, 50);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);display:flex;flex-direction:column;width:380px;max-width:calc(100vw - 32px);height:min(70vh, 560px);max-height:calc(100vh - 32px);overflow-x:hidden;overflow-y:hidden;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);border:1px solid var(--card-border, #D1D5DB);border-radius:14px;box-shadow:${SHADOW_XL};font-size:14px;line-height:1.45;text-align:left}
+.rhb-hd{display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:8px;padding:6px 6px 6px 16px;border-bottom:1px solid var(--neutral-100, #D1D5DB)}
+.rhb-title{margin:0;font-size:15px;font-weight:600;color:var(--foreground, #2D3339)}
+.rhb-close{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--neutral-500, #646F77);cursor:pointer}
+.rhb-close:hover{background:var(--neutral-50, #FAFBFC);color:var(--neutral-700, #434B52)}
+.rhb-tabs{display:flex;flex:0 0 auto;border-bottom:1px solid var(--neutral-100, #D1D5DB)}
+.rhb-tab{flex:1 1 0;min-width:0;min-height:44px;padding:8px 12px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--neutral-600, #525B62);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.rhb-tab[aria-selected="true"]{color:var(--brand-primary, #3B5998);border-bottom-color:var(--brand-primary, #3B5998);font-weight:600}
+.rhb-body{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto}
+.rhb-intro{margin:0;padding:14px 16px 0;color:var(--neutral-600, #525B62)}
+.rhb-form{display:flex;flex-direction:column;gap:10px;padding:12px 16px 16px}
+.rhb-select{width:100%;min-height:44px;padding:6px 10px;border:1px solid var(--neutral-200, #BCC3CA);border-radius:8px;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);font:inherit}
+.rhb-text{display:block;width:100%;min-height:112px;padding:10px 12px;border:1px solid var(--neutral-200, #BCC3CA);border-radius:8px;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);font:inherit;resize:vertical}
+.rhb-text::placeholder{color:var(--neutral-500, #646F77)}
+.rhb-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--neutral-200, #BCC3CA);border-radius:8px;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);font:inherit;font-weight:600;cursor:pointer}
+.rhb-btn:disabled{opacity:.5;cursor:not-allowed}
+.rhb-btn[data-primary]{width:100%;border-color:var(--brand-primary, #3B5998);background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF)}
+.rhb-text:focus-visible,.rhb-select:focus-visible,.rhb-btn:focus-visible,.rhb-tab:focus-visible,.rhb-close:focus-visible{${RING}}
+.rhb-row{display:flex;flex-wrap:wrap;gap:8px}
+.rhb-status{margin:0;font-size:13px;color:var(--neutral-700, #434B52)}
+.rhb-status[data-sent]{padding:10px 12px;border:1px solid var(--card-border, #D1D5DB);border-left:3px solid var(--brand-primary, #3B5998);border-radius:8px;background:var(--neutral-50, #FAFBFC);color:var(--foreground, #2D3339)}
+.rhb-alert{margin:0;padding:8px 10px;border-left:3px solid var(--error, #C9605D);border-radius:6px;background:var(--error-light, rgba(201, 96, 93, 0.15));color:var(--foreground, #2D3339);font-size:13px}
+.rhb-shot{display:flex;align-items:center;gap:8px;min-width:0}
+.rhb-shot img{flex:0 0 auto;width:64px;height:64px;object-fit:cover;border:1px solid var(--neutral-200, #BCC3CA);border-radius:6px}
+.rhb-shot span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--neutral-600, #525B62)}
+@media (max-width: ${PHONE_MAX}){.rhb-panel{inset:0;width:auto;max-width:none;height:auto;max-height:none;border:0;border-radius:0;box-shadow:none;padding:env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px)}}
+@media (prefers-reduced-motion: reduce){.rhb-launcher{transition:none}.rhb-launcher:hover{transform:none}}
+`;
+function HelpBubble(props) {
+  const key = `${typeof props.appSlug === "string" ? props.appSlug : ""}\0${props.userId ?? ""}`;
+  return /* @__PURE__ */ jsx87(HelpBubbleSession, { ...props }, key);
+}
+HelpBubble.displayName = "HelpBubble";
+function HelpBubbleSession({
+  appSlug,
+  userId,
+  userEmail,
+  send,
+  formatTicketNumber,
+  tabs,
+  unreadCount,
+  copy: copyOverrides,
+  uploadScreenshot,
+  categories,
+  bottomOffset,
+  open: openProp,
+  onOpenChange
+}) {
+  const copy = React50.useMemo(() => resolveHelpBubbleCopy(copyOverrides), [copyOverrides]);
+  const extraTabs = React50.useMemo(() => validTabs(tabs), [tabs]);
+  const cats = React50.useMemo(() => validCategories(categories), [categories]);
+  const [mounted, setMounted] = React50.useState(false);
+  React50.useEffect(() => setMounted(true), []);
+  const [openSelf, setOpenSelf] = React50.useState(false);
+  const isOpen = typeof openProp === "boolean" ? openProp : openSelf;
+  const onOpenChangeRef = React50.useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  const controlled = typeof openProp === "boolean";
+  const setOpen = React50.useCallback(
+    (next) => {
+      if (!controlled) setOpenSelf(next);
+      try {
+        onOpenChangeRef.current?.(next);
+      } catch (err) {
+        console.error("[rello-ui.help-bubble] onOpenChange threw", { open: next, err });
+      }
+    },
+    [controlled]
+  );
+  const close = React50.useCallback(() => setOpen(false), [setOpen]);
+  const [activeTab, setActiveTab] = React50.useState(COMPOSER_TAB);
+  const shownTab = activeTab === COMPOSER_TAB || extraTabs.some((t) => t.id === activeTab) ? activeTab : COMPOSER_TAB;
+  const [saved] = React50.useState(() => readSendDraft(appSlug, userId));
+  const [body, setBody] = React50.useState(saved?.text ?? "");
+  const defaultCategory = cats[0]?.value;
+  const [category, setCategory] = React50.useState(
+    () => cats.find((c) => c.value === saved?.category)?.value ?? defaultCategory
+  );
+  const [submitting, setSubmitting] = React50.useState(false);
+  const [error, setError] = React50.useState(null);
+  const [screenshotFailed, setScreenshotFailed] = React50.useState(false);
+  const [progress, setProgress] = React50.useState("");
+  const [sentLine, setSentLine] = React50.useState(null);
+  const submitGuardRef = React50.useRef(false);
+  const textareaRef = React50.useRef(null);
+  const screenshot = useScreenshot(uploadScreenshot, copy, HELP_BUBBLE_SEND_TIMEOUT_MS);
+  const sendRef = React50.useRef(send);
+  sendRef.current = send;
+  const hasCategories = cats.length > 0;
+  const wordsRef = React50.useRef({ text: body });
+  wordsRef.current = hasCategories && category !== void 0 ? { text: body, category } : { text: body };
+  const signature = (d) => `${d.text}\0${d.category ?? ""}`;
+  const lastSavedRef = React50.useRef(signature(wordsRef.current));
+  const markStored = React50.useCallback(() => {
+    lastSavedRef.current = signature(readSendDraft(appSlug, userId) ?? { text: "" });
+  }, [appSlug, userId]);
+  const saveTimerRef = React50.useRef(null);
+  const flushDraft = React50.useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const words = wordsRef.current;
+    const sig = signature(words);
+    if (sig === lastSavedRef.current) return;
+    lastSavedRef.current = sig;
+    try {
+      saveSendDraft(appSlug, userId, words);
+    } catch (err) {
+      console.error("[rello-ui.help-bubble] the draft couldn't be saved", { appSlug, err });
+    }
+  }, [appSlug, userId]);
+  React50.useEffect(() => {
+    if (saveTimerRef.current !== null) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      flushDraft();
+    }, DRAFT_SAVE_DELAY_MS);
+    return () => {
+      if (saveTimerRef.current !== null) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [body, category, flushDraft]);
+  React50.useEffect(() => {
+    window.addEventListener("pagehide", flushDraft);
+    return () => {
+      window.removeEventListener("pagehide", flushDraft);
+      flushDraft();
+    };
+  }, [flushDraft]);
+  const wasOpenRef = React50.useRef(isOpen);
+  React50.useEffect(() => {
+    if (wasOpenRef.current && !isOpen) flushDraft();
+    wasOpenRef.current = isOpen;
+  }, [isOpen, flushDraft]);
+  const formatRef = React50.useRef(formatTicketNumber);
+  formatRef.current = formatTicketNumber;
+  const lifetimeRef = React50.useRef(null);
+  React50.useEffect(() => {
+    const controller = new AbortController();
+    lifetimeRef.current = controller;
+    return () => {
+      controller.abort();
+      lifetimeRef.current = null;
+    };
+  }, []);
+  const displayTicket = (raw) => {
+    if (raw === null) return null;
+    const fmt = formatRef.current;
+    if (!fmt) return raw;
+    try {
+      const out = fmt(raw);
+      return typeof out === "string" && out.trim() !== "" ? out.trim() : null;
+    } catch (err) {
+      console.error("[rello-ui.help-bubble] formatTicketNumber threw", { ticketNumber: raw, err });
+      return null;
+    }
+  };
+  const doSend = async (withScreenshot) => {
+    if (submitGuardRef.current) return;
+    const description = body.trim();
+    if (!description) {
+      setError(copy.empty);
+      return;
+    }
+    const lifetime = lifetimeRef.current;
+    if (!lifetime) return;
+    submitGuardRef.current = true;
+    setSubmitting(true);
+    setError(null);
+    setScreenshotFailed(false);
+    setSentLine(null);
+    const alive = () => !lifetime.signal.aborted;
+    try {
+      const attach = withScreenshot && typeof uploadScreenshot === "function" && screenshot.file !== null;
+      const chosen = cats.length > 0 ? category : void 0;
+      const clientRequestId = sendIntentId(appSlug, userId, {
+        text: description,
+        category: chosen,
+        screenshot: attach ? screenshot.signature : void 0
+      });
+      markStored();
+      let screenshotKey = null;
+      if (attach) {
+        setProgress(copy.screenshotUploading);
+        const uploaded = await screenshot.upload();
+        if (!alive()) return;
+        if (!uploaded.ok) {
+          setError(uploaded.error);
+          setScreenshotFailed(true);
+          return;
+        }
+        screenshotKey = uploaded.key;
+      }
+      setProgress(copy.sendingStatus);
+      const draft = {
+        clientRequestId,
+        description,
+        ...chosen ? { category: chosen } : {},
+        ...screenshotKey ? { screenshotKey } : {},
+        context: collectContext()
+      };
+      const result = await runHelpBubbleSend(sendRef.current, draft, HELP_BUBBLE_SEND_TIMEOUT_MS, lifetime.signal);
+      if (result.ok) {
+        const sent = chosen !== void 0 ? { text: description, category: chosen } : { text: description };
+        const current = wordsRef.current;
+        const cleared = settleSendIntent(appSlug, userId, sent, current);
+        markStored();
+        if (!alive()) return;
+        if (cleared) {
+          setBody("");
+          setCategory(defaultCategory);
+        }
+        screenshot.clear();
+        const words = { ticket: displayTicket(result.ticketNumber), email: typeof userEmail === "string" ? userEmail : null };
+        setSentLine(wordsOf(copy.sent, HELP_BUBBLE_DEFAULT_COPY.sent, words, "sent"));
+        return;
+      }
+      const failure = helpBubbleFailure(result.failure, copy);
+      if (failure.clearIntent) {
+        dropSendIntent(appSlug, userId);
+        markStored();
+      }
+      if (!alive()) return;
+      setError(failure.message);
+      setScreenshotFailed(failure.screenshotFailed);
+    } catch (err) {
+      console.error("[rello-ui.help-bubble] the send couldn't run", { appSlug, err });
+      if (alive()) setError(copy.unconfirmed);
+    } finally {
+      submitGuardRef.current = false;
+      if (alive()) {
+        setProgress("");
+        setSubmitting(false);
+      }
+    }
+  };
+  const openComposer = React50.useCallback((prefill) => {
+    setActiveTab(COMPOSER_TAB);
+    if (typeof prefill === "string" && prefill.trim() !== "") {
+      setBody((current) => current.trim() === "" ? prefill : current);
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    }
+  }, []);
+  const tabApi = React50.useMemo(() => ({ close, openComposer }), [close, openComposer]);
+  const occupant = React50.useSyncExternalStore(subscribeCorner, cornerSnapshot, serverCornerSnapshot);
+  const [viewport, setViewport] = React50.useState(readViewport);
+  React50.useEffect(() => {
+    const onResize = () => setViewport(readViewport());
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const placement = helpBubbleCornerPlacement({ occupant, viewportWidth: viewport.w, viewportHeight: viewport.h, bottomOffset });
+  const titleId = React50.useId();
+  const tabBase = React50.useId();
+  const tabDomId = (id) => `${tabBase}-tab-${id}`;
+  const panelDomId = (id) => `${tabBase}-panel-${id}`;
+  const panelRef = React50.useRef(null);
+  const launcherRef = React50.useRef(null);
+  const previouslyFocusedRef = React50.useRef(null);
+  React50.useEffect(() => {
+    if (!isOpen || !mounted) return void 0;
+    previouslyFocusedRef.current = document.activeElement ?? null;
+    const node = panelRef.current;
+    if (node) focusableIn(node)[0]?.focus();
+    return () => {
+      const before = previouslyFocusedRef.current;
+      const target = before && before.isConnected && before !== document.body ? before : launcherRef.current;
+      try {
+        target?.focus?.();
+      } catch (err) {
+        console.error("[rello-ui.help-bubble] couldn't give focus back", err);
+      }
+    };
+  }, [isOpen, mounted]);
+  const trapTab = React50.useCallback((e) => {
+    if (e.key !== "Tab" || !panelRef.current) return;
+    const items = focusableIn(panelRef.current);
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const at = document.activeElement;
+    const outside = !panelRef.current.contains(at);
+    if (e.shiftKey && (at === first || outside)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (at === last || outside)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }, []);
+  React50.useEffect(() => {
+    if (!isOpen) return void 0;
+    const handler = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close();
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [isOpen, close]);
+  const allTabIds = [COMPOSER_TAB, ...extraTabs.map((t) => t.id)];
+  const handleTabKey = (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const idx = Math.max(0, allTabIds.indexOf(shownTab));
+    const next = e.key === "ArrowRight" ? (idx + 1) % allTabIds.length : (idx - 1 + allTabIds.length) % allTabIds.length;
+    const id = allTabIds[next];
+    setActiveTab(id);
+    document.getElementById(tabDomId(id))?.focus();
+  };
+  if (!mounted || typeof document === "undefined") return null;
+  const count = typeof unreadCount === "number" && Number.isFinite(unreadCount) && unreadCount >= 1 ? Math.floor(unreadCount) : 0;
+  const composer = /* @__PURE__ */ jsxs68(Fragment16, { children: [
+    /* @__PURE__ */ jsx87("p", { className: "rhb-intro", children: copy.intro }),
+    /* @__PURE__ */ jsxs68(
+      "form",
+      {
+        className: "rhb-form",
+        onSubmit: (e) => {
+          e.preventDefault();
+          void doSend(true);
+        },
+        children: [
+          cats.length > 0 ? /* @__PURE__ */ jsx87(
+            "select",
+            {
+              className: "rhb-select",
+              "aria-label": copy.categoryLabel,
+              value: category ?? "",
+              onChange: (e) => setCategory(e.target.value),
+              disabled: submitting,
+              children: cats.map((c) => /* @__PURE__ */ jsx87("option", { value: c.value, children: c.label }, c.value))
+            }
+          ) : null,
+          /* @__PURE__ */ jsx87(
+            "textarea",
+            {
+              ref: textareaRef,
+              className: "rhb-text",
+              value: body,
+              onChange: (e) => setBody(e.target.value),
+              rows: 4,
+              maxLength: 1e4,
+              placeholder: copy.placeholder,
+              "aria-label": copy.messageLabel,
+              required: true
+            }
+          ),
+          typeof uploadScreenshot === "function" ? /* @__PURE__ */ jsx87(ScreenshotField, { screenshot, copy, disabled: submitting }) : null,
+          /* @__PURE__ */ jsx87("p", { className: "rhb-status", role: "status", "aria-live": "polite", ...sentLine && !progress ? { "data-sent": "" } : {}, children: progress || sentLine || "" }),
+          error ? /* @__PURE__ */ jsxs68(Fragment16, { children: [
+            /* @__PURE__ */ jsx87("p", { className: "rhb-alert", role: "alert", children: error }),
+            /* @__PURE__ */ jsxs68("div", { className: "rhb-row", children: [
+              body.trim() ? /* @__PURE__ */ jsx87("button", { type: "button", className: "rhb-btn", disabled: submitting, onClick: () => void doSend(true), children: copy.retry }) : null,
+              screenshotFailed ? /* @__PURE__ */ jsx87(
+                "button",
+                {
+                  type: "button",
+                  className: "rhb-btn",
+                  disabled: submitting,
+                  onClick: () => {
+                    screenshot.clear();
+                    void doSend(false);
+                  },
+                  children: copy.sendWithoutScreenshot
+                }
+              ) : null
+            ] })
+          ] }) : null,
+          /* @__PURE__ */ jsxs68("button", { type: "submit", className: "rhb-btn", "data-primary": "", disabled: submitting || !body.trim(), children: [
+            /* @__PURE__ */ jsx87(SendDiagonal2, { width: 16, height: 16, strokeWidth: 1.5, "aria-hidden": true }),
+            submitting ? copy.sending : copy.send
+          ] })
+        ]
+      }
+    )
+  ] });
+  const extra = extraTabs.find((t) => t.id === shownTab) ?? null;
+  let extraContent = null;
+  if (extra) {
+    try {
+      extraContent = extra.render(tabApi);
+    } catch (err) {
+      console.error("[rello-ui.help-bubble] a tab's render threw", { tab: extra.id, err });
+      extraContent = null;
+    }
+  }
+  const panel = isOpen ? /* @__PURE__ */ jsxs68("div", { ref: panelRef, className: "rhb-panel", role: "dialog", "aria-modal": "true", "aria-labelledby": titleId, onKeyDown: trapTab, "data-help-bubble-panel": "", children: [
+    /* @__PURE__ */ jsxs68("header", { className: "rhb-hd", children: [
+      /* @__PURE__ */ jsx87("h2", { id: titleId, className: "rhb-title", children: copy.title }),
+      /* @__PURE__ */ jsx87("button", { type: "button", className: "rhb-close", onClick: close, "aria-label": copy.closeLabel, children: /* @__PURE__ */ jsx87(Xmark6, { width: 18, height: 18, strokeWidth: 1.5, "aria-hidden": true }) })
+    ] }),
+    extraTabs.length > 0 ? /* @__PURE__ */ jsxs68(Fragment16, { children: [
+      /* @__PURE__ */ jsx87("div", { className: "rhb-tabs", role: "tablist", "aria-label": copy.tabsLabel, children: allTabIds.map((id) => {
+        const selected = id === shownTab;
+        const label = id === COMPOSER_TAB ? copy.composerTab : extraTabs.find((t) => t.id === id)?.label ?? id;
+        return /* @__PURE__ */ jsx87(
+          "button",
+          {
+            type: "button",
+            role: "tab",
+            className: "rhb-tab",
+            id: tabDomId(id),
+            "aria-controls": panelDomId(id),
+            "aria-selected": selected,
+            tabIndex: selected ? 0 : -1,
+            onKeyDown: handleTabKey,
+            onClick: () => setActiveTab(id),
+            children: label
+          },
+          id
+        );
+      }) }),
+      /* @__PURE__ */ jsx87("div", { className: "rhb-body", role: "tabpanel", id: panelDomId(shownTab), "aria-labelledby": tabDomId(shownTab), children: shownTab === COMPOSER_TAB ? composer : extraContent })
+    ] }) : /* @__PURE__ */ jsx87("div", { className: "rhb-body", children: composer })
+  ] }) : null;
+  return createPortal2(
+    /* @__PURE__ */ jsxs68("div", { className: "rhb-root", "data-help-bubble-root": "", children: [
+      /* @__PURE__ */ jsx87("style", { "data-help-bubble-css": "", children: CSS5 }),
+      !isOpen ? /* @__PURE__ */ jsxs68(
+        "button",
+        {
+          ref: launcherRef,
+          type: "button",
+          className: "rhb-launcher",
+          onClick: () => setOpen(true),
+          "aria-label": count > 0 ? wordsOf(copy.launcherLabelUnread, HELP_BUBBLE_DEFAULT_COPY.launcherLabelUnread, count, "launcherLabelUnread") : copy.launcherLabel,
+          "aria-expanded": false,
+          "aria-haspopup": "dialog",
+          "data-help-bubble-launcher": "",
+          "data-corner": placement.stack,
+          style: { "--rhb-bottom": placement.bottom, "--rhb-right": placement.right },
+          children: [
+            /* @__PURE__ */ jsx87(ChatBubble, { width: 24, height: 24, strokeWidth: 1.5, "aria-hidden": true }),
+            count > 0 ? /* @__PURE__ */ jsx87("span", { className: "rhb-badge", "aria-hidden": true, children: count > 99 ? "99+" : count }) : null
+          ]
+        }
+      ) : null,
+      panel
+    ] }),
+    document.body
+  );
+}
+function ScreenshotField({ screenshot, copy, disabled }) {
+  const inputRef = React50.useRef(null);
+  const problemId = React50.useId();
+  const { file, previewUrl, problem, choose, clear } = screenshot;
+  return /* @__PURE__ */ jsxs68("div", { className: "rhb-row", style: { flexDirection: "column", gap: 6 }, children: [
+    /* @__PURE__ */ jsx87(
+      "input",
+      {
+        ref: inputRef,
+        type: "file",
+        accept: HELP_BUBBLE_SCREENSHOT_ACCEPT,
+        hidden: true,
+        "aria-label": copy.screenshotFileLabel,
+        onChange: (e) => {
+          const next = e.target.files?.[0];
+          if (next) choose(next);
+          e.target.value = "";
+        }
+      }
+    ),
+    file ? /* @__PURE__ */ jsxs68("div", { className: "rhb-shot", children: [
+      previewUrl ? /* @__PURE__ */ jsx87("img", { src: previewUrl, alt: copy.screenshotAlt }) : null,
+      /* @__PURE__ */ jsx87("span", { children: file.name }),
+      /* @__PURE__ */ jsx87("button", { type: "button", className: "rhb-btn", disabled, onClick: clear, children: copy.screenshotRemove })
+    ] }) : /* @__PURE__ */ jsx87(
+      "button",
+      {
+        type: "button",
+        className: "rhb-btn",
+        style: { alignSelf: "flex-start" },
+        disabled,
+        "aria-describedby": problem ? problemId : void 0,
+        onClick: () => inputRef.current?.click(),
+        children: copy.screenshotAdd
+      }
+    ),
+    problem ? /* @__PURE__ */ jsx87("p", { id: problemId, className: "rhb-alert", role: "alert", children: problem }) : null
+  ] });
+}
 export {
   APP_ICONS,
   APP_ILLUSTRATIONS,
@@ -12531,6 +13505,7 @@ export {
   HarvestHomeIcon,
   HarvestIcon,
   HearthIcon,
+  HelpBubble,
   HeroActionCard,
   HomeReadyIcon,
   HomeScoutIcon,

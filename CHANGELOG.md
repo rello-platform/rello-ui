@@ -5,6 +5,31 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.58.0 — 2026-12-04
+
+**Shared help bubble** (PFP Gateway bucket 2 N-10 unit 2, prompt 1688; scope SUPPORT SYSTEM/SCOPE-PFP-HELP-BUBBLE-261202.md §3 unit 2)
+
+- New `HelpBubble` (client entry), moved from Rello's Help Beacon (`src/components/help-beacon` @ Rello 57075496):
+  the launcher, the dialog shell (role="dialog", aria-modal, focus moved in and trapped, Escape closes, focus back to
+  the launcher), the composer, the send-intent store and the send's failure handling. No Ably, softphone, Sentry,
+  Prisma types or app routes inside: the app passes `send(draft, { signal }) → { ok: true, ticketNumber } |
+  { ok: false, error?, code? }`, `appSlug`, `userId` and optionally `userEmail`, `formatTicketNumber`, `tabs`,
+  `unreadCount`, `copy`, `uploadScreenshot` (screenshot field off without it), `categories`, `bottomOffset`,
+  `open`/`onOpenChange`.
+- One message, one id: the `clientRequestId` is kept per app and user in localStorage until the app answers (memory
+  only when the user is unknown), so a retry, a double tap or a re-send after a closed tab is the same message;
+  different words get a new id; `REQUEST_ID_REUSED` starts a new one. A send that doesn't answer in 60 s is told as
+  unconfirmed, and the words stay.
+- The panel's accessible name is its visible title (Rello's extra `aria-label="Help Beacon"` is not carried over).
+  44 px targets, `aria-live` for sending/sent, `role="alert"` for failures, reduced motion, a full-screen panel under
+  640 px inside the safe areas with no sideways scroll; z-index from `--z-modal` with fallbacks.
+- The corner is shared with the Setup Guide: `SetupGuide` now reports the box of its minimized pill, floating card or
+  phone card (nothing is drawn for it, so its snapshots are unchanged) and the bubble sits above it, beside a card too
+  tall to clear; docked, the corner is free.
+- Root entry (pure): `HELP_BUBBLE_CODES`, `HELP_BUBBLE_DEFAULT_COPY` (the scope's §5 proposals; "Rallyroo" only from
+  `PLATFORM_BRAND.name`), `resolveHelpBubbleCopy`, `helpBubbleFailure`, `helpBubbleScreenshotProblem`,
+  `HELP_BUBBLE_SCREENSHOT_ACCEPT`/`_MAX_BYTES`, `HELP_BUBBLE_SEND_TIMEOUT_MS`, `helpBubbleCornerPlacement`, and the types.
+
 ## v2.57.0 — 2026-12-02
 
 **Setup Guide: close before finished; shared split handle; shared builder top card** (PFP Gateway bucket 1 S-32/S-33/S-34, Platform 2701/2703/2705)
