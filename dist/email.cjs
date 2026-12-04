@@ -515,6 +515,7 @@ var RELLO_EMAIL_TOKEN_KEY_FOR_SLUG = {
 };
 var MALFORMED_TOKEN_FALLBACK = "#475569";
 var CARD_VALUE_TEXT = "#111827";
+var BODY_TEXT = "#1f2937";
 var WHITE = "#ffffff";
 var SPOTLIGHT_FIGURE_STYLE = `font-size:40px;line-height:1.1;font-weight:800;color:${CARD_VALUE_TEXT};letter-spacing:-0.01em;`;
 var DISCLOSURE_FALLBACK_TEXT = "#57534e";
@@ -707,6 +708,7 @@ function renderRelloEmail(input) {
   const preheader = line(input.preheader);
   const headline = line(input.headline);
   const detail = line(input.detail);
+  const reference = plainName(input.reference);
   const defaultKickers = audience === "admin" ? [`${app} \xB7 Platform alert`] : audience === "consumer" ? [consumerCompany && `From ${consumerCompany}`, brand ? textName && `From ${textName}` : app] : [company && `${app} \xB7 ${company}`, app];
   const headerTextName = brand && !logoUrl ? logoAlt : "";
   const kicker = line(input.kicker) || (defaultKickers.find((k) => k !== "" && !containsName(k, headerTextName)) ?? "");
@@ -761,9 +763,14 @@ function renderRelloEmail(input) {
       `<tr><td align="center" bgcolor="${color}" style="background:${color};padding:30px 32px 26px;color:#ffffff;border-radius:10px 10px 0 0;">` + (brand ? logoAlt ? `<div style="font-size:22px;font-weight:700;color:#ffffff;margin:0 0 10px;">${ew(logoAlt)}</div>` : "" : logoUrl ? `<img src="${e(logoUrl)}" width="96" height="96" alt="${e(logoAlt)}" style="display:block;margin:0 auto 12px;width:96px;height:96px;border:0;outline:none;text-decoration:none;">` : `<div style="font-size:22px;font-weight:700;color:#ffffff;margin:0 0 10px;">${ew(logoAlt)}</div>`) + (kicker ? `<div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#ffffff;">${ew(kicker)}</div>` : "") + (headline ? `<div style="font-size:25px;font-weight:700;margin-top:10px;line-height:1.25;color:#ffffff;">${ew(headline)}</div>` : "") + `</td></tr>`
     );
   }
+  if (reference) {
+    rows.push(
+      `<tr><td align="center" style="padding:24px 32px 0;text-align:center;"><div style="font-size:18px;font-weight:700;color:${BODY_TEXT};margin-top:0;">${ew(reference)}</div></td></tr>`
+    );
+  }
   if (badgeLabel || detail) {
     rows.push(
-      `<tr><td style="padding:24px 32px 0;">` + (badgeLabel ? `<span style="display:inline-block;background:${pal.badgeBackground};color:${pal.badgeText};font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:999px;">${ew(badgeLabel)}</span>` : "") + (detail ? `<div style="font-size:14px;color:${pal.secondaryText};margin-top:${badgeLabel ? "8px" : "0"};">${ew(detail)}</div>` : "") + `</td></tr>`
+      `<tr><td style="padding:${reference ? "8px" : "24px"} 32px 0;">` + (badgeLabel ? `<span style="display:inline-block;background:${pal.badgeBackground};color:${pal.badgeText};font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:999px;">${ew(badgeLabel)}</span>` : "") + (detail ? `<div style="font-size:14px;color:${pal.secondaryText};margin-top:${badgeLabel ? "8px" : "0"};">${ew(detail)}</div>` : "") + `</td></tr>`
     );
   }
   if (paragraphs.length > 0) {
@@ -849,7 +856,7 @@ function renderRelloEmail(input) {
   if (brand && senderName) push(senderName);
   push(kicker);
   if (headline) push("", headline);
-  if (badgeLabel || detail) push("", ...[badgeLabel, detail].filter(Boolean));
+  if (reference || badgeLabel || detail) push("", ...[reference, badgeLabel, detail].filter(Boolean));
   for (const p of paragraphs) push("", p);
   for (const sp of spots) {
     if (sp.panel) {

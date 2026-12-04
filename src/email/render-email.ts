@@ -220,6 +220,14 @@ export interface RelloEmailInput {
   headline: string;
   /** A short line under the headline, e.g. "4 minutes ago · from your Home Ready page". */
   detail?: string | null;
+  /**
+   * v2.61.0 (TRANS-EMAIL 775; Kelly's approved support look, 2026-12-04): a short reference line such as
+   * "Ticket #12" or "Reference #12", drawn where `detail` is drawn, centred and bold (18px, 700, the body
+   * text colour). With `detail` (or `badge`) too, the reference comes first and they follow under it, in
+   * the HTML and in the text part. One line: line breaks flattened, C0/C1 controls removed, escaped like
+   * every other text value. Absent, null, empty or blank: every byte as at v2.60.0.
+   */
+  reference?: string | null;
   badge?: { label: string; tone?: RelloEmailBadgeTone } | null;
   /** Body paragraphs; a "\n" inside one becomes a line break. */
   paragraphs?: ReadonlyArray<string | null | undefined>;
@@ -659,6 +667,9 @@ const MALFORMED_TOKEN_FALLBACK = "#475569";
 /** Card title and values; the card background must keep ≥ 7:1 with it. */
 const CARD_VALUE_TEXT = "#111827";
 
+/** The body text colour (paragraphs, signer, page): the reference line (v2.61.0) is drawn in it. */
+const BODY_TEXT = "#1f2937";
+
 const WHITE = "#ffffff";
 
 /** A spotlight's figure and its `secondary`: one style for both, so an APR is never drawn smaller than its rate. */
@@ -973,6 +984,8 @@ export function renderRelloEmail(input: RelloEmailInput): RenderedRelloEmail {
   const preheader = line(input.preheader);
   const headline = line(input.headline);
   const detail = line(input.detail);
+  // v2.61.0: one line, controls removed (plainName), "" when nothing is left, which draws nothing.
+  const reference = plainName(input.reference);
   // v2.40.0 (Kelly 2026-11-10: "yes it should be branded for the MLO sending it but the footer could
   // mention rello as a small marketing piece"): consumer mail's default kicker names the sender, never
   // Rello. "From <company>"; with no company, under a brand, "From <brand>" (KA ruling a1-664; textName:
@@ -1096,9 +1109,19 @@ export function renderRelloEmail(input: RelloEmailInput): RenderedRelloEmail {
     );
   }
 
+  // v2.61.0: the reference line, centred (`align` for Outlook, `text-align` for the rest) and bold, in its
+  // own row where the detail row goes; a badge or detail follows it, 8px under it instead of 24px.
+  if (reference) {
+    rows.push(
+      `<tr><td align="center" style="padding:24px 32px 0;text-align:center;">` +
+        `<div style="font-size:18px;font-weight:700;color:${BODY_TEXT};margin-top:0;">${ew(reference)}</div>` +
+        `</td></tr>`,
+    );
+  }
+
   if (badgeLabel || detail) {
     rows.push(
-      `<tr><td style="padding:24px 32px 0;">` +
+      `<tr><td style="padding:${reference ? "8px" : "24px"} 32px 0;">` +
         (badgeLabel
           ? `<span style="display:inline-block;background:${pal.badgeBackground};color:${pal.badgeText};font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:999px;">${ew(badgeLabel)}</span>`
           : "") +
@@ -1320,7 +1343,7 @@ export function renderRelloEmail(input: RelloEmailInput): RenderedRelloEmail {
   // An empty kicker (a nameless brand, no company) adds only blank lines, which the trim below removes.
   push(kicker);
   if (headline) push("", headline);
-  if (badgeLabel || detail) push("", ...[badgeLabel, detail].filter(Boolean));
+  if (reference || badgeLabel || detail) push("", ...[reference, badgeLabel, detail].filter(Boolean));
   for (const p of paragraphs) push("", p);
   for (const sp of spots) {
     if (sp.panel) {

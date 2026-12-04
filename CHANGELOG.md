@@ -5,6 +5,20 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.61.0 — 2026-12-04
+
+**Email shell: an optional reference line, centred and bold** (TRANS-EMAIL 775, amended 778; Kelly's approved support-email look, 2026-12-04)
+
+- New optional `reference?: string | null` on `RelloEmailInput`, a short line such as "Ticket #12" or "Reference #12".
+  - **Where:** its own row where `detail` is drawn (after the header band, before the paragraphs).
+  - **How it looks:** centred (`align="center"` for Outlook, `text-align:center` for the rest), 18px, weight 700, in the body text colour `#1f2937`.
+  - **With a badge or detail too:** the reference comes first, and the badge and detail row follows 8px under it (24px when there is no reference).
+  - **Text part:** the line goes where `detail` would, before the badge and detail.
+  - **Cleaning:** escaped like every other text value. It is one line: line breaks are flattened and C0/C1 controls removed.
+  - **Absent, null, empty or blank** (or not a string): every byte of the HTML and text is as at v2.60.0. The census renders 3,287 existing cases × 4 absent/blank forms against v2.60.0: 0 of 52,592 outputs changed.
+- **Not in this release:** `"pathfinder-pro"` is **not** added to `RELLO_EMAIL_LOGO_SLUGS` (KA amendment 778). PathfinderPro's own emails pass their hosted logo through `brand`, so no image address in them is on a Rallyroo domain.
+- **Caller note:** under a `brand`, pro mail's default kicker names the platform ("Rallyroo · <company>", unchanged since v2.33.0). A PathfinderPro email under its own brand must pass `kicker`.
+
 ## v2.60.0 — 2026-12-04
 
 **Help bubble: the panel reads like a conversation after a send** (PFP GATEWAY 1765, Kelly's yes 2026-12-04)
