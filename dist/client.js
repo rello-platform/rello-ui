@@ -12555,6 +12555,7 @@ var HELP_BUBBLE_DEFAULT_COPY = Object.freeze({
   tabsLabel: "Help sections",
   composerTab: "Messages",
   messageLabel: "Your message",
+  youLabel: "You",
   categoryLabel: "Ticket category",
   placeholder: "What's on your mind?",
   send: "Send",
@@ -12971,6 +12972,12 @@ var CSS5 = `
 .rhb-text:focus-visible,.rhb-select:focus-visible,.rhb-btn:focus-visible,.rhb-tab:focus-visible,.rhb-close:focus-visible{${RING}}
 .rhb-row{display:flex;flex-wrap:wrap;gap:8px}
 .rhb-status{margin:0;font-size:13px;color:var(--neutral-700, #434B52)}
+.rhb-convo{display:flex;flex-direction:column;gap:10px;min-width:0;padding:0 16px}
+.rhb-convo:not(:empty){padding-top:12px}
+.rhb-pair{display:flex;flex-direction:column;gap:6px;min-width:0}
+.rhb-you{position:relative;align-self:flex-end;max-width:85%;min-width:0;padding:8px 12px;border-radius:12px 12px 4px 12px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF)}
+.rhb-you-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.rhb-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0}
 .rhb-status[data-sent]{padding:10px 12px;border:1px solid var(--card-border, #D1D5DB);border-left:3px solid var(--brand-primary, #3B5998);border-radius:8px;background:var(--neutral-50, #FAFBFC);color:var(--foreground, #2D3339)}
 .rhb-alert{margin:0;padding:8px 10px;border-left:3px solid var(--error, #C9605D);border-radius:6px;background:var(--error-light, rgba(201, 96, 93, 0.15));color:var(--foreground, #2D3339);font-size:13px}
 .rhb-shot{display:flex;align-items:center;gap:8px;min-width:0}
@@ -13046,7 +13053,8 @@ function HelpBubbleSession({
   const [error, setError] = React50.useState(null);
   const [screenshotFailed, setScreenshotFailed] = React50.useState(false);
   const [progress, setProgress] = React50.useState("");
-  const [sentLine, setSentLine] = React50.useState(null);
+  const [pairs, setPairs] = React50.useState([]);
+  const pairSeqRef = React50.useRef(0);
   const submitGuardRef = React50.useRef(false);
   const textareaRef = React50.useRef(null);
   const screenshot = useScreenshot(uploadScreenshot, copy, HELP_BUBBLE_SEND_TIMEOUT_MS);
@@ -13140,7 +13148,6 @@ function HelpBubbleSession({
     setSubmitting(true);
     setError(null);
     setScreenshotFailed(false);
-    setSentLine(null);
     const alive = () => !lifetime.signal.aborted;
     try {
       const attach = withScreenshot && typeof uploadScreenshot === "function" && screenshot.file !== null;
@@ -13184,7 +13191,10 @@ function HelpBubbleSession({
         }
         screenshot.clear();
         const words = { ticket: displayTicket(result.ticketNumber), email: typeof userEmail === "string" ? userEmail : null };
-        setSentLine(wordsOf(copy.sent, HELP_BUBBLE_DEFAULT_COPY.sent, words, "sent"));
+        const sentNote = wordsOf(copy.sent, HELP_BUBBLE_DEFAULT_COPY.sent, words, "sent");
+        pairSeqRef.current += 1;
+        const pair = { key: pairSeqRef.current, words: description, note: sentNote };
+        setPairs((prev) => [...prev, pair]);
         const notify = onSentRef.current;
         const api = tabApiRef.current;
         if (typeof notify === "function" && api && firstConfirmation(appSlug, userId, clientRequestId)) {
@@ -13215,6 +13225,15 @@ function HelpBubbleSession({
       }
     }
   };
+  React50.useEffect(() => {
+    if (pairs.length === 0) return;
+    const el = textareaRef.current;
+    try {
+      if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
+    } catch (err) {
+      console.warn("[rello-ui.help-bubble] couldn't keep the composer in view", err);
+    }
+  }, [pairs.length]);
   const openComposer = React50.useCallback((prefill) => {
     setActiveTab(COMPOSER_TAB);
     if (typeof prefill === "string" && prefill.trim() !== "") {
@@ -13311,6 +13330,16 @@ function HelpBubbleSession({
   const count = typeof unreadCount === "number" && Number.isFinite(unreadCount) && unreadCount >= 1 ? Math.floor(unreadCount) : 0;
   const composer = /* @__PURE__ */ jsxs68(Fragment16, { children: [
     /* @__PURE__ */ jsx87("p", { className: "rhb-intro", children: copy.intro }),
+    /* @__PURE__ */ jsxs68("div", { className: "rhb-convo", role: "status", "aria-live": "polite", "aria-atomic": "false", "data-help-bubble-conversation": "", children: [
+      pairs.map((p) => /* @__PURE__ */ jsxs68("div", { className: "rhb-pair", children: [
+        /* @__PURE__ */ jsxs68("div", { className: "rhb-you", "data-help-bubble-you": "", children: [
+          /* @__PURE__ */ jsx87("span", { className: "rhb-sr", children: copy.youLabel }),
+          /* @__PURE__ */ jsx87("p", { className: "rhb-you-text", children: p.words })
+        ] }),
+        /* @__PURE__ */ jsx87("p", { className: "rhb-status", "data-sent": "", children: p.note })
+      ] }, p.key)),
+      progress ? /* @__PURE__ */ jsx87("p", { className: "rhb-status", children: progress }) : null
+    ] }),
     /* @__PURE__ */ jsxs68(
       "form",
       {
@@ -13346,7 +13375,6 @@ function HelpBubbleSession({
             }
           ),
           typeof uploadScreenshot === "function" ? /* @__PURE__ */ jsx87(ScreenshotField, { screenshot, copy, disabled: submitting }) : null,
-          /* @__PURE__ */ jsx87("p", { className: "rhb-status", role: "status", "aria-live": "polite", ...sentLine && !progress ? { "data-sent": "" } : {}, children: progress || sentLine || "" }),
           error ? /* @__PURE__ */ jsxs68(Fragment16, { children: [
             /* @__PURE__ */ jsx87("p", { className: "rhb-alert", role: "alert", children: error }),
             /* @__PURE__ */ jsxs68("div", { className: "rhb-row", children: [

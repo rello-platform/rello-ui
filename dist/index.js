@@ -489,6 +489,7 @@ var HELP_BUBBLE_DEFAULT_COPY = Object.freeze({
   tabsLabel: "Help sections",
   composerTab: "Messages",
   messageLabel: "Your message",
+  youLabel: "You",
   categoryLabel: "Ticket category",
   placeholder: "What's on your mind?",
   send: "Send",

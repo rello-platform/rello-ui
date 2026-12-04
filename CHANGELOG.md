@@ -5,6 +5,25 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.60.0 — 2026-12-04
+
+**Help bubble: the panel reads like a conversation after a send** (PFP GATEWAY 1765, Kelly's yes 2026-12-04)
+
+Kelly's test from PathfinderPro (RALLY-000035) showed the old order after Send: the emptied box, then "We got your message…", then Send, with his own words gone. Now:
+- **What each confirmed send leaves:** a pair under the intro. First the words that were sent, as the person's own message: right-aligned in the brand colour, line breaks kept, rendered as text (never HTML), with a screen-reader label "You". Then the same confirmation note as before, right under it.
+- **More sends:** a second send in the same page adds a second pair under the first, oldest at the top. The composer (box + Send) is always last and stays in view.
+- **What the pair shows:** only the words actually sent, never what is in the box when the answer comes. Words typed while a send waits stay in the box (A-7877 unchanged).
+- **A failed or unconfirmed send:** adds no pair and shows today's error line.
+- **Storage:** the pairs live in this page's memory only, never in localStorage. A reload starts with none.
+- **Live region:** the intro and composer are unchanged. The polite live region now wraps the conversation: one `role="status"`, `aria-live="polite"`, `aria-atomic="false"` region that holds the pairs and the progress line ("Sending your message…", "Uploading the screenshot…"). A new pair is announced as it is added. The progress line now shows under the last pair instead of between the box and Send.
+- **onSent and the tab props are unchanged** (Rallyroo, Rello #2887):
+  - `onSent` still fires once, just after the confirmation shows, and its guard is untouched.
+  - A pair is added in the success path itself, so it never depends on `onSent`, which can throw or, past 200 confirmations, repeat (SA-501).
+  - An `onSent` that calls `selectTab` still switches tabs. The pairs live in the composer's tab and are there on coming back.
+- **New copy key `youLabel`** (default "You"). Consumers pass `Partial<HelpBubbleCopy>` (Rello `beacon-props.ts`; PathfinderPro passes none), so the added member breaks no one.
+- **Styles:** new classes `.rhb-convo`, `.rhb-pair`, `.rhb-you`, `.rhb-you-text` and `.rhb-sr`. Every colour is `var(--…, fallback)`, and there is no horizontal scroll at 320 px.
+- **Not here:** replies from support inside the bubble (bucket 2, N-16). No change to `send`, the send-intent store or the draft storage.
+
 ## v2.59.0 — 2026-12-04
 
 **Help bubble: an app's tabs can open first, open each other, and follow a send** (Support U5b, prompt 280; for Rallyroo's Help Beacon on the shared bubble, Rello #2887)
