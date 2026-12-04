@@ -2485,4 +2485,166 @@ interface BuilderTopCardProps extends Omit<React.HTMLAttributes<HTMLDivElement>,
 }
 declare const BuilderTopCard: React.ForwardRefExoticComponent<BuilderTopCardProps & React.RefAttributes<HTMLDivElement>>;
 
-export { APP_ICONS, APP_ILLUSTRATIONS, AccountabilityTrackerIcon, ActionsIcon, AddressAutocomplete, type AddressAutocompleteProps, type AgentRole, AppCard, AppCardIllustration, type AppCardIllustrationProps, type AppCardProps, AppGridIcon, AppHeader, AppHeaderAction, type AppHeaderActionProps, AppHeaderDivider, type AppHeaderProps, type AppIllustrationDef, AppShell, type AppShellProps, AtlasIcon, AudioPlayerCard, type AudioPlayerCardProps, Avatar, AvatarFallback, AvatarImage, Badge, type BadgeProps, type BadgeVariant, BehavioralTag, type BehavioralTagProps, BrainIcon, BrandColorPicker, type BrandColorPickerProps, type BrandColors, BroadcastIcon, BudgetIcon, type BuilderSaveStatus, BuilderTopCard, type BuilderTopCardItem, type BuilderTopCardLabels, type BuilderTopCardProps, Button, type ButtonProps, ButtonSpinner, Card, CardContent, CardDescription, CardFooter, CardHeader, CardIllustration, type CardIllustrationProps, CardLoader, type CardProps, CardTitle, CardTooltip, CardTooltipIcon, type CardTooltipIconProps, type CardTooltipProps, type CategoryApp, CategorySection, type CategorySectionProps, CelebrationIcon, Checkbox, ClosingIcon, type Column, CompassIcon, ConcentricCircles, ConversionScore, type ConversionScoreProps, CreditScoreIcon, CrossHatch, CurrencyInput, type CurrencyInputProps, DASHBOARD_ICONS, DASHBOARD_ILLUSTRATIONS, DailyExerciseIcon, DashboardCardIllustration, type DashboardCardIllustrationProps, type DashboardIllustrationDef, type DashboardNavGroup, type DashboardNavItem, DashboardShell, type DashboardShellProps, DateInput, type DateInputProps, DawnIcon, DecisionExplanationCard, type DecisionExplanationCardProps, type DecisionFactor, DialButton, type DialButtonProps, type DialPath, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, DialogTrigger, DiamondGrid, DocsIcon, DotGrid, DownPaymentIcon, DragHint, type DragHintProps, DreamHomeIcon, DropdownMenu, DropdownMenuContent, type DropdownMenuContentProps, DropdownMenuGroup, DropdownMenuItem, type DropdownMenuItemProps, DropdownMenuLabel, type DropdownMenuLabelProps, DropdownMenuPortal, DropdownMenuSeparator, type DropdownMenuSeparatorProps, DropdownMenuTrigger, type DropdownMenuTriggerProps, DrumbeatIcon, DtiIcon, EmailInput, type EmailInputProps, EmptyState, type EmptyStateAction, type EmptyStateLinkProps, type EmptyStateProps, ErrorBanner, type ErrorBannerProps, type FactorVariant, type FeatureIllustrationKey, FinishLineIcon, FlowIcon, FollowupIcon, FunnelIcon, HRAssessmentsIcon, HSProgressIcon, HarvestHomeIcon, HarvestIcon, HearthIcon, HeroActionCard, type HeroActionCardProps, type HeroActionTask, HomeReadyIcon, HomeScoutIcon, HomeStretchIcon, type IllustrationKey, type ImageCropFacts, type ImageCropNormalise, type ImageCropOutput, type ImageCropType, ImageCropUpload, type ImageCropUploadLabels, type ImageCropUploadMessages, type ImageCropUploadProps, type ImageCropUploadResult, InlineLoading, Input, type InputProps, InsightCard, type InsightCardProps, Label, LeadCaptureFormsIcon, LeadPoolIcon, LoadingOverlay, LoanVolumeIcon, LockedBadge, type LockedBadgeProps, type LockedBadgeSize, LockedFeatureBanner, type LockedFeatureBannerProps, type LockedFeatureBannerVariant, LockedFeatureDialog, type LockedFeatureDialogProps, type LockedLearnMore, type LockedOnEvent, type LockedPrimaryAction, MailboxIcon, MarketIntelIcon, MiniKanban, type MiniKanbanColumn, type MiniKanbanItem, type MiniKanbanProps, MortgageTermsIcon, type MultiFeedbackOption, type MultiFeedbackVariant, MultiFeedbackWidget, type MultiFeedbackWidgetProps, MyPipelineIcon, NeighborhoodIcon, type NewsItem, NewsRow, type NewsRowProps, type NewsTagType, NewsletterStudioIcon, OpenHouseHubIcon, OpenHouseIcon, OrbitalRings, OvenIcon, PATTERNS, PREVIEW_BLOCKED_HINT_MS, PageContainer, type PageContainerProps, PageLoader, Pagination, type PaginationProps, PathfinderIcon, PercentInput, type PercentInputProps, PhoneInput, type PhoneInputProps, type PipelineData, PipelineThermometer, type PipelineThermometerProps, type PlatformIllustrationKey, Popover, PopoverAnchor, PopoverClose, PopoverContent, type PopoverContentProps, PopoverTrigger, type PopoverTriggerProps, PreApprovalIcon, PreQualIcon, PreviewFrame, type PreviewFrameMode, type PreviewFrameProps, Progress, type ProgressProps, type ProgressSegment, PulseIcon, type QuickStat, RadialBurst, RateAlertIcon, RelloUpsellNudge, type RelloUpsellNudgeProps, RoutingIcon, SavingsIcon, type ScheduleItem, SegmentedProgress, type SegmentedProgressProps, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectScrollDownButton, SelectScrollUpButton, SelectSeparator, SelectTrigger, SelectValue, SelfPacedIcon, SessionRetryBanner, type SessionRetryBannerProps, SetupGuide, type SetupGuideCloseEarly, type SetupGuideCloseEarlyInfo, type SetupGuideCloseInfo, SetupGuideLayout, type SetupGuideLayoutProps, type SetupGuideProps, type SetupGuideReopenedExit, type SetupGuideWayThere, SetupProgressCard, type SetupProgressCardProps, type SetupProgressStep, SignalIcon, Skeleton, SkeletonCircle, type SkeletonCircleProps, type SkeletonProps, SkeletonStyles, SkeletonText, type SkeletonTextProps, SlidePanel, SlidePanelBody, SlidePanelClose, SlidePanelFooter, SlidePanelHeader, type SlidePanelProps, type SocialLinks, SocialLinksInput, type SocialLinksInputProps, SpendPanel, type SpendPanelProps, Spinner, type SpinnerProps, SplitHandle, type SplitHandleProps, StatCard, type StatCardProps, StreakIcon, type StructuredAddress, type SurveyInputType, type SurveyQuestion, SurveyStepCard, type SurveyStepCardProps, Switch, TRACK_ICONS, TRACK_ILLUSTRATIONS, Table, type TableProps, type TagItem, TagSelector, type TagSelectorProps, type TaskActionType, type TaskTemperature, TeamActivityIcon, type TeamCopy, type TeamCopyOverride, TeamDawnIcon, type TeamMember, TeamMemberCard, type TeamMemberCardProps, TeamPipelineIcon, type TeamRole, TeamRoster, type TeamRosterProps, type TeamRosterVariant, TendingIcon, Textarea, type TextareaProps, TimelineIcon, Toast, type ToastData, type ToastPosition, type ToastProps, ToastProvider, type ToastVariant, type ToasterProps, TodaySchedule, type TodayScheduleProps, TrackCardIllustration, type TrackCardIllustrationProps, type TrackIconProps, type TrackIllustrationDef, TrialCountdownBanner, type TrialCountdownBannerProps, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, TrialStartModal, type TrialStartModalProps, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, TrophyIcon, type UnderlineTab, UnderlineTabBar, type UnderlineTabBarProps, UpgradeMenuItem, type UpgradeMenuItemProps, UrlInput, type UrlInputProps, VoiceCorpusInput, type VoiceCorpusInputProps, type VoiceCorpusSample, WasThisHelpful, type WasThisHelpfulProps, WeeklyChallengeIcon, WelcomeMatIcon, type WizardAutosaveStatus, WizardShell, type WizardShellProps, type WizardStep, countWords, useToast };
+/** What the bubble collects about where the person is. Each field is left out when it can't be read. */
+interface HelpBubbleContext {
+    /** `location.pathname` only: never the query string or hash. */
+    pagePath?: string;
+    /** `<width>x<height>` in CSS px. */
+    viewport?: string;
+    userAgent?: string;
+}
+/** One message, as the bubble hands it to the app's `send`. */
+interface HelpBubbleDraft {
+    /**
+     * The message's id. The same words (and choices) carry the same id until the app answers, so a double tap, a retry
+     * or a re-send after a closed tab is one message: send it as the hub's replay key (`externalMessageId`).
+     */
+    clientRequestId: string;
+    /** Trimmed, 1–10,000 characters. */
+    description: string;
+    /** Only when the app passed `categories`. */
+    category?: string;
+    /** Only when the app passed `uploadScreenshot` and a screenshot was attached: the key that function returned. */
+    screenshotKey?: string;
+    context: HelpBubbleContext;
+}
+/**
+ * The app's answer. `ok: true` once the ticket exists. `ok: false`: `error` is a sentence the person can act on
+ * (shown as is), otherwise `code` picks one of the bubble's own sentences (`HELP_BUBBLE_CODES`).
+ */
+type HelpBubbleSendResult = {
+    ok: true;
+    ticketNumber: string;
+} | {
+    ok: false;
+    error?: string | null;
+    code?: string | null;
+};
+interface HelpBubbleSendOptions {
+    /** Aborted when the bubble stops waiting (the timeout, or the bubble unmounting). */
+    signal: AbortSignal;
+}
+type HelpBubbleScreenshotResult = {
+    ok: true;
+    key: string;
+} | {
+    ok: false;
+    error?: string | null;
+};
+interface HelpBubbleCategory {
+    value: string;
+    label: string;
+}
+/** For `copy.sent`: each is `null` when it isn't known, and its part of the sentence is left out. */
+interface HelpBubbleSentWords {
+    /** The ticket as the app shows it (its `formatTicketNumber`, or the app's string). */
+    ticket: string | null;
+    email: string | null;
+}
+/** Every word the bubble shows. Defaults below; an app overrides any of them with `copy`. */
+interface HelpBubbleCopy {
+    launcherLabel: string;
+    launcherLabelUnread: (count: number) => string;
+    title: string;
+    intro: string;
+    closeLabel: string;
+    tabsLabel: string;
+    /** The composer's tab, shown only when the app adds tabs. */
+    composerTab: string;
+    messageLabel: string;
+    categoryLabel: string;
+    placeholder: string;
+    send: string;
+    sending: string;
+    sendingStatus: string;
+    sent: (words: HelpBubbleSentWords) => string;
+    empty: string;
+    retry: string;
+    /** No answer, or an answer that can't be read: the retry is a replay, never a second message. */
+    unconfirmed: string;
+    /** The message itself was refused (too long, not allowed). */
+    refused: string;
+    /** Support didn't answer (down, rate-limited, a key problem). */
+    unavailable: string;
+    screenshotAdd: string;
+    screenshotRemove: string;
+    screenshotAlt: string;
+    screenshotFileLabel: string;
+    screenshotUploading: string;
+    screenshotFailed: string;
+    sendWithoutScreenshot: string;
+    screenshotWrongType: string;
+    screenshotEmpty: string;
+    screenshotTooLarge: string;
+}
+
+/**
+ * <HelpBubble> — the shared help bubble (v2.58.0, PFP GATEWAY 1688 · bucket 2 N-10 unit 2).
+ *
+ * A round button in the bottom-right corner that opens a dialog where a signed-in person writes to support. The app
+ * passes how to send (`send`), who the person is (`userId`, `userEmail`) and its app slug; the bubble knows nothing
+ * about any app's server. Phase 1: the ticket number shows here and support answers by email (KA ruling, 1688).
+ *
+ * Moved, not rewritten, from Rello's Help Beacon (src/components/help-beacon @ Rello 57075496):
+ *   - the launcher            ← HelpBeaconBubble.tsx  (no softphone / lead-panel context: `bottomOffset` instead;
+ *                                                        no Ably count: `unreadCount` instead)
+ *   - the dialog shell        ← HelpBeaconPanel.tsx   (focus trap, Esc, focus return; the accessible name now comes
+ *                                                        from the visible title: Rello's aria-label="Help Beacon"
+ *                                                        overrode it, HelpBeaconPanel.tsx:111)
+ *   - the composer            ← ticket/TicketComposer.tsx + ticket/ScreenshotField.tsx (no Prisma category enum,
+ *                                                        no app route: `categories` and `send` instead)
+ *   - the send-intent store   ← lib/send-intent.ts    (./send-intent.ts, keyed by app as well as user)
+ *   - the POST failure words  ← lib/send.ts           (./send.ts + lib/help-bubble.ts `helpBubbleFailure`)
+ *   - the screenshot          ← ticket/useScreenshot.ts (./use-screenshot.ts; the upload is the app's function)
+ * Not moved: Ably, the softphone, Sentry context, the ticket list/thread, Home/Help/News tabs. An app adds its own
+ * tabs with `tabs` (Rallyroo's Messages/News, or a later in-bubble thread).
+ *
+ * The corner is shared with the Setup Guide (same package): the bubble sits above its pill or floating card, beside a
+ * card too tall to clear, never under it (lib/corner-stack + `helpBubbleCornerPlacement`).
+ */
+
+/** What an extra tab's `render` gets. */
+interface HelpBubbleTabApi {
+    close: () => void;
+    /** Switch to the composer, putting `prefill` in it when it is empty. */
+    openComposer: (prefill?: string) => void;
+}
+interface HelpBubbleTab {
+    /** Stable, unique; not `"message"` (the composer's own tab). */
+    id: string;
+    label: string;
+    render: (api: HelpBubbleTabApi) => React.ReactNode;
+}
+interface HelpBubbleProps {
+    /** The app's slug (`APP_SLUGS` from `@rello-platform/slugs`): namespaces the unsent draft in localStorage. */
+    appSlug: string;
+    /** The signed-in user. `null` (not known yet): the draft is held in memory only, never stored. */
+    userId: string | null;
+    /** Shown in the sent line ("…will answer you at {email}."); left out when absent. */
+    userEmail?: string | null;
+    /** Sends one message. Use `draft.clientRequestId` as the replay key. Answer with `HELP_BUBBLE_CODES` on failure. */
+    send: (draft: HelpBubbleDraft, options: HelpBubbleSendOptions) => Promise<HelpBubbleSendResult>;
+    /** Turns the app's ticket number into what follows "#" (e.g. support-types `ticketSequence`). Omitted: shown as is. */
+    formatTicketNumber?: (ticketNumber: string) => string | null;
+    /** Extra tabs after the composer's. None: no tab bar. */
+    tabs?: ReadonlyArray<HelpBubbleTab>;
+    /** A badge on the launcher. Not a positive whole number: no badge. */
+    unreadCount?: number;
+    /** Any of the bubble's words. */
+    copy?: Partial<HelpBubbleCopy>;
+    /** Supplied: the composer offers a screenshot, uploaded with this before the send. Omitted: no screenshot field. */
+    uploadScreenshot?: (file: File, options: HelpBubbleSendOptions) => Promise<HelpBubbleScreenshotResult>;
+    /** Supplied: a category select (first one chosen by default), sent as `draft.category`. */
+    categories?: ReadonlyArray<HelpBubbleCategory>;
+    /** The app's own lift for the resting launcher, in px (a softphone, a bottom tab bar). */
+    bottomOffset?: number;
+    /** Controlled open state. Omitted: the bubble keeps its own. */
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+}
+declare function HelpBubble(props: HelpBubbleProps): React.ReactElement | null;
+declare namespace HelpBubble {
+    var displayName: string;
+}
+
+export { APP_ICONS, APP_ILLUSTRATIONS, AccountabilityTrackerIcon, ActionsIcon, AddressAutocomplete, type AddressAutocompleteProps, type AgentRole, AppCard, AppCardIllustration, type AppCardIllustrationProps, type AppCardProps, AppGridIcon, AppHeader, AppHeaderAction, type AppHeaderActionProps, AppHeaderDivider, type AppHeaderProps, type AppIllustrationDef, AppShell, type AppShellProps, AtlasIcon, AudioPlayerCard, type AudioPlayerCardProps, Avatar, AvatarFallback, AvatarImage, Badge, type BadgeProps, type BadgeVariant, BehavioralTag, type BehavioralTagProps, BrainIcon, BrandColorPicker, type BrandColorPickerProps, type BrandColors, BroadcastIcon, BudgetIcon, type BuilderSaveStatus, BuilderTopCard, type BuilderTopCardItem, type BuilderTopCardLabels, type BuilderTopCardProps, Button, type ButtonProps, ButtonSpinner, Card, CardContent, CardDescription, CardFooter, CardHeader, CardIllustration, type CardIllustrationProps, CardLoader, type CardProps, CardTitle, CardTooltip, CardTooltipIcon, type CardTooltipIconProps, type CardTooltipProps, type CategoryApp, CategorySection, type CategorySectionProps, CelebrationIcon, Checkbox, ClosingIcon, type Column, CompassIcon, ConcentricCircles, ConversionScore, type ConversionScoreProps, CreditScoreIcon, CrossHatch, CurrencyInput, type CurrencyInputProps, DASHBOARD_ICONS, DASHBOARD_ILLUSTRATIONS, DailyExerciseIcon, DashboardCardIllustration, type DashboardCardIllustrationProps, type DashboardIllustrationDef, type DashboardNavGroup, type DashboardNavItem, DashboardShell, type DashboardShellProps, DateInput, type DateInputProps, DawnIcon, DecisionExplanationCard, type DecisionExplanationCardProps, type DecisionFactor, DialButton, type DialButtonProps, type DialPath, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, DialogTrigger, DiamondGrid, DocsIcon, DotGrid, DownPaymentIcon, DragHint, type DragHintProps, DreamHomeIcon, DropdownMenu, DropdownMenuContent, type DropdownMenuContentProps, DropdownMenuGroup, DropdownMenuItem, type DropdownMenuItemProps, DropdownMenuLabel, type DropdownMenuLabelProps, DropdownMenuPortal, DropdownMenuSeparator, type DropdownMenuSeparatorProps, DropdownMenuTrigger, type DropdownMenuTriggerProps, DrumbeatIcon, DtiIcon, EmailInput, type EmailInputProps, EmptyState, type EmptyStateAction, type EmptyStateLinkProps, type EmptyStateProps, ErrorBanner, type ErrorBannerProps, type FactorVariant, type FeatureIllustrationKey, FinishLineIcon, FlowIcon, FollowupIcon, FunnelIcon, HRAssessmentsIcon, HSProgressIcon, HarvestHomeIcon, HarvestIcon, HearthIcon, HelpBubble, type HelpBubbleProps, type HelpBubbleTab, type HelpBubbleTabApi, HeroActionCard, type HeroActionCardProps, type HeroActionTask, HomeReadyIcon, HomeScoutIcon, HomeStretchIcon, type IllustrationKey, type ImageCropFacts, type ImageCropNormalise, type ImageCropOutput, type ImageCropType, ImageCropUpload, type ImageCropUploadLabels, type ImageCropUploadMessages, type ImageCropUploadProps, type ImageCropUploadResult, InlineLoading, Input, type InputProps, InsightCard, type InsightCardProps, Label, LeadCaptureFormsIcon, LeadPoolIcon, LoadingOverlay, LoanVolumeIcon, LockedBadge, type LockedBadgeProps, type LockedBadgeSize, LockedFeatureBanner, type LockedFeatureBannerProps, type LockedFeatureBannerVariant, LockedFeatureDialog, type LockedFeatureDialogProps, type LockedLearnMore, type LockedOnEvent, type LockedPrimaryAction, MailboxIcon, MarketIntelIcon, MiniKanban, type MiniKanbanColumn, type MiniKanbanItem, type MiniKanbanProps, MortgageTermsIcon, type MultiFeedbackOption, type MultiFeedbackVariant, MultiFeedbackWidget, type MultiFeedbackWidgetProps, MyPipelineIcon, NeighborhoodIcon, type NewsItem, NewsRow, type NewsRowProps, type NewsTagType, NewsletterStudioIcon, OpenHouseHubIcon, OpenHouseIcon, OrbitalRings, OvenIcon, PATTERNS, PREVIEW_BLOCKED_HINT_MS, PageContainer, type PageContainerProps, PageLoader, Pagination, type PaginationProps, PathfinderIcon, PercentInput, type PercentInputProps, PhoneInput, type PhoneInputProps, type PipelineData, PipelineThermometer, type PipelineThermometerProps, type PlatformIllustrationKey, Popover, PopoverAnchor, PopoverClose, PopoverContent, type PopoverContentProps, PopoverTrigger, type PopoverTriggerProps, PreApprovalIcon, PreQualIcon, PreviewFrame, type PreviewFrameMode, type PreviewFrameProps, Progress, type ProgressProps, type ProgressSegment, PulseIcon, type QuickStat, RadialBurst, RateAlertIcon, RelloUpsellNudge, type RelloUpsellNudgeProps, RoutingIcon, SavingsIcon, type ScheduleItem, SegmentedProgress, type SegmentedProgressProps, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectScrollDownButton, SelectScrollUpButton, SelectSeparator, SelectTrigger, SelectValue, SelfPacedIcon, SessionRetryBanner, type SessionRetryBannerProps, SetupGuide, type SetupGuideCloseEarly, type SetupGuideCloseEarlyInfo, type SetupGuideCloseInfo, SetupGuideLayout, type SetupGuideLayoutProps, type SetupGuideProps, type SetupGuideReopenedExit, type SetupGuideWayThere, SetupProgressCard, type SetupProgressCardProps, type SetupProgressStep, SignalIcon, Skeleton, SkeletonCircle, type SkeletonCircleProps, type SkeletonProps, SkeletonStyles, SkeletonText, type SkeletonTextProps, SlidePanel, SlidePanelBody, SlidePanelClose, SlidePanelFooter, SlidePanelHeader, type SlidePanelProps, type SocialLinks, SocialLinksInput, type SocialLinksInputProps, SpendPanel, type SpendPanelProps, Spinner, type SpinnerProps, SplitHandle, type SplitHandleProps, StatCard, type StatCardProps, StreakIcon, type StructuredAddress, type SurveyInputType, type SurveyQuestion, SurveyStepCard, type SurveyStepCardProps, Switch, TRACK_ICONS, TRACK_ILLUSTRATIONS, Table, type TableProps, type TagItem, TagSelector, type TagSelectorProps, type TaskActionType, type TaskTemperature, TeamActivityIcon, type TeamCopy, type TeamCopyOverride, TeamDawnIcon, type TeamMember, TeamMemberCard, type TeamMemberCardProps, TeamPipelineIcon, type TeamRole, TeamRoster, type TeamRosterProps, type TeamRosterVariant, TendingIcon, Textarea, type TextareaProps, TimelineIcon, Toast, type ToastData, type ToastPosition, type ToastProps, ToastProvider, type ToastVariant, type ToasterProps, TodaySchedule, type TodayScheduleProps, TrackCardIllustration, type TrackCardIllustrationProps, type TrackIconProps, type TrackIllustrationDef, TrialCountdownBanner, type TrialCountdownBannerProps, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, TrialStartModal, type TrialStartModalProps, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, TrophyIcon, type UnderlineTab, UnderlineTabBar, type UnderlineTabBarProps, UpgradeMenuItem, type UpgradeMenuItemProps, UrlInput, type UrlInputProps, VoiceCorpusInput, type VoiceCorpusInputProps, type VoiceCorpusSample, WasThisHelpful, type WasThisHelpfulProps, WeeklyChallengeIcon, WelcomeMatIcon, type WizardAutosaveStatus, WizardShell, type WizardShellProps, type WizardStep, countWords, useToast };

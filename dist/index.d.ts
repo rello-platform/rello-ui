@@ -478,6 +478,164 @@ declare function parseSetupGuideState(x: unknown): SetupGuideState;
  */
 declare function nextSetupStep(steps: SetupGuideStep[], state: SetupGuideState): string | null;
 
+/** What the bubble collects about where the person is. Each field is left out when it can't be read. */
+interface HelpBubbleContext {
+    /** `location.pathname` only: never the query string or hash. */
+    pagePath?: string;
+    /** `<width>x<height>` in CSS px. */
+    viewport?: string;
+    userAgent?: string;
+}
+/** One message, as the bubble hands it to the app's `send`. */
+interface HelpBubbleDraft {
+    /**
+     * The message's id. The same words (and choices) carry the same id until the app answers, so a double tap, a retry
+     * or a re-send after a closed tab is one message: send it as the hub's replay key (`externalMessageId`).
+     */
+    clientRequestId: string;
+    /** Trimmed, 1–10,000 characters. */
+    description: string;
+    /** Only when the app passed `categories`. */
+    category?: string;
+    /** Only when the app passed `uploadScreenshot` and a screenshot was attached: the key that function returned. */
+    screenshotKey?: string;
+    context: HelpBubbleContext;
+}
+/**
+ * The app's answer. `ok: true` once the ticket exists. `ok: false`: `error` is a sentence the person can act on
+ * (shown as is), otherwise `code` picks one of the bubble's own sentences (`HELP_BUBBLE_CODES`).
+ */
+type HelpBubbleSendResult = {
+    ok: true;
+    ticketNumber: string;
+} | {
+    ok: false;
+    error?: string | null;
+    code?: string | null;
+};
+interface HelpBubbleSendOptions {
+    /** Aborted when the bubble stops waiting (the timeout, or the bubble unmounting). */
+    signal: AbortSignal;
+}
+type HelpBubbleScreenshotResult = {
+    ok: true;
+    key: string;
+} | {
+    ok: false;
+    error?: string | null;
+};
+interface HelpBubbleCategory {
+    value: string;
+    label: string;
+}
+/** For `copy.sent`: each is `null` when it isn't known, and its part of the sentence is left out. */
+interface HelpBubbleSentWords {
+    /** The ticket as the app shows it (its `formatTicketNumber`, or the app's string). */
+    ticket: string | null;
+    email: string | null;
+}
+/** Every word the bubble shows. Defaults below; an app overrides any of them with `copy`. */
+interface HelpBubbleCopy {
+    launcherLabel: string;
+    launcherLabelUnread: (count: number) => string;
+    title: string;
+    intro: string;
+    closeLabel: string;
+    tabsLabel: string;
+    /** The composer's tab, shown only when the app adds tabs. */
+    composerTab: string;
+    messageLabel: string;
+    categoryLabel: string;
+    placeholder: string;
+    send: string;
+    sending: string;
+    sendingStatus: string;
+    sent: (words: HelpBubbleSentWords) => string;
+    empty: string;
+    retry: string;
+    /** No answer, or an answer that can't be read: the retry is a replay, never a second message. */
+    unconfirmed: string;
+    /** The message itself was refused (too long, not allowed). */
+    refused: string;
+    /** Support didn't answer (down, rate-limited, a key problem). */
+    unavailable: string;
+    screenshotAdd: string;
+    screenshotRemove: string;
+    screenshotAlt: string;
+    screenshotFileLabel: string;
+    screenshotUploading: string;
+    screenshotFailed: string;
+    sendWithoutScreenshot: string;
+    screenshotWrongType: string;
+    screenshotEmpty: string;
+    screenshotTooLarge: string;
+}
+/** Codes a `send` may answer with. Unknown codes read as `UNCONFIRMED`. */
+declare const HELP_BUBBLE_CODES: {
+    /** The hub refused the message itself (400/413/422): change it and try again. */
+    readonly REFUSED: "REFUSED";
+    /** Support can't be reached (5xx, 429, a key problem): the words stay, try later. */
+    readonly UNAVAILABLE: "UNAVAILABLE";
+    /** The outcome isn't known (timeout, network): the retry is a replay. */
+    readonly UNCONFIRMED: "UNCONFIRMED";
+    /** The server refused this id for these words: the next try is a new message. */
+    readonly REQUEST_ID_REUSED: "REQUEST_ID_REUSED";
+    /** The screenshot was refused: sending without it is the way through. */
+    readonly SCREENSHOT_REFUSED: "SCREENSHOT_REFUSED";
+};
+type HelpBubbleCode = (typeof HELP_BUBBLE_CODES)[keyof typeof HELP_BUBBLE_CODES];
+/** How long the bubble waits for `send` (as Rello's `SEND_TIMEOUT_MS`). */
+declare const HELP_BUBBLE_SEND_TIMEOUT_MS = 60000;
+declare const HELP_BUBBLE_SCREENSHOT_ACCEPT: string;
+declare const HELP_BUBBLE_SCREENSHOT_MAX_BYTES: number;
+/**
+ * Defaults. The scope's §5 words are proposals for the Rallyroo KA; the rest are Rello's Help Beacon words as they
+ * are today. "Rallyroo" only ever comes from `PLATFORM_BRAND.name`.
+ */
+declare const HELP_BUBBLE_DEFAULT_COPY: HelpBubbleCopy;
+/** The defaults with the app's overrides on top. A blank or wrong-typed override is ignored, never shown. */
+declare function resolveHelpBubbleCopy(overrides?: Partial<HelpBubbleCopy> | null): HelpBubbleCopy;
+/** Why this file can't be the screenshot, in words the person can act on; `null` when it can. */
+declare function helpBubbleScreenshotProblem(contentType: unknown, sizeBytes: unknown, copy?: HelpBubbleCopy): string | null;
+interface HelpBubbleFailure {
+    message: string;
+    /** The id must not be used again: the next try is a new message. */
+    clearIntent: boolean;
+    /** The screenshot was the problem: offer sending without it. */
+    screenshotFailed: boolean;
+}
+/**
+ * What to tell the person about a send that didn't come back `ok: true`: anything thrown, an abort, an answer of the
+ * wrong shape, or `ok: false`. Never "Something went wrong": each sentence says whether trying again is safe.
+ */
+declare function helpBubbleFailure(result: unknown, copy: HelpBubbleCopy): HelpBubbleFailure;
+/**
+ * Something in the bottom-right corner (the Setup Guide's pill or floating card, or its phone card), measured in CSS
+ * px: `fromBottom` = viewport bottom edge to its top edge; `fromRight` = viewport right edge to its left edge.
+ */
+interface HelpBubbleCornerOccupant {
+    fromBottom: number;
+    fromRight: number;
+}
+interface HelpBubbleCornerInput {
+    occupant: HelpBubbleCornerOccupant | null;
+    viewportWidth: number;
+    viewportHeight: number;
+    /** The app's own lift (a softphone, a bottom tab bar), in px, added to the resting height. */
+    bottomOffset?: number;
+}
+interface HelpBubbleCornerPlacement {
+    /** CSS `bottom` / `right` for the launcher. */
+    bottom: string;
+    right: string;
+    stack: "rest" | "above" | "beside" | "overlap";
+}
+/**
+ * Where the launcher goes: above whatever is in the corner (12 px clear), beside it when it is too tall to clear,
+ * and only if neither fits, as high as the screen allows (`overlap`). Bad numbers count as nothing there.
+ */
+declare function helpBubbleCornerPlacement(input: HelpBubbleCornerInput): HelpBubbleCornerPlacement;
+
 /**
  * S-33 (2701) — the pure rules behind `<SplitHandle>` (client entry): the bounds of a two-column split and the clamp.
  * Server-safe: an app can clamp a remembered split (localStorage, a saved preference) before its first render.
@@ -510,4 +668,4 @@ declare function resolveSplitBounds(input?: SplitBoundsInput): SplitBounds;
 /** `value` held inside the bounds; a non-finite value (NaN, a missing saved split) → the default. */
 declare function clampSplitValue(value: unknown, input?: SplitBoundsInput): number;
 
-export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, type IllustrationKey, type PipelineData, type PlatformIllustrationKey, SETUP_GUIDE_STATE_INITIAL, SPLIT_HANDLE_DEFAULTS, STAGES, STAGE_COLORS, STAGE_LABELS, type SetupDone, type SetupGuideMissing, type SetupGuideState, type SetupGuideStep, type SplitBounds, type SplitBoundsInput, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, clampSplitValue, cn, digitsOnly, formatCopy, formatCurrencyDisplay, formatDateDigits, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, hexAlphaToPercent, isoDateToUs, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, renderUpsellCopy, resolveSplitBounds, sanitizeDecimal, setupMissingItems, usPhoneToE164 };
+export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, HELP_BUBBLE_CODES, HELP_BUBBLE_DEFAULT_COPY, HELP_BUBBLE_SCREENSHOT_ACCEPT, HELP_BUBBLE_SCREENSHOT_MAX_BYTES, HELP_BUBBLE_SEND_TIMEOUT_MS, type HelpBubbleCategory, type HelpBubbleCode, type HelpBubbleContext, type HelpBubbleCopy, type HelpBubbleCornerInput, type HelpBubbleCornerOccupant, type HelpBubbleCornerPlacement, type HelpBubbleDraft, type HelpBubbleFailure, type HelpBubbleScreenshotResult, type HelpBubbleSendOptions, type HelpBubbleSendResult, type HelpBubbleSentWords, type IllustrationKey, type PipelineData, type PlatformIllustrationKey, SETUP_GUIDE_STATE_INITIAL, SPLIT_HANDLE_DEFAULTS, STAGES, STAGE_COLORS, STAGE_LABELS, type SetupDone, type SetupGuideMissing, type SetupGuideState, type SetupGuideStep, type SplitBounds, type SplitBoundsInput, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, clampSplitValue, cn, digitsOnly, formatCopy, formatCurrencyDisplay, formatDateDigits, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, helpBubbleCornerPlacement, helpBubbleFailure, helpBubbleScreenshotProblem, hexAlphaToPercent, isoDateToUs, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, renderUpsellCopy, resolveHelpBubbleCopy, resolveSplitBounds, sanitizeDecimal, setupMissingItems, usPhoneToE164 };
