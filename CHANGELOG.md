@@ -16,6 +16,11 @@ Three optional props on `HelpBubble`. Each one omitted leaves v2.58.0's behaviou
   - **When it runs:** once per send the bubble confirms, just after the confirmation shows. `sent` is `{ ticketNumber, clientRequestId }`, the number as the app answered it; `api` is the tab API.
   - **When it doesn't:** never on a failure, and never twice for one id on a page. A retry the app answers `ok: true` after an unconfirmed try is that message's first confirmation, so it runs then. It doesn't run when the bubble unmounts before the answer.
   - **If it throws:** the throw is caught and logged with `console.error`, and the confirmation stays.
+- `initialDraft?: { text, category?, clientRequestId?, screenshot? }` (SA-499):
+  - **What it does:** a draft the app hands the bubble. Its words show in the composer, and a send of the same words reuses its `clientRequestId`.
+  - **When it's used:** only when the bubble's own store holds nothing for this app and person.
+  - **Full storage:** the draft is held in the page's memory even when localStorage refuses writes, so a full quota no longer loses the words or the id. Rallyroo hands over its older composer's unsent draft when moving it into the bubble's store fails.
+  - **Without words:** ignored. Root type `HelpBubbleInitialDraft`.
 - The tab API gains `selectTab(id)`:
   - it shows that tab and moves focus to its tab button, as a click or an arrow key does;
   - with an unknown id it changes nothing and logs a `console.warn` that names the id.

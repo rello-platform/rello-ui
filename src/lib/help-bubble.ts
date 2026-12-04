@@ -130,6 +130,19 @@ export const HELP_BUBBLE_COMPOSER_TAB_ID = "message";
 /** Where the composer's tab sits among the app's tabs (v2.59.0 `composerTabPosition`). */
 export type HelpBubbleComposerTabPosition = "first" | "last";
 
+/**
+ * v2.59.0 `initialDraft`: a draft the app hands the bubble, used only when the bubble's own store holds nothing for this
+ * app and person (e.g. an unsent message kept by the app's older composer, which it couldn't move into the bubble's
+ * store). `clientRequestId` is that message's replay key: a send of the same words reuses it.
+ */
+export interface HelpBubbleInitialDraft {
+  text: string;
+  category?: string;
+  clientRequestId?: string;
+  /** The screenshot signature the older composer kept with the id, if any (only the id's match rule uses it). */
+  screenshot?: string;
+}
+
 /** What `onSent` gets (v2.59.0): the send the bubble just confirmed. */
 export interface HelpBubbleSent {
   /** The ticket number as the app's `send` answered it (before `formatTicketNumber`); `null` when it gave none. */

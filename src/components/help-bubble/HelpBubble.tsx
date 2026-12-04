@@ -38,6 +38,7 @@ import {
   type HelpBubbleContext,
   type HelpBubbleCopy,
   type HelpBubbleDraft,
+  type HelpBubbleInitialDraft,
   type HelpBubbleScreenshotResult,
   type HelpBubbleSendOptions,
   type HelpBubbleSendResult,
@@ -49,6 +50,7 @@ import {
   firstConfirmation,
   readSendDraft,
   saveSendDraft,
+  seedSendIntent,
   sendIntentId,
   settleSendIntent,
   type SendDraft,
@@ -56,7 +58,7 @@ import {
 import { runHelpBubbleSend } from "./send";
 import { useScreenshot } from "./use-screenshot";
 
-export type { HelpBubbleSent };
+export type { HelpBubbleInitialDraft, HelpBubbleSent };
 
 /** What an extra tab's `render` (and `onSent`) gets. */
 export interface HelpBubbleTabApi {
@@ -120,6 +122,13 @@ export interface HelpBubbleProps {
    * was shown). A throw inside it is caught and logged; the confirmation stays.
    */
   onSent?: (sent: HelpBubbleSent, api: HelpBubbleTabApi) => void;
+  /**
+   * v2.59.0: a draft to show, with its replay key, used only when the bubble's own store holds nothing for this app
+   * and person (read once, when the bubble first renders for them). It is held in this page's memory even when
+   * localStorage refuses writes, so the same words send with the same `clientRequestId`. Omitted, or without words:
+   * nothing changes.
+   */
+  initialDraft?: HelpBubbleInitialDraft;
 }
 
 const COMPOSER_TAB = HELP_BUBBLE_COMPOSER_TAB_ID;
@@ -256,6 +265,7 @@ function HelpBubbleSession({
   initialTab,
   composerTabPosition,
   onSent,
+  initialDraft,
 }: HelpBubbleProps): React.ReactElement | null {
   const copy = React.useMemo(() => resolveHelpBubbleCopy(copyOverrides), [copyOverrides]);
   const extraTabs = React.useMemo(() => validTabs(tabs), [tabs]);
@@ -293,7 +303,14 @@ function HelpBubbleSession({
 
   // The words last typed (saved as they are typed) or a send the app never answered (a closed tab, an unmount): they
   // come back. Sending unchanged words again is the same message and not a second one.
-  const [saved] = React.useState(() => readSendDraft(appSlug, userId));
+  const [saved] = React.useState(() => {
+    try {
+      seedSendIntent(appSlug, userId, initialDraft);
+    } catch (err) {
+      console.error("[rello-ui.help-bubble] the app's initial draft couldn't be used", { appSlug, err });
+    }
+    return readSendDraft(appSlug, userId);
+  });
   const [body, setBody] = React.useState(saved?.text ?? "");
   const defaultCategory = cats[0]?.value;
   const [category, setCategory] = React.useState<string | undefined>(

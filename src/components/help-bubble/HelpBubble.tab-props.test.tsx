@@ -294,3 +294,83 @@ describe("defaults: none of the new props passed = v2.58.0", () => {
     expect(HELP_BUBBLE_COMPOSER_TAB_ID).toBe("message");
   });
 });
+
+describe("d. initialDraft (Support U5b SA-499): a draft the app hands over, used only when the bubble's store has none", () => {
+  const ID = "8f14e45f-ceea-467f-a0e6-1b1c1a9d2a10";
+  const ok: SendFn = async () => ({ ok: true, ticketNumber: "RALLY-000020" }) as HelpBubbleSendResult;
+  const cats = [
+    { value: "OTHER", label: "General" },
+    { value: "BILLING", label: "Billing" },
+  ];
+
+  it("its words and category show in the composer, and a send reuses its clientRequestId", async () => {
+    const send = vi.fn(ok);
+    render(bubble({ send, categories: cats, initialDraft: { text: "The leads page is blank", category: "BILLING", clientRequestId: ID } }));
+    fireEvent.click(launcher());
+    expect(box().value).toBe("The leads page is blank");
+    expect((screen.getByRole("combobox", { name: "Ticket category" }) as HTMLSelectElement).value).toBe("BILLING");
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect((send.mock.calls[0]![0] as HelpBubbleDraft).clientRequestId).toBe(ID);
+  });
+
+  it("with localStorage refusing every write (a full quota), the words and the id still hold for this page", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Quota reached", "QuotaExceededError");
+    });
+    const send = vi.fn(ok);
+    render(bubble({ send, initialDraft: { text: "The leads page is blank", clientRequestId: ID } }));
+    fireEvent.click(launcher());
+    expect(box().value).toBe("The leads page is blank");
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect((send.mock.calls[0]![0] as HelpBubbleDraft).clientRequestId).toBe(ID);
+  });
+
+  it("the bubble's own saved draft wins: initialDraft is ignored when the store holds one", async () => {
+    window.localStorage.setItem(
+      sendIntentKey("rello", "user-1"),
+      JSON.stringify({ draft: { text: "newer words" }, intent: { id: "id-own", draft: { text: "newer words" } } }),
+    );
+    const send = vi.fn(ok);
+    render(bubble({ send, initialDraft: { text: "older words", clientRequestId: ID } }));
+    fireEvent.click(launcher());
+    expect(box().value).toBe("newer words");
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect((send.mock.calls[0]![0] as HelpBubbleDraft).clientRequestId).toBe("id-own");
+  });
+
+  it("without an id the words show and the send gets a new one; changed words get a new one too", async () => {
+    const send = vi.fn(ok);
+    render(bubble({ send, initialDraft: { text: "words only" } }));
+    fireEvent.click(launcher());
+    expect(box().value).toBe("words only");
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect((send.mock.calls[0]![0] as HelpBubbleDraft).clientRequestId).not.toBe(ID);
+    cleanup();
+    window.localStorage.clear();
+    forgetSendIntentMemory();
+    const send2 = vi.fn(ok);
+    render(bubble({ send: send2, initialDraft: { text: "first words", clientRequestId: ID } }));
+    fireEvent.click(launcher());
+    fireEvent.change(box(), { target: { value: "other words" } });
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(send2).toHaveBeenCalledTimes(1));
+    expect((send2.mock.calls[0]![0] as HelpBubbleDraft).clientRequestId).not.toBe(ID);
+  });
+
+  it("an unusable initialDraft (no words, wrong types) is ignored: the composer opens empty, as with none", () => {
+    const bad = [{ text: "" }, { text: "   ", clientRequestId: ID }, { text: 42 }, null, "words"] as unknown as Array<HelpBubbleProps["initialDraft"]>;
+    for (const initialDraft of bad) {
+      const { unmount } = render(bubble({ initialDraft }));
+      fireEvent.click(launcher());
+      expect(box().value).toBe("");
+      unmount();
+      window.localStorage.clear();
+      forgetSendIntentMemory();
+    }
+  });
+});

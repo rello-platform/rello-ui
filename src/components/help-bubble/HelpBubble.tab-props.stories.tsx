@@ -7,18 +7,20 @@ import { HELP_BUBBLE_COMPOSER_TAB_ID, type HelpBubbleSendResult } from "../../li
  * v2.59.0's tab props, on an app with its own tabs (as Rallyroo's Home / Messages / News):
  *   - `initialTab` + `composerTabPosition`: the panel opens on Home, and the composer's tab comes after the app's;
  *   - `selectTab` on the tab API: Home's "What's new" opens News, focus moving to News's tab;
- *   - `onSent`: after a send, the app opens its "Tickets" tab on the new ticket.
+ *   - `onSent`: after a send, the app opens its "Tickets" tab on the new ticket;
+ *   - `initialDraft` (`handedDraft`): words and an id the app kept elsewhere show in the composer, and send with that id.
  * Turn `appTabsFirst` off to see the v2.58.0 defaults with the same tabs. Nothing here calls a server.
  */
 
 interface DemoProps {
   appTabsFirst: boolean;
   openAfterSend: boolean;
+  handedDraft: boolean;
 }
 
 let next = 41;
 
-function Demo({ appTabsFirst, openAfterSend }: DemoProps) {
+function Demo({ appTabsFirst, openAfterSend, handedDraft }: DemoProps) {
   const [tickets, setTickets] = React.useState<Array<{ id: string; number: string }>>([]);
   const [opened, setOpened] = React.useState<string | null>(null);
 
@@ -109,6 +111,9 @@ function Demo({ appTabsFirst, openAfterSend }: DemoProps) {
         copy={{ composerTab: "New message" }}
         {...(appTabsFirst ? { initialTab: "home", composerTabPosition: "last" as const } : {})}
         onSent={onSent}
+        {...(handedDraft
+          ? { initialDraft: { text: "The export button does nothing", clientRequestId: "3f2c6a1e-9b7d-4c1a-8e2f-5d6b7a8c9d0e" } }
+          : {})}
       />
     </div>
   );
@@ -118,7 +123,7 @@ const meta = {
   title: "Components/HelpBubble/Tab props (v2.59.0)",
   component: Demo,
   parameters: { layout: "fullscreen" },
-  args: { appTabsFirst: true, openAfterSend: true },
+  args: { appTabsFirst: true, openAfterSend: true, handedDraft: false },
 } satisfies Meta<typeof Demo>;
 
 export default meta;
@@ -129,3 +134,6 @@ export const OpensOnAnAppTab: Story = {};
 
 /** The same tabs with v2.58.0's defaults: the composer's tab first and open; a send stays on the composer. */
 export const Defaults: Story = { args: { appTabsFirst: false, openAfterSend: false } };
+
+/** A draft the app kept elsewhere (`initialDraft`): open "New message" to see its words; Send uses its id. */
+export const HandedDraft: Story = { args: { handedDraft: true } };

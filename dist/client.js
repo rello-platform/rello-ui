@@ -12745,6 +12745,20 @@ function firstConfirmation(appSlug, userId, clientRequestId) {
   }
   return true;
 }
+function seedSendIntent(appSlug, userId, seed) {
+  if (!seed || typeof seed !== "object" || typeof seed.text !== "string" || seed.text.trim() === "") return false;
+  const key = sendIntentKey(appSlug, userId);
+  if (read(key, userId)) return false;
+  const filledText = (v) => typeof v === "string" && v.trim() !== "";
+  const draft = {
+    text: seed.text,
+    ...filledText(seed.category) ? { category: seed.category } : {},
+    ...filledText(seed.screenshot) ? { screenshot: seed.screenshot } : {}
+  };
+  const id = filledText(seed.clientRequestId) ? seed.clientRequestId.trim() : null;
+  write(key, userId, { draft: wordsOnly(draft), intent: id ? { id, draft } : null });
+  return true;
+}
 
 // src/components/help-bubble/send.ts
 async function runHelpBubbleSend(send, draft, timeoutMs, parent) {
@@ -12986,7 +13000,8 @@ function HelpBubbleSession({
   onOpenChange,
   initialTab,
   composerTabPosition,
-  onSent
+  onSent,
+  initialDraft
 }) {
   const copy = React50.useMemo(() => resolveHelpBubbleCopy(copyOverrides), [copyOverrides]);
   const extraTabs = React50.useMemo(() => validTabs(tabs), [tabs]);
@@ -13014,7 +13029,14 @@ function HelpBubbleSession({
     () => typeof initialTab === "string" && initialTab.trim() !== "" ? initialTab : COMPOSER_TAB
   );
   const shownTab = activeTab === COMPOSER_TAB || extraTabs.some((t) => t.id === activeTab) ? activeTab : COMPOSER_TAB;
-  const [saved] = React50.useState(() => readSendDraft(appSlug, userId));
+  const [saved] = React50.useState(() => {
+    try {
+      seedSendIntent(appSlug, userId, initialDraft);
+    } catch (err) {
+      console.error("[rello-ui.help-bubble] the app's initial draft couldn't be used", { appSlug, err });
+    }
+    return readSendDraft(appSlug, userId);
+  });
   const [body, setBody] = React50.useState(saved?.text ?? "");
   const defaultCategory = cats[0]?.value;
   const [category, setCategory] = React50.useState(

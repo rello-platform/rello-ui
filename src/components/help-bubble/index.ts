@@ -1,1 +1,1 @@
-export { HelpBubble, type HelpBubbleProps, type HelpBubbleTab, type HelpBubbleTabApi, type HelpBubbleSent } from "./HelpBubble";
+export { HelpBubble, type HelpBubbleProps, type HelpBubbleTab, type HelpBubbleTabApi, type HelpBubbleSent, type HelpBubbleInitialDraft } from "./HelpBubble";

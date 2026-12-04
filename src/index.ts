@@ -162,6 +162,7 @@ export {
   type HelpBubbleCornerPlacement,
   type HelpBubbleDraft,
   type HelpBubbleFailure,
+  type HelpBubbleInitialDraft,
   type HelpBubbleScreenshotResult,
   type HelpBubbleSendOptions,
   type HelpBubbleSendResult,
