@@ -5,6 +5,30 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.59.0 — 2026-12-04
+
+**Help bubble: an app's tabs can open first, open each other, and follow a send** (Support U5b, prompt 280; for Rallyroo's Help Beacon on the shared bubble, Rello #2887)
+
+Three optional props on `HelpBubble`. Each one omitted leaves v2.58.0's behaviour unchanged, and v2.58.0's tests and stories are byte-identical.
+- `initialTab?: string`: the tab shown the first time the panel opens (an app tab's id, or the composer's). After that the panel keeps the last tab shown, as before. An id no tab has falls back to the composer's tab.
+- `composerTabPosition?: "first" | "last"`: `"last"` puts the composer's tab after the app's tabs, and the arrow keys follow that order.
+- `onSent?: (sent, api) => void`:
+  - **When it runs:** once per send the bubble confirms, just after the confirmation shows. `sent` is `{ ticketNumber, clientRequestId }`, the number as the app answered it; `api` is the tab API.
+  - **When it doesn't:** never on a failure, and never twice for one id on a page. A retry the app answers `ok: true` after an unconfirmed try is that message's first confirmation, so it runs then. It doesn't run when the bubble unmounts before the answer.
+  - **If it throws:** the throw is caught and logged with `console.error`, and the confirmation stays.
+- `initialDraft?: { text, category?, clientRequestId?, screenshot? }` (SA-499):
+  - **What it does:** a draft the app hands the bubble. Its words show in the composer, and a send of the same words reuses its `clientRequestId`.
+  - **When it's used:** only when the bubble's own store holds nothing for this app and person.
+  - **Full storage:** the draft is held in the page's memory even when localStorage refuses writes, so a full quota no longer loses the words or the id. Rallyroo hands over its older composer's unsent draft when moving it into the bubble's store fails.
+  - **Without words:** ignored. Root type `HelpBubbleInitialDraft`.
+- The tab API gains `selectTab(id)`:
+  - it shows that tab and moves focus to its tab button, as a click or an arrow key does;
+  - with an unknown id it changes nothing and logs a `console.warn` that names the id.
+
+  No consumer builds a `HelpBubbleTabApi` itself (Rello, PathfinderPro @ 942526e9: 0), so the added member breaks no one.
+- Root entry (pure): `HELP_BUBBLE_COMPOSER_TAB_ID` (`"message"`, the id v2.58.0 already reserved), and the types `HelpBubbleSent` and `HelpBubbleComposerTabPosition`. `HelpBubbleSent` is also re-exported beside `HelpBubble` on `/client`.
+- A new story file, `HelpBubble.tab-props.stories.tsx`.
+
 ## v2.58.0 — 2026-12-04
 
 **Shared help bubble** (PFP Gateway bucket 2 N-10 unit 2, prompt 1688; scope SUPPORT SYSTEM/SCOPE-PFP-HELP-BUBBLE-261202.md §3 unit 2)

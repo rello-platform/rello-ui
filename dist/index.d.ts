@@ -586,6 +586,32 @@ declare const HELP_BUBBLE_CODES: {
 type HelpBubbleCode = (typeof HELP_BUBBLE_CODES)[keyof typeof HELP_BUBBLE_CODES];
 /** How long the bubble waits for `send` (as Rello's `SEND_TIMEOUT_MS`). */
 declare const HELP_BUBBLE_SEND_TIMEOUT_MS = 60000;
+/**
+ * The composer's own tab id (v2.59.0; the id v2.58.0 already reserved). An app passes it to `initialTab` or the tab
+ * API's `selectTab` to name the composer's tab. No app tab may use it.
+ */
+declare const HELP_BUBBLE_COMPOSER_TAB_ID = "message";
+/** Where the composer's tab sits among the app's tabs (v2.59.0 `composerTabPosition`). */
+type HelpBubbleComposerTabPosition = "first" | "last";
+/**
+ * v2.59.0 `initialDraft`: a draft the app hands the bubble, used only when the bubble's own store holds nothing for this
+ * app and person (e.g. an unsent message kept by the app's older composer, which it couldn't move into the bubble's
+ * store). `clientRequestId` is that message's replay key: a send of the same words reuses it.
+ */
+interface HelpBubbleInitialDraft {
+    text: string;
+    category?: string;
+    clientRequestId?: string;
+    /** The screenshot signature the older composer kept with the id, if any (only the id's match rule uses it). */
+    screenshot?: string;
+}
+/** What `onSent` gets (v2.59.0): the send the bubble just confirmed. */
+interface HelpBubbleSent {
+    /** The ticket number as the app's `send` answered it (before `formatTicketNumber`); `null` when it gave none. */
+    ticketNumber: string | null;
+    /** The confirmed message's replay key (`draft.clientRequestId`): an app can match it to its own record. */
+    clientRequestId: string;
+}
 declare const HELP_BUBBLE_SCREENSHOT_ACCEPT: string;
 declare const HELP_BUBBLE_SCREENSHOT_MAX_BYTES: number;
 /**
@@ -668,4 +694,4 @@ declare function resolveSplitBounds(input?: SplitBoundsInput): SplitBounds;
 /** `value` held inside the bounds; a non-finite value (NaN, a missing saved split) → the default. */
 declare function clampSplitValue(value: unknown, input?: SplitBoundsInput): number;
 
-export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, HELP_BUBBLE_CODES, HELP_BUBBLE_DEFAULT_COPY, HELP_BUBBLE_SCREENSHOT_ACCEPT, HELP_BUBBLE_SCREENSHOT_MAX_BYTES, HELP_BUBBLE_SEND_TIMEOUT_MS, type HelpBubbleCategory, type HelpBubbleCode, type HelpBubbleContext, type HelpBubbleCopy, type HelpBubbleCornerInput, type HelpBubbleCornerOccupant, type HelpBubbleCornerPlacement, type HelpBubbleDraft, type HelpBubbleFailure, type HelpBubbleScreenshotResult, type HelpBubbleSendOptions, type HelpBubbleSendResult, type HelpBubbleSentWords, type IllustrationKey, type PipelineData, type PlatformIllustrationKey, SETUP_GUIDE_STATE_INITIAL, SPLIT_HANDLE_DEFAULTS, STAGES, STAGE_COLORS, STAGE_LABELS, type SetupDone, type SetupGuideMissing, type SetupGuideState, type SetupGuideStep, type SplitBounds, type SplitBoundsInput, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, clampSplitValue, cn, digitsOnly, formatCopy, formatCurrencyDisplay, formatDateDigits, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, helpBubbleCornerPlacement, helpBubbleFailure, helpBubbleScreenshotProblem, hexAlphaToPercent, isoDateToUs, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, renderUpsellCopy, resolveHelpBubbleCopy, resolveSplitBounds, sanitizeDecimal, setupMissingItems, usPhoneToE164 };
+export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, HELP_BUBBLE_CODES, HELP_BUBBLE_COMPOSER_TAB_ID, HELP_BUBBLE_DEFAULT_COPY, HELP_BUBBLE_SCREENSHOT_ACCEPT, HELP_BUBBLE_SCREENSHOT_MAX_BYTES, HELP_BUBBLE_SEND_TIMEOUT_MS, type HelpBubbleCategory, type HelpBubbleCode, type HelpBubbleComposerTabPosition, type HelpBubbleContext, type HelpBubbleCopy, type HelpBubbleCornerInput, type HelpBubbleCornerOccupant, type HelpBubbleCornerPlacement, type HelpBubbleDraft, type HelpBubbleFailure, type HelpBubbleInitialDraft, type HelpBubbleScreenshotResult, type HelpBubbleSendOptions, type HelpBubbleSendResult, type HelpBubbleSent, type HelpBubbleSentWords, type IllustrationKey, type PipelineData, type PlatformIllustrationKey, SETUP_GUIDE_STATE_INITIAL, SPLIT_HANDLE_DEFAULTS, STAGES, STAGE_COLORS, STAGE_LABELS, type SetupDone, type SetupGuideMissing, type SetupGuideState, type SetupGuideStep, type SplitBounds, type SplitBoundsInput, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, clampSplitValue, cn, digitsOnly, formatCopy, formatCurrencyDisplay, formatDateDigits, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, helpBubbleCornerPlacement, helpBubbleFailure, helpBubbleScreenshotProblem, hexAlphaToPercent, isoDateToUs, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, renderUpsellCopy, resolveHelpBubbleCopy, resolveSplitBounds, sanitizeDecimal, setupMissingItems, usPhoneToE164 };

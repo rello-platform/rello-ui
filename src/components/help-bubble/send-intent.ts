@@ -171,7 +171,52 @@ export function clearSendIntent(appSlug: string, userId: string | null): void {
   remove(sendIntentKey(appSlug, userId), userId);
 }
 
+/**
+ * v2.59.0 `onSent`: the ids this page has already confirmed, so one message is told to the app once, even if the same
+ * id is confirmed again (a remount re-sending a stored id the server answers as already received). Per page, kept to
+ * the last 200 (an id is a UUID; nobody sends 200 messages in one page).
+ */
+const confirmed = new Set<string>();
+const CONFIRMED_MAX = 200;
+
+/** True the first time this app, user and id is confirmed on this page; false after that. */
+export function firstConfirmation(appSlug: string, userId: string | null, clientRequestId: string): boolean {
+  const k = `${sendIntentKey(appSlug, userId)}\u0000${clientRequestId}`;
+  if (confirmed.has(k)) return false;
+  confirmed.add(k);
+  if (confirmed.size > CONFIRMED_MAX) {
+    const oldest = confirmed.values().next().value;
+    if (oldest !== undefined) confirmed.delete(oldest);
+  }
+  return true;
+}
+
+/**
+ * v2.59.0 `initialDraft`: put the app's draft (and its id) in the store, only when nothing is held for this app and
+ * user. Like every write here it lands in this page's memory first, so it holds even when localStorage refuses the
+ * write (a full quota). Returns true when it was put in. An unusable seed (no words) is ignored.
+ */
+export function seedSendIntent(
+  appSlug: string,
+  userId: string | null,
+  seed: { text?: unknown; category?: unknown; screenshot?: unknown; clientRequestId?: unknown } | null | undefined,
+): boolean {
+  if (!seed || typeof seed !== "object" || typeof seed.text !== "string" || seed.text.trim() === "") return false;
+  const key = sendIntentKey(appSlug, userId);
+  if (read(key, userId)) return false;
+  const filledText = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
+  const draft: SendDraft = {
+    text: seed.text,
+    ...(filledText(seed.category) ? { category: seed.category } : {}),
+    ...(filledText(seed.screenshot) ? { screenshot: seed.screenshot } : {}),
+  };
+  const id = filledText(seed.clientRequestId) ? seed.clientRequestId.trim() : null;
+  write(key, userId, { draft: wordsOnly(draft), intent: id ? { id, draft } : null });
+  return true;
+}
+
 /** Test seam: forget what this page holds in memory, as a closed tab would. */
 export function forgetSendIntentMemory(): void {
   memory.clear();
+  confirmed.clear();
 }
