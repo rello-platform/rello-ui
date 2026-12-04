@@ -114,3 +114,8 @@ export * from "./split-handle";
 // S-34 (2701) — PFP GATEWAY bucket 1: a builder's top card in the signature's look ("Load <things>" with Duplicate last,
 // "<Thing> name", "+ New <thing>", the save status). Every word is a prop.
 export * from "./builder-top-card";
+
+// v2.58.0 — PFP GATEWAY 1688 (bucket 2 N-10 unit 2): the shared help bubble, moved from Rello's Help Beacon. The app
+// passes `send`; the bubble sits above the Setup Guide in the corner. Its contract (HELP_BUBBLE_CODES, the words, the
+// screenshot rule, the corner placement) lives in the root entry.
+export * from "./help-bubble";

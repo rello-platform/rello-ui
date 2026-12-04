@@ -139,6 +139,33 @@ export {
   type SetupGuideState,
 } from "./lib/setup-guide";
 
+/* ─── Help bubble contract (pure; v2.58.0, PFP GATEWAY 1688). <HelpBubble> lives in /client ─── */
+
+export {
+  HELP_BUBBLE_CODES,
+  HELP_BUBBLE_DEFAULT_COPY,
+  HELP_BUBBLE_SEND_TIMEOUT_MS,
+  HELP_BUBBLE_SCREENSHOT_ACCEPT,
+  HELP_BUBBLE_SCREENSHOT_MAX_BYTES,
+  helpBubbleScreenshotProblem,
+  helpBubbleFailure,
+  helpBubbleCornerPlacement,
+  resolveHelpBubbleCopy,
+  type HelpBubbleCategory,
+  type HelpBubbleCode,
+  type HelpBubbleContext,
+  type HelpBubbleCopy,
+  type HelpBubbleCornerInput,
+  type HelpBubbleCornerOccupant,
+  type HelpBubbleCornerPlacement,
+  type HelpBubbleDraft,
+  type HelpBubbleFailure,
+  type HelpBubbleScreenshotResult,
+  type HelpBubbleSendOptions,
+  type HelpBubbleSendResult,
+  type HelpBubbleSentWords,
+} from "./lib/help-bubble";
+
 /* ─── Split handle bounds (pure; S-33, 2701). <SplitHandle> lives in /client ─── */
 
 export {

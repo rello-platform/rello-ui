@@ -3,6 +3,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
+import { measureCornerOccupant, reportCornerOccupant } from "../../lib/corner-stack";
 import {
   nextSetupStep,
   parseSetupGuideState,
@@ -1217,6 +1218,43 @@ function SetupGuide({
     scrollToTarget(el, isPhone ? "start" : "center");
     schedule.current();
   };
+
+  /*
+   * v2.58.0 (PFP GATEWAY 1688): the help bubble (same package) sits above whatever the guide shows in the bottom-right
+   * corner: the corner button when minimized, or the card when it floats (computer) or runs along the bottom (phone).
+   * Docked in its column, the corner is free. One shared offset (lib/corner-stack); nothing is drawn for it.
+   */
+  const cornerId = React.useId();
+  const cornerShown = mounted && list.length > 0 && !hidden && (minimized || !docked);
+  useIsoLayoutEffect(() => {
+    if (!cornerShown || typeof window === "undefined") {
+      reportCornerOccupant(cornerId, null);
+      return undefined;
+    }
+    const pick = (): Element | null => {
+      if (!minimized) return cardRef.current;
+      const pill = pillRef.current;
+      return pill?.closest("[data-setup-guide-pillbar]") ?? pill;
+    };
+    const measure = () => reportCornerOccupant(cornerId, measureCornerOccupant(pick()));
+    measure();
+    const el = pick();
+    let observer: ResizeObserver | null = null;
+    if (el && typeof ResizeObserver !== "undefined") {
+      try {
+        observer = new ResizeObserver(measure);
+        observer.observe(el);
+      } catch (err) {
+        console.error("[SetupGuide] could not watch the corner widget's size", { err });
+      }
+    }
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      reportCornerOccupant(cornerId, null);
+    };
+  }, [cornerShown, minimized, isPhone, docked, canCloseEarly, cornerId]);
 
   if (!mounted || list.length === 0 || typeof document === "undefined") return null;
 
