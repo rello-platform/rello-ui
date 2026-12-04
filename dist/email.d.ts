@@ -205,6 +205,14 @@ interface RelloEmailInput {
     headline: string;
     /** A short line under the headline, e.g. "4 minutes ago · from your Home Ready page". */
     detail?: string | null;
+    /**
+     * v2.61.0 (TRANS-EMAIL 775; Kelly's approved support look, 2026-12-04): a short reference line such as
+     * "Ticket #12" or "Reference #12", drawn where `detail` is drawn, centred and bold (18px, 700, the body
+     * text colour). With `detail` (or `badge`) too, the reference comes first and they follow under it, in
+     * the HTML and in the text part. One line: line breaks flattened, C0/C1 controls removed, escaped like
+     * every other text value. Absent, null, empty or blank: every byte as at v2.60.0.
+     */
+    reference?: string | null;
     badge?: {
         label: string;
         tone?: RelloEmailBadgeTone;
