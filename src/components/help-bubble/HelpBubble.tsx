@@ -19,6 +19,10 @@
  * Not moved: Ably, the softphone, Sentry context, the ticket list/thread, Home/Help/News tabs. An app adds its own
  * tabs with `tabs` (Rallyroo's Messages/News, or a later in-bubble thread).
  *
+ * v2.60.0 (PFP GATEWAY 1765, Kelly's yes 2026-12-04): after a confirmed send the panel reads like a conversation —
+ * each send leaves its words (labelled "You") and its note under the intro, oldest first, with the composer last.
+ * In memory only, never stored; replies inside the bubble are a later unit (bucket 2 N-16).
+ *
  * The corner is shared with the Setup Guide (same package): the bubble sits above its pill or floating card, beside a
  * card too tall to clear, never under it (lib/corner-stack + `helpBubbleCornerPlacement`).
  */
@@ -131,6 +135,13 @@ export interface HelpBubbleProps {
   initialDraft?: HelpBubbleInitialDraft;
 }
 
+/** v2.60.0: a confirmed send as the panel shows it — the words sent and the note shown for it. */
+interface SentPair {
+  key: number;
+  words: string;
+  note: string;
+}
+
 const COMPOSER_TAB = HELP_BUBBLE_COMPOSER_TAB_ID;
 /** How long after the last keystroke the composer's words are saved (AUDIT 111 A-7876: ≤ 500 ms). */
 const DRAFT_SAVE_DELAY_MS = 300;
@@ -230,6 +241,12 @@ const CSS = `
 .rhb-text:focus-visible,.rhb-select:focus-visible,.rhb-btn:focus-visible,.rhb-tab:focus-visible,.rhb-close:focus-visible{${RING}}
 .rhb-row{display:flex;flex-wrap:wrap;gap:8px}
 .rhb-status{margin:0;font-size:13px;color:var(--neutral-700, #434B52)}
+.rhb-convo{display:flex;flex-direction:column;gap:10px;min-width:0;padding:0 16px}
+.rhb-convo:not(:empty){padding-top:12px}
+.rhb-pair{display:flex;flex-direction:column;gap:6px;min-width:0}
+.rhb-you{position:relative;align-self:flex-end;max-width:85%;min-width:0;padding:8px 12px;border-radius:12px 12px 4px 12px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF)}
+.rhb-you-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.rhb-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0}
 .rhb-status[data-sent]{padding:10px 12px;border:1px solid var(--card-border, #D1D5DB);border-left:3px solid var(--brand-primary, #3B5998);border-radius:8px;background:var(--neutral-50, #FAFBFC);color:var(--foreground, #2D3339)}
 .rhb-alert{margin:0;padding:8px 10px;border-left:3px solid var(--error, #C9605D);border-radius:6px;background:var(--error-light, rgba(201, 96, 93, 0.15));color:var(--foreground, #2D3339);font-size:13px}
 .rhb-shot{display:flex;align-items:center;gap:8px;min-width:0}
@@ -321,7 +338,13 @@ function HelpBubbleSession({
   /** The failure was the screenshot's: sending without it is the way through. */
   const [screenshotFailed, setScreenshotFailed] = React.useState(false);
   const [progress, setProgress] = React.useState("");
-  const [sentLine, setSentLine] = React.useState<string | null>(null);
+  /**
+   * v2.60.0: one pair per confirmed send, oldest first — the words that were sent (never the box's words at confirm
+   * time) and the note the bubble showed for it. Session state only (this page's memory); added in the success path
+   * itself, so it doesn't depend on `onSent` (which may repeat after 200 confirmations, SA-501, or throw).
+   */
+  const [pairs, setPairs] = React.useState<ReadonlyArray<SentPair>>([]);
+  const pairSeqRef = React.useRef(0);
   const submitGuardRef = React.useRef(false);
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
   const screenshot = useScreenshot(uploadScreenshot, copy, HELP_BUBBLE_SEND_TIMEOUT_MS);
@@ -430,7 +453,6 @@ function HelpBubbleSession({
     setSubmitting(true);
     setError(null);
     setScreenshotFailed(false);
-    setSentLine(null);
     const alive = () => !lifetime.signal.aborted;
     try {
       const attach = withScreenshot && typeof uploadScreenshot === "function" && screenshot.file !== null;
@@ -475,7 +497,10 @@ function HelpBubbleSession({
         }
         screenshot.clear();
         const words = { ticket: displayTicket(result.ticketNumber), email: typeof userEmail === "string" ? userEmail : null };
-        setSentLine(wordsOf(copy.sent, HELP_BUBBLE_DEFAULT_COPY.sent, words, "sent"));
+        const sentNote = wordsOf(copy.sent, HELP_BUBBLE_DEFAULT_COPY.sent, words, "sent");
+        pairSeqRef.current += 1;
+        const pair: SentPair = { key: pairSeqRef.current, words: description, note: sentNote };
+        setPairs((prev) => [...prev, pair]);
         const notify = onSentRef.current;
         const api = tabApiRef.current;
         if (typeof notify === "function" && api && firstConfirmation(appSlug, userId, clientRequestId)) {
@@ -508,6 +533,17 @@ function HelpBubbleSession({
       }
     }
   };
+
+  // A new pair pushes the composer down: keep it in view (scroll only; focus is not moved).
+  React.useEffect(() => {
+    if (pairs.length === 0) return;
+    const el = textareaRef.current;
+    try {
+      if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
+    } catch (err) {
+      console.warn("[rello-ui.help-bubble] couldn't keep the composer in view", err);
+    }
+  }, [pairs.length]);
 
   const openComposer = React.useCallback((prefill?: string) => {
     setActiveTab(COMPOSER_TAB);
@@ -623,6 +659,21 @@ function HelpBubbleSession({
   const composer = (
     <>
       <p className="rhb-intro">{copy.intro}</p>
+      {/* One polite region for the conversation: a new pair (or the progress line) is announced as it is added. */}
+      <div className="rhb-convo" role="status" aria-live="polite" aria-atomic="false" data-help-bubble-conversation="">
+        {pairs.map((p) => (
+          <div key={p.key} className="rhb-pair">
+            <div className="rhb-you" data-help-bubble-you="">
+              <span className="rhb-sr">{copy.youLabel}</span>
+              <p className="rhb-you-text">{p.words}</p>
+            </div>
+            <p className="rhb-status" data-sent="">
+              {p.note}
+            </p>
+          </div>
+        ))}
+        {progress ? <p className="rhb-status">{progress}</p> : null}
+      </div>
       <form
         className="rhb-form"
         onSubmit={(e) => {
@@ -657,9 +708,6 @@ function HelpBubbleSession({
           required
         />
         {typeof uploadScreenshot === "function" ? <ScreenshotField screenshot={screenshot} copy={copy} disabled={submitting} /> : null}
-        <p className="rhb-status" role="status" aria-live="polite" {...(sentLine && !progress ? { "data-sent": "" } : {})}>
-          {progress || sentLine || ""}
-        </p>
         {error ? (
           <>
             <p className="rhb-alert" role="alert">

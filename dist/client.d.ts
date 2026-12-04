@@ -2552,6 +2552,8 @@ interface HelpBubbleCopy {
     /** The composer's tab, shown only when the app adds tabs. */
     composerTab: string;
     messageLabel: string;
+    /** v2.60.0: the screen-reader label on the person's own sent message in the conversation. */
+    youLabel: string;
     categoryLabel: string;
     placeholder: string;
     send: string;
@@ -2619,6 +2621,10 @@ interface HelpBubbleSent {
  *   - the screenshot          ← ticket/useScreenshot.ts (./use-screenshot.ts; the upload is the app's function)
  * Not moved: Ably, the softphone, Sentry context, the ticket list/thread, Home/Help/News tabs. An app adds its own
  * tabs with `tabs` (Rallyroo's Messages/News, or a later in-bubble thread).
+ *
+ * v2.60.0 (PFP GATEWAY 1765, Kelly's yes 2026-12-04): after a confirmed send the panel reads like a conversation —
+ * each send leaves its words (labelled "You") and its note under the intro, oldest first, with the composer last.
+ * In memory only, never stored; replies inside the bubble are a later unit (bucket 2 N-16).
  *
  * The corner is shared with the Setup Guide (same package): the bubble sits above its pill or floating card, beside a
  * card too tall to clear, never under it (lib/corner-stack + `helpBubbleCornerPlacement`).

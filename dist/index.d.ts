@@ -545,6 +545,8 @@ interface HelpBubbleCopy {
     /** The composer's tab, shown only when the app adds tabs. */
     composerTab: string;
     messageLabel: string;
+    /** v2.60.0: the screen-reader label on the person's own sent message in the conversation. */
+    youLabel: string;
     categoryLabel: string;
     placeholder: string;
     send: string;

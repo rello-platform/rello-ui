@@ -76,6 +76,8 @@ export interface HelpBubbleCopy {
   /** The composer's tab, shown only when the app adds tabs. */
   composerTab: string;
   messageLabel: string;
+  /** v2.60.0: the screen-reader label on the person's own sent message in the conversation. */
+  youLabel: string;
   categoryLabel: string;
   placeholder: string;
   send: string;
@@ -172,6 +174,7 @@ export const HELP_BUBBLE_DEFAULT_COPY: HelpBubbleCopy = Object.freeze({
   tabsLabel: "Help sections",
   composerTab: "Messages",
   messageLabel: "Your message",
+  youLabel: "You",
   categoryLabel: "Ticket category",
   placeholder: "What's on your mind?",
   send: "Send",
