@@ -2049,7 +2049,7 @@ interface SetupGuideState {
 type SetupGuideWayThere = "direct" | "menu";
 /** D-25: what ends a REOPENED guide that is not finished. "minimize" (the default) is today's button; "close" removes it. */
 type SetupGuideReopenedExit = "minimize" | "close";
-/** D-25: what `onClose` is told. `allDone` is true when every step was done (the "Close guide" case). */
+/** D-25: what `onClose` is told. `allDone` is true when every step was done (the X on a finished guide, Q317). */
 interface SetupGuideCloseInfo {
     allDone: boolean;
 }
@@ -2102,8 +2102,8 @@ interface SetupGuideProps {
      */
     wayThereLabel?: string;
     /**
-     * D-25: the guide was closed (not minimized): "Close guide" once every step is done, or a reopened guide whose
-     * `reopenedExit` is "close". The guide is already gone when this is called. The app records it so a finished guide
+     * D-25: the guide was closed (not minimized): the X on a finished guide (Q317; it was "Close guide" before), the
+     * early close's "Close the guide", or a reopened guide whose `reopenedExit` is "close". The guide is already gone when this is called. The app records it so a finished guide
      * stays away on later loads. Never throws into the guide: an error is logged.
      */
     onClose?: (info: SetupGuideCloseInfo) => void;
@@ -2123,13 +2123,13 @@ interface SetupGuideProps {
     openerRef?: React.RefObject<HTMLElement | null>;
     /**
      * D-25: what the button (and Escape) does on a reopened guide that is NOT finished: "minimize" (default, today's
-     * behaviour) or "close". A finished guide always offers "Close guide".
+     * behaviour) or "close". A finished guide's button is "Minimize" like any other (Q317); its X closes it.
      */
     reopenedExit?: SetupGuideReopenedExit;
     /**
      * S-32 (2701): opt-in. While any step is unfinished, an X on the card and the corner button closes the guide after a
-     * warning (see `SetupGuideCloseEarly`). Leave it out and there is no X: today's "Minimize", exactly as before. Every
-     * step done → today's "Close guide", with no X and no warning (D-25).
+     * warning (see `SetupGuideCloseEarly`). Leave it out and an unfinished guide has no X: "Minimize", exactly as before.
+     * Every step done → "Minimize" and an X that closes at once, no warning, with or without this prop (Q317).
      */
     closeEarly?: SetupGuideCloseEarly;
 }

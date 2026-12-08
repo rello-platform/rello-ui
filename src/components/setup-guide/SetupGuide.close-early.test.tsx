@@ -116,7 +116,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("S-32 — the X shows only with the prop, and only while a step is unfinished", () => {
+describe("S-32 — the X: with the prop while a step is unfinished; on every finished guide (Q317)", () => {
   it("open card, unfinished, prop passed: an X labelled 'Close the setup guide' beside Minimize", () => {
     render(<App steps={mixed()} store={mkStore()} />);
     const c = card();
@@ -136,12 +136,14 @@ describe("S-32 — the X shows only with the prop, and only while a step is unfi
     expect(xs[0].parentElement).toBe(p?.parentElement);
   });
 
-  it("every step done: today's 'Close guide', no X and no warning (D-25)", () => {
+  it("every step done (Q317): 'Minimize' plus the X, and the X closes at once with no warning (as D-25's 'Close guide' did)", () => {
     const onClose = vi.fn();
     const onClosed = vi.fn();
     render(<App steps={ALL_DONE()} store={mkStore({ started: true, currentStepId: null })} onClose={onClose} onClosed={onClosed} />);
-    expect(xButtons()).toHaveLength(0);
-    fireEvent.click(within(card()).getByRole("button", { name: "Close guide" }));
+    expect(within(card()).getByRole("button", { name: "Minimize" })).toBeInTheDocument();
+    expect(xButtons()).toHaveLength(1);
+    expect(xButtons()[0]).not.toHaveAttribute("aria-haspopup");
+    fireEvent.click(xButtons()[0]);
     expect(noPanel()).toBeNull();
     expect(noCard()).toBeNull();
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -149,10 +151,11 @@ describe("S-32 — the X shows only with the prop, and only while a step is unfi
     expect(onClosed).not.toHaveBeenCalled();
   });
 
-  it("every step done and minimized: today's corner button, no X", () => {
+  it("every step done and minimized (Q317): the corner button, with the X beside it", () => {
     render(<App steps={ALL_DONE()} store={mkStore({ started: true, currentStepId: null, minimized: true })} />);
     expect(pill()).not.toBeNull();
-    expect(xButtons()).toHaveLength(0);
+    expect(xButtons()).toHaveLength(1);
+    expect(pill()?.contains(xButtons()[0])).toBe(false);
   });
 
   it("no prop: no X anywhere; Minimize minimizes as before", () => {
@@ -166,15 +169,16 @@ describe("S-32 — the X shows only with the prop, and only while a step is unfi
     expect(document.querySelector("[data-setup-guide-pillbar]")).toBeNull();
   });
 
-  it("the X becomes 'Close guide' when the last step gets done (the panel closes with it)", () => {
+  it("when the last step gets done the panel closes with it; the button stays 'Minimize' and the X stays (Q317)", () => {
     const store = mkStore();
     const { rerender } = render(<App steps={mixed()} store={store} />);
     fireEvent.click(xButtons()[0]);
     expect(panel()).toBeInTheDocument();
     rerender(<App steps={ALL_DONE()} store={store} />);
     expect(noPanel()).toBeNull();
-    expect(xButtons()).toHaveLength(0);
-    expect(within(card()).getByRole("button", { name: "Close guide" })).toBeInTheDocument();
+    expect(xButtons()).toHaveLength(1);
+    expect(within(card()).getByRole("button", { name: "Minimize" })).toBeInTheDocument();
+    expect(within(card()).queryByRole("button", { name: "Close guide" })).toBeNull();
   });
 });
 
@@ -284,10 +288,10 @@ describe("S-32 — 'Close the guide'", () => {
     expect(onChange).toHaveBeenCalledWith({ version: 1, started: true, currentStepId: "lenders", minimized: true, later: ["widget"], closedEarly: true });
   });
 
-  it("2703: today's all-done 'Close guide' still reports no state (no closedEarly)", () => {
+  it("2703: the all-done close (the X since Q317) still reports no state (no closedEarly)", () => {
     const onChange = vi.fn();
     render(<App steps={ALL_DONE()} store={mkStore({ started: true, currentStepId: null })} onChange={onChange} />);
-    fireEvent.click(within(card()).getByRole("button", { name: "Close guide" }));
+    fireEvent.click(xButtons()[0]);
     expect(onChange).not.toHaveBeenCalled();
   });
 

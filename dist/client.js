@@ -10406,6 +10406,7 @@ function SetupGuide({
   const minimized = st.minimized && !reopened;
   const docked = mounted && !isPhone && !minimized && !hidden && dockCtx !== null;
   const canCloseEarly = closeEarlyOn && list.length > 0 && !allDone && !hidden;
+  const showX = list.length > 0 && !hidden && (allDone || closeEarlyOn);
   const confirmOpen = canCloseEarly && confirmFrom !== null;
   const showTargets = mounted && current !== null && !minimized && !hidden;
   const menuHops = wayThere === "menu";
@@ -10762,6 +10763,17 @@ function SetupGuide({
     setListOpen(false);
     setConfirmFrom(from);
   };
+  const pressX = (from) => {
+    if (allDone) {
+      if (closingRef.current) return;
+      closingRef.current = true;
+      setConfirmFrom(null);
+      returnToXRef.current = null;
+      closeGuide();
+      return;
+    }
+    openConfirm(from);
+  };
   const keepSettingUp = () => {
     returnToXRef.current = confirmFrom;
     setConfirmFrom(null);
@@ -10807,7 +10819,7 @@ function SetupGuide({
       first.focus();
     }
   };
-  const closesGuide = allDone || reopened && reopenedExit === "close";
+  const closesGuide = reopened && reopenedExit === "close";
   const exitGuide = () => {
     if (closesGuide) closeGuide();
     else if (reopened) minimizeReopened();
@@ -10878,7 +10890,7 @@ function SetupGuide({
       window.removeEventListener("resize", measure2);
       reportCornerOccupant(cornerId, null);
     };
-  }, [cornerShown, minimized, isPhone, docked, canCloseEarly, cornerId]);
+  }, [cornerShown, minimized, isPhone, docked, showX, cornerId]);
   if (!mounted || list.length === 0 || typeof document === "undefined") return null;
   const total = list.length;
   const doneN = list.filter((s) => s.done === true).length;
@@ -11001,16 +11013,16 @@ function SetupGuide({
               }
             ) : null,
             /* @__PURE__ */ jsx83("button", { type: "button", className: "sg-btn sg-btn--small", onClick: exitGuide, children: closesGuide ? "Close guide" : "Minimize" }),
-            canCloseEarly ? /* @__PURE__ */ jsx83(
+            showX ? /* @__PURE__ */ jsx83(
               "button",
               {
                 ref: cardXRef,
                 type: "button",
                 className: "sg-x",
                 "aria-label": "Close the setup guide",
-                "aria-haspopup": "dialog",
-                "aria-expanded": confirmFrom === "card",
-                onClick: () => openConfirm("card"),
+                "aria-haspopup": canCloseEarly ? "dialog" : void 0,
+                "aria-expanded": canCloseEarly ? confirmFrom === "card" : void 0,
+                onClick: () => pressX("card"),
                 children: /* @__PURE__ */ jsx83(CloseIcon, {})
               }
             ) : null
@@ -11156,11 +11168,11 @@ function SetupGuide({
   const bodyLayer = /* @__PURE__ */ jsxs64("div", { "data-setup-guide-root": "", ...{ [OWN_ATTR]: "" }, children: [
     /* @__PURE__ */ jsx83("style", { children: CSS }),
     reopened ? /* @__PURE__ */ jsx83("style", { children: CSS_REOPENED }) : null,
-    closeEarlyOn ? /* @__PURE__ */ jsx83("style", { children: CSS_CLOSE_EARLY }) : null,
+    showX ? /* @__PURE__ */ jsx83("style", { children: CSS_CLOSE_EARLY }) : null,
     /* @__PURE__ */ jsx83("div", { className: "sg-sr", role: "status", "aria-live": "polite", children: announcement }),
     overlays,
     layout !== "docked" ? card : null,
-    minimized && !hidden ? canCloseEarly ? /* @__PURE__ */ jsxs64("div", { className: "sg-pillbar", "data-setup-guide-pillbar": "", children: [
+    minimized && !hidden ? showX ? /* @__PURE__ */ jsxs64("div", { className: "sg-pillbar", "data-setup-guide-pillbar": "", children: [
       /* @__PURE__ */ jsx83("button", { ref: pillRef, type: "button", className: "sg-pill", onClick: restore, children: pillText }),
       /* @__PURE__ */ jsx83(
         "button",
@@ -11169,9 +11181,9 @@ function SetupGuide({
           type: "button",
           className: "sg-x",
           "aria-label": "Close the setup guide",
-          "aria-haspopup": "dialog",
-          "aria-expanded": confirmFrom === "pill",
-          onClick: () => openConfirm("pill"),
+          "aria-haspopup": canCloseEarly ? "dialog" : void 0,
+          "aria-expanded": canCloseEarly ? confirmFrom === "pill" : void 0,
+          onClick: () => pressX("pill"),
           children: /* @__PURE__ */ jsx83(CloseIcon, {})
         }
       )
