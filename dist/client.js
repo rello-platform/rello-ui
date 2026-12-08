@@ -10819,7 +10819,7 @@ function SetupGuide({
       first.focus();
     }
   };
-  const closesGuide = reopened && reopenedExit === "close";
+  const closesGuide = reopened && reopenedExit === "close" && !allDone;
   const exitGuide = () => {
     if (closesGuide) closeGuide();
     else if (reopened) minimizeReopened();

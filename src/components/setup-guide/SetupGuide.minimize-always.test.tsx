@@ -43,10 +43,11 @@ interface AppProps {
   onClosed?: SetupGuideCloseEarly["onClosed"];
   onChange?: (s: SetupGuideState) => void;
   onOpenChange?: (open: boolean) => void;
+  reopenedExit?: SetupGuideProps["reopenedExit"];
 }
 
 /** An app as the docs ask: it saves what it is handed, and its account menu reopens the guide (`open`). */
-function App({ list, store, closeEarly = "on", onClose, onClosed, onChange, onOpenChange }: AppProps) {
+function App({ list, store, closeEarly = "on", onClose, onClosed, onChange, onOpenChange, reopenedExit }: AppProps) {
   const [state, setState] = React.useState<SetupGuideState>(store.state);
   const [open, setOpen] = React.useState(false);
   return (
@@ -69,6 +70,7 @@ function App({ list, store, closeEarly = "on", onClose, onClosed, onChange, onOp
           setOpen(v);
         }}
         onClose={onClose}
+        reopenedExit={reopenedExit}
         {...(closeEarly === "on" ? { closeEarly: { lines: LINES, onClosed: (info) => onClosed?.(info) } } : {})}
       />
     </>
@@ -228,5 +230,54 @@ describe("Q317 — unfinished guides are as before", () => {
   it("an unfinished guide with no closeEarly prop has no X (opt-in, unchanged)", () => {
     render(<App list={steps(false)} store={mkStore()} closeEarly="off" />);
     expect(allX()).toHaveLength(0);
+  });
+});
+
+describe('A-8649 (AUDIT 146) — reopenedExit="close" never makes a FINISHED guide\'s button close it', () => {
+  const minimizeButton = () => within(card()).queryByRole("button", { name: "Minimize" });
+  /** Minimize, then Escape, each on a fresh menu reopen: both minimize, neither closes; then the X closes at once. */
+  async function minimizeEscapeThenX(onClose: ReturnType<typeof vi.fn>, onOpenChange: ReturnType<typeof vi.fn>) {
+    expect(minimizeButton(), "the header button reads Minimize").not.toBeNull();
+    expect(closeGuideBtn(), "never Close guide on a finished guide").toBeNull();
+    fireEvent.click(minimizeButton() as HTMLElement);
+    expect(noCard()).toBeNull();
+    expect(pill(), "Minimize leaves the corner bar").not.toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+
+    fireEvent.click(screen.getByTestId("menu-item"));
+    fireEvent.keyDown(within(card()).getByRole("button", { name: "Minimize" }), { key: "Escape" });
+    expect(noCard()).toBeNull();
+    expect(pill(), "Escape leaves the corner bar").not.toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("menu-item"));
+    fireEvent.click(xIn(card()) as HTMLElement);
+    expect(noPanel()).toBeNull();
+    expect(noCard()).toBeNull();
+    expect(pill()).toBeNull();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledWith({ allDone: true });
+  }
+
+  it("(a) finished before the menu reopens it: Minimize and Escape minimize, the X closes", async () => {
+    const onClose = vi.fn();
+    const onOpenChange = vi.fn();
+    render(<App list={steps(true)} store={mkStore({ minimized: true })} reopenedExit="close" onClose={onClose} onOpenChange={onOpenChange} />);
+    fireEvent.click(screen.getByTestId("menu-item"));
+    await minimizeEscapeThenX(onClose, onOpenChange);
+  });
+
+  it("(b) unfinished when reopened (\"Close guide\"), then finishes while open: Minimize and Escape minimize, the X closes", async () => {
+    const onClose = vi.fn();
+    const onOpenChange = vi.fn();
+    const store = mkStore({ minimized: true });
+    const { rerender } = render(
+      <App list={steps(false)} store={store} reopenedExit="close" onClose={onClose} onOpenChange={onOpenChange} />,
+    );
+    fireEvent.click(screen.getByTestId("menu-item"));
+    expect(closeGuideBtn(), "unfinished + reopenedExit=close keeps Close guide (KA ruling)").not.toBeNull();
+    rerender(<App list={steps(true)} store={store} reopenedExit="close" onClose={onClose} onOpenChange={onOpenChange} />);
+    await minimizeEscapeThenX(onClose, onOpenChange);
   });
 });

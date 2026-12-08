@@ -14,6 +14,7 @@ Kelly's case (PFP 1949): the last step turned done while the card was open, the 
 - **The header button** is always "Minimize" and always minimizes, whether or not every step is done. It never relabels in place. Escape does what it does.
 - **The X** now shows on every finished guide (card and corner bar), with or without `closeEarly`. On a finished guide it closes at once: no warning panel (nothing is unfinished), `onClose({ allDone: true })` once, no `closedEarly` in the state and no `closeEarly.onClosed` call. That is exactly what "Close guide" reported, so an app saves it the same way. On a finished guide the X has no `aria-haspopup`.
 - **Unchanged:** the X on an unfinished guide opens the S-32 warning panel; an unfinished guide without `closeEarly` has no X; "You're all set" is the finished card's text; Menu > Setup guide reopens in any state; `reopenedExit="close"` on a reopened unfinished guide still reads "Close guide" (no app passes it).
+- **`reopenedExit="close"` covers only an UNFINISHED reopened guide** (A-8649, AUDIT 146): a reopened guide that is finished, or that finishes while open, reads "Minimize" and minimizes (button and Escape); its X closes it.
 - **Consumers:** PathfinderPro is the only app that renders `SetupGuide` (measured 2026-12-08 across the app repos that pin this package). An app that relied on a finished guide's button closing it now gets a minimized bar from that button; its X closes.
 
 ## v2.61.0 — 2026-12-04

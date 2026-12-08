@@ -1195,10 +1195,11 @@ function SetupGuide({
 
   /**
    * The header button, and Escape: they always do the same thing. Q317: on its own guide it is always "Minimize", finished
-   * or not, so it never changes under the person's cursor when the last step turns done; only the X closes. A reopened
-   * guide whose app asked for `reopenedExit="close"` is the one case it closes (unchanged).
+   * or not, so it never changes under the person's cursor when the last step turns done; only the X closes. The one
+   * case it closes: a reopened guide that is NOT finished, whose app asked for `reopenedExit="close"` (unchanged). Once
+   * every step is done that guide reads "Minimize" too (A-8649), and its X closes it.
    */
-  const closesGuide = reopened && reopenedExit === "close";
+  const closesGuide = reopened && reopenedExit === "close" && !allDone;
   const exitGuide = () => {
     if (closesGuide) closeGuide();
     else if (reopened) minimizeReopened();
