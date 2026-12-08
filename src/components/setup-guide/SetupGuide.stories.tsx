@@ -546,7 +546,7 @@ export const CouldNotCheck: Story = {
   args: { initialState: at("license"), initialPage: "setup", unknownIds: ["license"] },
 };
 
-/** Every step filled in: the "You're all set" card, and the button says "Close guide" instead of "Minimize" (D-25). */
+/** Every step filled in: the "You're all set" card. The button still says "Minimize" and minimizes; the X beside it closes the guide at once (Q317). */
 export const AllDone: Story = {
   args: {
     initialState: at("license", { currentStepId: null }),
@@ -565,7 +565,7 @@ export const ReopenedUnfinishedClosesOnExit: Story = {
   args: { initialState: at("lenders", { minimized: true }), initialOpen: true, reopenedExit: "close" },
 };
 
-/** D-25: reopened and finished: "You're all set", every step Done with its link, and "Close guide". Escape closes it and focus returns to the account menu. */
+/** D-25: reopened and finished: "You're all set", every step Done with its link, "Minimize" and the X. Escape minimizes (Q317) and focus returns to the account menu. */
 export const ReopenedAllDone: Story = {
   args: {
     initialState: at("license", { currentStepId: null }),
@@ -580,7 +580,7 @@ export const CloseBeforeFinished: Story = { args: { initialState: at("lenders"),
 /** S-32: minimized with `closeEarly`: the corner button carries its own X. */
 export const CloseBeforeFinishedMinimized: Story = { args: { initialState: at("lenders", { minimized: true }), closeEarly: true } };
 
-/** S-32: every step done with `closeEarly` passed: today's "Close guide", no X, no warning (D-25 unchanged). */
+/** S-32: every step done with `closeEarly` passed: "Minimize", and the X closes at once with no warning (Q317). */
 export const CloseBeforeFinishedAllDone: Story = {
   args: {
     initialState: at("license", { currentStepId: null }),

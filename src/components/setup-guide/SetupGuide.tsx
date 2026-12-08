@@ -31,8 +31,10 @@ import {
  *     Nothing is ever blocked: every overlay is `pointer-events: none` (R8).
  *   - Computer (> 640 px): docked in its own column when inside `<SetupGuideLayout>`; otherwise a floating card.
  *     Phone (≤ 640 px): a short card along the bottom (R6). Minimized: a corner button.
- *   - Close and reopen (D-25, pattern rule L25): when EVERY step is done the "Minimize" button says "Close guide". It
- *     removes the guide at once (no corner button) and calls `onClose`; the app records that, and does not render a
+ *   - Close and reopen (D-25, as amended by Kelly Q317 2026-12-08, which replaced D-25a / L25): "Minimize" is always
+ *     "Minimize" and always minimizes, finished or not; it never relabels under the person's cursor. Only the X closes.
+ *     When EVERY step is done the X shows (with or without `closeEarly`) and closes at once, with no warning: the guide is
+ *     gone (no corner button) and `onClose({ allDone: true })` is called; the app records that, and does not render a
  *     finished guide on later loads (PFP's `load-guide.ts` does). The component only remembers the close for as long as
  *     it stays mounted. An app opens the guide again from its account menu with `open` / `onOpenChange`: reopened, the
  *     card lists every step with its done mark in words and a link to the page where it lives. Example, for a menu item:
@@ -81,7 +83,7 @@ export type SetupGuideWayThere = "direct" | "menu";
 /** D-25: what ends a REOPENED guide that is not finished. "minimize" (the default) is today's button; "close" removes it. */
 export type SetupGuideReopenedExit = "minimize" | "close";
 
-/** D-25: what `onClose` is told. `allDone` is true when every step was done (the "Close guide" case). */
+/** D-25: what `onClose` is told. `allDone` is true when every step was done (the X on a finished guide, Q317). */
 export interface SetupGuideCloseInfo {
   allDone: boolean;
 }
@@ -137,8 +139,8 @@ export interface SetupGuideProps {
    */
   wayThereLabel?: string;
   /**
-   * D-25: the guide was closed (not minimized): "Close guide" once every step is done, or a reopened guide whose
-   * `reopenedExit` is "close". The guide is already gone when this is called. The app records it so a finished guide
+   * D-25: the guide was closed (not minimized): the X on a finished guide (Q317; it was "Close guide" before), the
+   * early close's "Close the guide", or a reopened guide whose `reopenedExit` is "close". The guide is already gone when this is called. The app records it so a finished guide
    * stays away on later loads. Never throws into the guide: an error is logged.
    */
   onClose?: (info: SetupGuideCloseInfo) => void;
@@ -158,13 +160,13 @@ export interface SetupGuideProps {
   openerRef?: React.RefObject<HTMLElement | null>;
   /**
    * D-25: what the button (and Escape) does on a reopened guide that is NOT finished: "minimize" (default, today's
-   * behaviour) or "close". A finished guide always offers "Close guide".
+   * behaviour) or "close". A finished guide's button is "Minimize" like any other (Q317); its X closes it.
    */
   reopenedExit?: SetupGuideReopenedExit;
   /**
    * S-32 (2701): opt-in. While any step is unfinished, an X on the card and the corner button closes the guide after a
-   * warning (see `SetupGuideCloseEarly`). Leave it out and there is no X: today's "Minimize", exactly as before. Every
-   * step done → today's "Close guide", with no X and no warning (D-25).
+   * warning (see `SetupGuideCloseEarly`). Leave it out and an unfinished guide has no X: "Minimize", exactly as before.
+   * Every step done → "Minimize" and an X that closes at once, no warning, with or without this prop (Q317).
    */
   closeEarly?: SetupGuideCloseEarly;
 }
@@ -640,7 +642,7 @@ function SetupGuide({
   const reduced = useMedia(REDUCED_QUERY);
   const [listOpen, setListOpen] = React.useState(false);
   const [view, setView] = React.useState<TargetView>(EMPTY_VIEW);
-  /** D-25: the guide was closed ("Close guide"). Lasts until the app opens it again; the app records it for later loads. */
+  /** D-25: the guide was closed (an X, or reopenedExit="close"). Lasts until the app opens it again; the app records it for later loads. */
   const [closed, setClosed] = React.useState(false);
   /** D-25: the reopened guide was dismissed here; stays so even if the app leaves `open` true. Reset when `open` is false. */
   const [dismissed, setDismissed] = React.useState(false);
@@ -701,6 +703,11 @@ function SetupGuide({
   const docked = mounted && !isPhone && !minimized && !hidden && dockCtx !== null;
   /** S-32: the X shows only with the prop, while a step is unfinished, and while some of the guide is on screen. */
   const canCloseEarly = closeEarlyOn && list.length > 0 && !allDone && !hidden;
+  /**
+   * Q317 (Kelly 2026-12-08): the X is the only way to close the guide. It shows whenever the early close is on, and on
+   * every finished guide (there it closes at once, so it needs no lines and no opt-in).
+   */
+  const showX = list.length > 0 && !hidden && (allDone || closeEarlyOn);
   const confirmOpen = canCloseEarly && confirmFrom !== null;
   const showTargets = mounted && current !== null && !minimized && !hidden;
   // K-1731: only an explicit "menu" pulses the way there; anything else (omitted, a typo) goes straight there.
@@ -1085,7 +1092,8 @@ function SetupGuide({
     }
   };
   /**
-   * D-25: "Close guide". Removes the guide now (the card, the corner button and the page marks), then tells the app once.
+   * D-25: closes the guide (a finished guide's X, the early close, or reopenedExit="close"). Removes the guide now (the
+   * card, the corner button and the page marks), then tells the app once.
    * From a reopened guide it also ends the reopen: focus goes back to the opener and `onOpenChange(false)` is called.
    */
   const closeGuide = () => {
@@ -1116,13 +1124,28 @@ function SetupGuide({
     setListOpen(false);
     setConfirmFrom(from);
   };
+  /**
+   * Q317: the X. Unfinished: the S-32 warning panel. Finished: closes at once, reported as D-25's "Close guide" did
+   * (`onClose({ allDone: true })`, no state saved, no `closeEarly.onClosed`): nothing is unfinished, so nothing to warn.
+   */
+  const pressX = (from: "card" | "pill") => {
+    if (allDone) {
+      if (closingRef.current) return;
+      closingRef.current = true;
+      setConfirmFrom(null);
+      returnToXRef.current = null;
+      closeGuide();
+      return;
+    }
+    openConfirm(from);
+  };
   /** S-32: "Keep setting up", Escape or a press outside the panel. The guide stays as it was. */
   const keepSettingUp = () => {
     returnToXRef.current = confirmFrom;
     setConfirmFrom(null);
   };
   /**
-   * S-32: "Close the guide". The same close as D-25's "Close guide" (`closeGuide`: gone now, card and corner button,
+   * S-32: "Close the guide". The same close as a finished guide's X (`closeGuide`: gone now, card and corner button,
    * and `onClose`), then `closeEarly.onClosed` once. Steps keep their done or undone state; nothing is saved here.
    */
   const confirmCloseEarly = () => {
@@ -1133,7 +1156,7 @@ function SetupGuide({
     returnToXRef.current = null;
     closeGuide();
     // 2703: saved through the same state path as every other change, so the close holds on later visits. Only this
-    // close adds it: D-25's "Close guide" and reopenedExit="close" report no state, as before.
+    // close adds it: a finished guide's X and reopenedExit="close" report no state, as before.
     emit({ ...st, closedEarly: true });
     try {
       if (typeof closeEarly?.onClosed === "function") closeEarly.onClosed({ unfinishedStepIds });
@@ -1170,8 +1193,13 @@ function SetupGuide({
     }
   };
 
-  /** The header button, and Escape: they always do the same thing. */
-  const closesGuide = allDone || (reopened && reopenedExit === "close");
+  /**
+   * The header button, and Escape: they always do the same thing. Q317: on its own guide it is always "Minimize", finished
+   * or not, so it never changes under the person's cursor when the last step turns done; only the X closes. The one
+   * case it closes: a reopened guide that is NOT finished, whose app asked for `reopenedExit="close"` (unchanged). Once
+   * every step is done that guide reads "Minimize" too (A-8649), and its X closes it.
+   */
+  const closesGuide = reopened && reopenedExit === "close" && !allDone;
   const exitGuide = () => {
     if (closesGuide) closeGuide();
     else if (reopened) minimizeReopened();
@@ -1254,7 +1282,7 @@ function SetupGuide({
       window.removeEventListener("resize", measure);
       reportCornerOccupant(cornerId, null);
     };
-  }, [cornerShown, minimized, isPhone, docked, canCloseEarly, cornerId]);
+  }, [cornerShown, minimized, isPhone, docked, showX, cornerId]);
 
   if (!mounted || list.length === 0 || typeof document === "undefined") return null;
 
@@ -1446,15 +1474,15 @@ function SetupGuide({
           <button type="button" className="sg-btn sg-btn--small" onClick={exitGuide}>
             {closesGuide ? "Close guide" : "Minimize"}
           </button>
-          {canCloseEarly ? (
+          {showX ? (
             <button
               ref={cardXRef}
               type="button"
               className="sg-x"
               aria-label="Close the setup guide"
-              aria-haspopup="dialog"
-              aria-expanded={confirmFrom === "card"}
-              onClick={() => openConfirm("card")}
+              aria-haspopup={canCloseEarly ? "dialog" : undefined}
+              aria-expanded={canCloseEarly ? confirmFrom === "card" : undefined}
+              onClick={() => pressX("card")}
             >
               <CloseIcon />
             </button>
@@ -1638,14 +1666,14 @@ function SetupGuide({
     <div data-setup-guide-root="" {...{ [OWN_ATTR]: "" }}>
       <style>{CSS}</style>
       {reopened ? <style>{CSS_REOPENED}</style> : null}
-      {closeEarlyOn ? <style>{CSS_CLOSE_EARLY}</style> : null}
+      {showX ? <style>{CSS_CLOSE_EARLY}</style> : null}
       <div className="sg-sr" role="status" aria-live="polite">
         {announcement}
       </div>
       {overlays}
       {layout !== "docked" ? card : null}
       {minimized && !hidden ? (
-        canCloseEarly ? (
+        showX ? (
           <div className="sg-pillbar" data-setup-guide-pillbar="">
             <button ref={pillRef} type="button" className="sg-pill" onClick={restore}>
               {pillText}
@@ -1655,9 +1683,9 @@ function SetupGuide({
               type="button"
               className="sg-x"
               aria-label="Close the setup guide"
-              aria-haspopup="dialog"
-              aria-expanded={confirmFrom === "pill"}
-              onClick={() => openConfirm("pill")}
+              aria-haspopup={canCloseEarly ? "dialog" : undefined}
+              aria-expanded={canCloseEarly ? confirmFrom === "pill" : undefined}
+              onClick={() => pressX("pill")}
             >
               <CloseIcon />
             </button>

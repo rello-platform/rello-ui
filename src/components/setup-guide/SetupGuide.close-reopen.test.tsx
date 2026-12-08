@@ -147,20 +147,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("D-25 ruling 1 — every step done: 'Close guide' replaces 'Minimize'", () => {
-  it("reads 'Close guide' (never 'Minimize'); the 'You're all set' card shows until then", () => {
+// Kelly Q317 (2026-12-08) replaced D-25a: "Minimize" stays "Minimize" on a finished guide; the X closes it, at once and
+// reported exactly as "Close guide" was. SetupGuide.minimize-always.test.tsx pins the Minimize half.
+describe("D-25 ruling 1, as amended by Q317 — every step done: the X closes the guide", () => {
+  it("reads 'Minimize' (never 'Close guide') beside the X; the 'You're all set' card shows", () => {
     render(<Harness steps={ALL_DONE()} legacy />);
     const card = guideCard();
     expect(within(card).getByText("You're all set")).toBeInTheDocument();
-    expect(within(card).getByRole("button", { name: "Close guide" })).toBeInTheDocument();
-    expect(within(card).queryByRole("button", { name: "Minimize" })).toBeNull();
+    expect(within(card).getByRole("button", { name: "Minimize" })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Close the setup guide" })).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Close guide" })).toBeNull();
   });
 
   it("pressing it removes the guide at once (no card, no corner button) and calls onClose once", () => {
     const onClose = vi.fn();
     const onChange = vi.fn();
     render(<Harness steps={ALL_DONE()} onClose={onClose} onChange={onChange} />);
-    fireEvent.click(within(guideCard()).getByRole("button", { name: "Close guide" }));
+    fireEvent.click(within(guideCard()).getByRole("button", { name: "Close the setup guide" }));
     expect(noGuide()).toBeNull();
     noPill();
     expect(document.querySelector("[data-setup-guide-fade], [data-setup-guide-ring], [data-setup-guide-label]")).toBeNull();
@@ -172,7 +175,7 @@ describe("D-25 ruling 1 — every step done: 'Close guide' replaces 'Minimize'",
 
   it("a caller with no onClose still gets the guide removed (and no error)", () => {
     render(<Harness steps={ALL_DONE()} legacy />);
-    fireEvent.click(within(guideCard()).getByRole("button", { name: "Close guide" }));
+    fireEvent.click(within(guideCard()).getByRole("button", { name: "Close the setup guide" }));
     expect(noGuide()).toBeNull();
     noPill();
   });
@@ -180,7 +183,7 @@ describe("D-25 ruling 1 — every step done: 'Close guide' replaces 'Minimize'",
   it("the docked column goes away with the guide", async () => {
     render(<Harness steps={ALL_DONE()} onClose={vi.fn()} layout />);
     await waitFor(() => expect(document.querySelector("[data-setup-guide-layout]")).toHaveAttribute("data-docked", "true"));
-    fireEvent.click(within(guideCard()).getByRole("button", { name: "Close guide" }));
+    fireEvent.click(within(guideCard()).getByRole("button", { name: "Close the setup guide" }));
     await waitFor(() => expect(document.querySelector("[data-setup-guide-layout]")).toHaveAttribute("data-docked", "false"));
   });
 
@@ -188,18 +191,18 @@ describe("D-25 ruling 1 — every step done: 'Close guide' replaces 'Minimize'",
     render(<Harness steps={ALL_DONE()} onClose={vi.fn()} />);
     const region = document.querySelector('[data-setup-guide-root] [role="status"][aria-live="polite"]') as HTMLElement;
     expect(region).not.toBeNull();
-    fireEvent.click(within(guideCard()).getByRole("button", { name: "Close guide" }));
+    fireEvent.click(within(guideCard()).getByRole("button", { name: "Close the setup guide" }));
     expect(region.isConnected).toBe(true);
     expect(region).toHaveTextContent("Setup guide closed.");
   });
 
-  it("Escape on a finished guide closes it too (it would otherwise leave the corner button behind)", () => {
+  it("Escape on a finished guide does what its button does (Q317): minimizes, leaving the corner button; nothing closed", () => {
     const onClose = vi.fn();
     render(<Harness steps={ALL_DONE()} onClose={onClose} />);
-    fireEvent.keyDown(within(guideCard()).getByRole("button", { name: "Close guide" }), { key: "Escape" });
+    fireEvent.keyDown(within(guideCard()).getByRole("button", { name: "Minimize" }), { key: "Escape" });
     expect(noGuide()).toBeNull();
-    noPill();
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Setup guide · 3 of 3" })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("a throwing onClose is logged and never leaves the guide open", () => {
@@ -212,7 +215,7 @@ describe("D-25 ruling 1 — every step done: 'Close guide' replaces 'Minimize'",
         }}
       />,
     );
-    fireEvent.click(within(guideCard()).getByRole("button", { name: "Close guide" }));
+    fireEvent.click(within(guideCard()).getByRole("button", { name: "Close the setup guide" }));
     expect(noGuide()).toBeNull();
     expect(err).toHaveBeenCalledWith(expect.stringContaining("[SetupGuide] onClose threw"), expect.anything());
   });
@@ -263,7 +266,7 @@ describe("D-25 ruling 2 — reopen from the app (open / onOpenChange)", () => {
   it("a finished guide reopens too: 'You're all set', all three steps, each Done, each a link", async () => {
     const user = userEvent.setup();
     render(<Harness steps={ALL_DONE()} />);
-    fireEvent.click(within(guideCard()).getByRole("button", { name: "Close guide" }));
+    fireEvent.click(within(guideCard()).getByRole("button", { name: "Close the setup guide" }));
     expect(noGuide()).toBeNull();
     await user.click(menuItem());
     const card = guideCard();
@@ -326,7 +329,7 @@ describe("D-25 ruling 2 — reopen from the app (open / onOpenChange)", () => {
       await user.click(menuItem());
       expect(within(guideCard()).getAllByRole("link")).toHaveLength(3);
       expect(within(guideCard()).getAllByText("Done")).toHaveLength(3);
-      fireEvent.click(within(guideCard()).getByRole("button", { name: "Close guide" }));
+      fireEvent.click(within(guideCard()).getByRole("button", { name: "Close the setup guide" }));
       expect(noGuide()).toBeNull();
     }
     expect(onClose).toHaveBeenCalledTimes(3);
@@ -348,13 +351,13 @@ describe("D-25 ruling 2 — reopen from the app (open / onOpenChange)", () => {
 });
 
 describe("D-25 ruling 2 — closing a reopened guide", () => {
-  it("every step done: 'Close guide' removes it, calls onClose and onOpenChange(false)", async () => {
+  it("every step done: the X (Q317; was 'Close guide') removes it, calls onClose and onOpenChange(false)", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     const onOpenChange = vi.fn();
     render(<Harness steps={ALL_DONE()} onClose={onClose} onOpenChange={onOpenChange} />);
     await user.click(menuItem());
-    await user.click(within(guideCard()).getByRole("button", { name: "Close guide" }));
+    await user.click(within(guideCard()).getByRole("button", { name: "Close the setup guide" }));
     expect(noGuide()).toBeNull();
     noPill();
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -411,7 +414,7 @@ describe("D-25 ruling 2 — closing a reopened guide", () => {
       return <SetupGuide steps={ALL_DONE()} state={state} onStateChange={setState} onNavigate={vi.fn()} open onOpenChange={() => undefined} />;
     }
     render(<Stuck />);
-    fireEvent.click(within(guideCard()).getByRole("button", { name: "Close guide" }));
+    fireEvent.click(within(guideCard()).getByRole("button", { name: "Close the setup guide" }));
     expect(noGuide()).toBeNull();
   });
 });
@@ -444,11 +447,11 @@ describe("D-25 ruling 3 — keyboard and screen readers", () => {
     render(<Harness steps={ALL_DONE()} onClose={vi.fn()} />);
     await user.click(menuItem());
     await waitFor(() => expect(within(guideCard()).getByRole("heading", { name: "Setup guide" })).toHaveFocus());
-    await user.click(within(guideCard()).getByRole("button", { name: "Close guide" }));
+    await user.click(within(guideCard()).getByRole("button", { name: "Close the setup guide" }));
     await waitFor(() => expect(menuItem()).toHaveFocus());
   });
 
-  it("Escape closes a reopened guide and focus returns to the menu item", async () => {
+  it("Escape ends a reopened finished guide as its button does (Q317: minimizes) and focus returns to the menu item", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     render(<Harness steps={ALL_DONE()} onClose={onClose} />);
@@ -456,8 +459,8 @@ describe("D-25 ruling 3 — keyboard and screen readers", () => {
     await waitFor(() => expect(within(guideCard()).getByRole("heading", { name: "Setup guide" })).toHaveFocus());
     await user.keyboard("{Escape}");
     expect(noGuide()).toBeNull();
-    noPill();
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Setup guide · 3 of 3" })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
     await waitFor(() => expect(menuItem()).toHaveFocus());
   });
 
@@ -495,7 +498,7 @@ describe("D-25 ruling 3 — keyboard and screen readers", () => {
     const user = userEvent.setup();
     render(<Harness steps={ALL_DONE()} passOpener />);
     await user.click(menuItem());
-    await user.click(within(guideCard()).getByRole("button", { name: "Close guide" }));
+    await user.click(within(guideCard()).getByRole("button", { name: "Close the setup guide" }));
     await waitFor(() => expect(screen.getByTestId("menu-trigger")).toHaveFocus());
   });
 
@@ -515,12 +518,15 @@ describe("D-25 ruling 3 — keyboard and screen readers", () => {
     render(<Harness steps={ALL_DONE()} />);
     await user.click(menuItem());
     const css = document.querySelector("[data-setup-guide-root] style")?.textContent ?? "";
-    // .sg-btn (Close guide) and .sg-step (each link row) both carry a 44 px floor.
+    // .sg-btn (Minimize), .sg-x (the X that closes a finished guide, Q317) and .sg-step (each link row) carry a 44 px floor.
+    const allCss = Array.from(document.querySelectorAll("[data-setup-guide-root] style")).map((s) => s.textContent ?? "").join("");
     expect(css).toMatch(/\.sg-btn\{[^}]*min-height:44px[^}]*min-width:44px/);
+    expect(allCss).toMatch(/\.sg-x\{[^}]*min-width:44px;min-height:44px/);
     expect(css).toMatch(/\.sg-step\{[^}]*min-height:44px/);
     const links = within(guideCard()).getAllByRole("link");
     for (const a of links) expect(a).toHaveClass("sg-step");
-    expect(within(guideCard()).getByRole("button", { name: "Close guide" })).toHaveClass("sg-btn");
+    expect(within(guideCard()).getByRole("button", { name: "Minimize" })).toHaveClass("sg-btn");
+    expect(within(guideCard()).getByRole("button", { name: "Close the setup guide" })).toHaveClass("sg-x");
   });
 
   it("the reopened list says done in words, not colour alone, and marks the current step", async () => {
