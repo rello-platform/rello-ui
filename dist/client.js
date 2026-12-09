@@ -4040,6 +4040,9 @@ function LockedBadge({ label, size, className }) {
 
 // src/components/dashboard-shell/DashboardShell.tsx
 import { Fragment as Fragment4, jsx as jsx34, jsxs as jsxs23 } from "react/jsx-runtime";
+function guideAttrs(item) {
+  return item.guideKey ? { "data-guide": item.guideKey } : {};
+}
 function lockedNavProps(item) {
   const lockedLabel = item.lockedLabel ?? "Locked";
   return {
@@ -4131,6 +4134,7 @@ function Sidebar({
                   return /* @__PURE__ */ jsx34(
                     "button",
                     {
+                      ...guideAttrs(item),
                       type: "button",
                       "data-locked": "true",
                       onClick: () => item.onLockedClick?.(),
@@ -4145,6 +4149,7 @@ function Sidebar({
                 return item.href ? /* @__PURE__ */ jsx34(
                   Link,
                   {
+                    ...guideAttrs(item),
                     href: item.href,
                     onClick: () => onNavClick?.(item),
                     "aria-label": item.ariaLabel ?? item.label,
@@ -4157,6 +4162,7 @@ function Sidebar({
                 ) : /* @__PURE__ */ jsx34(
                   "button",
                   {
+                    ...guideAttrs(item),
                     type: "button",
                     onClick: () => onNavClick?.(item),
                     "aria-label": item.ariaLabel ?? item.label,
@@ -4238,6 +4244,7 @@ function MobileNav({
               return /* @__PURE__ */ jsx34(
                 "button",
                 {
+                  ...guideAttrs(item),
                   type: "button",
                   "data-locked": "true",
                   onClick: () => {
@@ -4255,6 +4262,7 @@ function MobileNav({
             return item.href ? /* @__PURE__ */ jsx34(
               Link,
               {
+                ...guideAttrs(item),
                 href: item.href,
                 onClick: () => {
                   onNavClick?.(item);
@@ -4270,6 +4278,7 @@ function MobileNav({
             ) : /* @__PURE__ */ jsx34(
               "button",
               {
+                ...guideAttrs(item),
                 type: "button",
                 onClick: () => {
                   onNavClick?.(item);
@@ -4328,6 +4337,7 @@ function DashboardShell({
                 className: "md:hidden -ml-2 rounded-lg text-[var(--neutral-500,#646F77)] hover:bg-[var(--neutral-50,#FAFBFC)] inline-flex items-center justify-center min-h-[44px] min-w-[44px]",
                 onClick: () => setMobileMenuOpen(true),
                 "aria-label": "Open menu",
+                "data-guide": "menu",
                 children: /* @__PURE__ */ jsx34(Menu, { width: 20, height: 20, strokeWidth: 1.5 })
               }
             ),
@@ -8429,6 +8439,9 @@ import Link4 from "next/link";
 import clsx2 from "clsx";
 import { NavArrowLeft as NavArrowLeft2, NavArrowRight as NavArrowRight2 } from "iconoir-react";
 import { Fragment as Fragment9, jsx as jsx69, jsxs as jsxs56 } from "react/jsx-runtime";
+function guideAttrs2(tab) {
+  return tab.guideKey ? { "data-guide": tab.guideKey } : {};
+}
 function UnderlineTabBar({
   tabs,
   activeTab,
@@ -8612,6 +8625,7 @@ function UnderlineTabBar({
                 return /* @__PURE__ */ jsx69(
                   "button",
                   {
+                    ...guideAttrs2(tab),
                     role: "tab",
                     type: "button",
                     id: `tab-${tab.id}`,
@@ -8631,6 +8645,7 @@ function UnderlineTabBar({
                 return /* @__PURE__ */ jsx69(
                   Link4,
                   {
+                    ...guideAttrs2(tab),
                     href: tab.href,
                     scroll: false,
                     replace: tab.replace ?? false,
@@ -8650,6 +8665,7 @@ function UnderlineTabBar({
               return /* @__PURE__ */ jsx69(
                 "button",
                 {
+                  ...guideAttrs2(tab),
                   role: "tab",
                   type: "button",
                   id: `tab-${tab.id}`,

@@ -657,6 +657,12 @@ interface DashboardNavItem {
     lockedLabel?: string;
     /** Fires when a locked item is clicked or activated from the keyboard. */
     onLockedClick?: () => void;
+    /**
+     * The setup guide's mark (Home Insight setup guide U0; pattern `data-guide="nav:<page>"`). Rendered as
+     * `data-guide="<guideKey>"` on the element a click lands on, in the rail (collapsed and hovered), in the phone
+     * panel, and on a locked item. Absent or empty: no attribute is rendered and the markup is unchanged.
+     */
+    guideKey?: string;
 }
 interface DashboardNavGroup {
     label?: string | null;
@@ -1617,6 +1623,10 @@ interface UnderlineTab {
     lockedLabel?: string;
     /** Fires when a locked tab is clicked or activated from the keyboard. */
     onLockedClick?: () => void;
+    /** The setup guide's mark (Home Insight setup guide U0; pattern `data-guide="tab:<tab>"`). Rendered as
+     *  `data-guide="<guideKey>"` on the tab itself (the `role="tab"` element a click lands on), whether it is a link, a
+     *  button, locked or disabled. Absent or empty: no attribute is rendered and the markup is unchanged. */
+    guideKey?: string;
 }
 interface UnderlineTabBarProps {
     tabs: UnderlineTab[];
