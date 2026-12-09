@@ -5,6 +5,21 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.64.0 — 2026-12-09
+
+**HelpBubble: an optional controlled tab, `activeTab` + `onActiveTabChange`** (HELP PAGES P-5; SPEC-HELP-CENTER-PLATFORM §4.5, KA ruling R-5)
+
+The Help Center's "Still stuck? Message us" button sits on the page, outside the bubble, and must open the bubble on a tab. Until now an app could only do that with the tab `api` it kept from a tab's `render`, which works only while that tab is the one showing. Additive and optional.
+
+- **`activeTab?: string`** (an app tab's id, or `HELP_BUBBLE_COMPOSER_TAB_ID`). Given as a string, the bubble shows that tab and `initialTab` is not used.
+  - A tab click, an arrow press, the tab API's `selectTab` and its `openComposer` each call `onActiveTabChange(id)` and switch nothing on their own. The app sets `activeTab` to switch.
+  - `openComposer(prefill)` still fills an empty composer; the words show once the app switches to the composer's tab.
+  - An id no tab has (an empty one included) shows the composer's tab, and a `console.warn` names the id once per id. If a later `tabs` list has that id, its tab shows.
+- **`onActiveTabChange?: (id: string) => void`** is called with the id asked for, whether or not `activeTab` is given (as `onOpenChange` is for `open`). A throw inside it is caught and logged with the id.
+- **`activeTab` omitted (or not a string): the bubble keeps its own tab exactly as in v2.63.0.** Every earlier HelpBubble test file passes unchanged (93 of 93).
+- **Consumers:** no change for an app that passes neither prop. An app that passes `activeTab` must handle `onActiveTabChange`, including the composer's id from `openComposer`, or the tab never moves.
+- Storybook: "Components/HelpBubble/Controlled tab (v2.64.0)".
+
 ## v2.63.0 — 2026-12-09
 
 **Setup guide: `guideKey` on nav items and tabs, and a mark on the phone menu button** (Home Insight setup guide U0; merged as #59, audited CLEAR)

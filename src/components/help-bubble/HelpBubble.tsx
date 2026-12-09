@@ -23,6 +23,10 @@
  * each send leaves its words (labelled "You") and its note under the intro, oldest first, with the composer last.
  * In memory only, never stored; replies inside the bubble are a later unit (bucket 2 N-16).
  *
+ * v2.64.0 (HELP PAGES P-5): an optional controlled tab, `activeTab` + `onActiveTabChange`, so a page can open the bubble
+ * on a tab with no tab `api` in hand (the Help Center's "Still stuck? Message us"). Omitted: the bubble keeps its own
+ * tab, as before.
+ *
  * The corner is shared with the Setup Guide (same package): the bubble sits above its pill or floating card, beside a
  * card too tall to clear, never under it (lib/corner-stack + `helpBubbleCornerPlacement`).
  */
@@ -116,6 +120,19 @@ export interface HelpBubbleProps {
    * has: the composer's tab.
    */
   initialTab?: string;
+  /**
+   * v2.64.0: controlled tab (an app tab's id, or `HELP_BUBBLE_COMPOSER_TAB_ID`). Given (a string): the bubble shows this
+   * tab and `initialTab` is not used. A tab click, an arrow press, the tab API's `selectTab` and `openComposer` each call
+   * `onActiveTabChange(id)` and switch nothing on their own (`openComposer` still fills an empty composer). An id no tab
+   * has (an empty one included) shows the composer's tab, and a console.warn names it once. Omitted (or not a string):
+   * the bubble keeps its own tab, as before.
+   */
+  activeTab?: string;
+  /**
+   * v2.64.0: called with the id of the tab asked for (a click, an arrow, `selectTab`, `openComposer`), whether or not
+   * `activeTab` is given, as `onOpenChange` is. A throw inside it is caught and logged.
+   */
+  onActiveTabChange?: (id: string) => void;
   /** v2.59.0: `"last"` puts the composer's tab after the app's tabs. Omitted (or anything else): first, as before. */
   composerTabPosition?: HelpBubbleComposerTabPosition;
   /**
@@ -280,6 +297,8 @@ function HelpBubbleSession({
   open: openProp,
   onOpenChange,
   initialTab,
+  activeTab: activeTabProp,
+  onActiveTabChange,
   composerTabPosition,
   onSent,
   initialDraft,
@@ -311,10 +330,31 @@ function HelpBubbleSession({
   const close = React.useCallback(() => setOpen(false), [setOpen]);
 
   // An id no tab has falls back to the composer's below (`shownTab`), as an app tab that goes away always did.
-  const [activeTab, setActiveTab] = React.useState<string>(() =>
+  const [activeTabSelf, setActiveTabSelf] = React.useState<string>(() =>
     typeof initialTab === "string" && initialTab.trim() !== "" ? initialTab : COMPOSER_TAB,
   );
-  const shownTab = activeTab === COMPOSER_TAB || extraTabs.some((t) => t.id === activeTab) ? activeTab : COMPOSER_TAB;
+  /* v2.64.0: the tab is controlled when `activeTab` is a string. This line is the only place that decides which tab
+     shows: a change request (`changeTab`) records the request and tells the app, and never reads `activeTab`. */
+  const tabControlled = typeof activeTabProp === "string";
+  const requestedTab = tabControlled ? activeTabProp : activeTabSelf;
+  const requestedKnown = requestedTab === COMPOSER_TAB || extraTabs.some((t) => t.id === requestedTab);
+  const shownTab = requestedKnown ? requestedTab : COMPOSER_TAB;
+  React.useEffect(() => {
+    if (tabControlled && !requestedKnown) {
+      console.warn("[rello-ui.help-bubble] activeTab: no tab has this id; showing the composer's tab", { id: activeTabProp });
+    }
+  }, [tabControlled, requestedKnown, activeTabProp]);
+  const onActiveTabChangeRef = React.useRef(onActiveTabChange);
+  onActiveTabChangeRef.current = onActiveTabChange;
+  /** Every tab change asked for inside the bubble goes through here. Uncontrolled, the own state is what shows. */
+  const changeTab = React.useCallback((id: string) => {
+    setActiveTabSelf(id);
+    try {
+      onActiveTabChangeRef.current?.(id);
+    } catch (err) {
+      console.error("[rello-ui.help-bubble] onActiveTabChange threw", { id, err });
+    }
+  }, []);
 
   /* ─── composer state: kept here, so the words and an in-flight send survive the panel closing ─── */
 
@@ -546,12 +586,12 @@ function HelpBubbleSession({
   }, [pairs.length]);
 
   const openComposer = React.useCallback((prefill?: string) => {
-    setActiveTab(COMPOSER_TAB);
+    changeTab(COMPOSER_TAB);
     if (typeof prefill === "string" && prefill.trim() !== "") {
       setBody((current) => (current.trim() === "" ? prefill : current));
       requestAnimationFrame(() => textareaRef.current?.focus());
     }
-  }, []);
+  }, [changeTab]);
 
   /* ─── the corner ─── */
 
@@ -584,11 +624,11 @@ function HelpBubbleSession({
         console.warn("[rello-ui.help-bubble] selectTab: no tab has this id", { id });
         return;
       }
-      setActiveTab(id);
+      changeTab(id);
       // The tab buttons are already in the page while the panel is open: focus moves as a click or an arrow moves it.
       document.getElementById(tabDomId(id))?.focus();
     },
-    [tabDomId],
+    [tabDomId, changeTab],
   );
   const tabApi = React.useMemo<HelpBubbleTabApi>(() => ({ close, openComposer, selectTab }), [close, openComposer, selectTab]);
   tabApiRef.current = tabApi;
@@ -648,7 +688,7 @@ function HelpBubbleSession({
     const idx = Math.max(0, allTabIds.indexOf(shownTab));
     const next = e.key === "ArrowRight" ? (idx + 1) % allTabIds.length : (idx - 1 + allTabIds.length) % allTabIds.length;
     const id = allTabIds[next]!;
-    setActiveTab(id);
+    changeTab(id);
     document.getElementById(tabDomId(id))?.focus();
   };
 
@@ -781,7 +821,7 @@ function HelpBubbleSession({
                   aria-selected={selected}
                   tabIndex={selected ? 0 : -1}
                   onKeyDown={handleTabKey}
-                  onClick={() => setActiveTab(id)}
+                  onClick={() => changeTab(id)}
                 >
                   {label}
                 </button>
