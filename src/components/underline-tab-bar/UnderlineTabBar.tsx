@@ -60,6 +60,15 @@ export interface UnderlineTab {
   lockedLabel?: string;
   /** Fires when a locked tab is clicked or activated from the keyboard. */
   onLockedClick?: () => void;
+  /** The setup guide's mark (Home Insight setup guide U0; pattern `data-guide="tab:<tab>"`). Rendered as
+   *  `data-guide="<guideKey>"` on the tab itself (the `role="tab"` element a click lands on), whether it is a link, a
+   *  button, locked or disabled. Absent or empty: no attribute is rendered and the markup is unchanged. */
+  guideKey?: string;
+}
+
+/** `data-guide` for a tab: `{}` without a key, so the markup is exactly what it was. */
+function guideAttrs(tab: UnderlineTab): { "data-guide"?: string } {
+  return tab.guideKey ? { "data-guide": tab.guideKey } : {};
 }
 
 export interface UnderlineTabBarProps {
@@ -294,6 +303,7 @@ export function UnderlineTabBar({
             return (
               <button
                 key={tab.id}
+                {...guideAttrs(tab)}
                 role="tab"
                 type="button"
                 id={`tab-${tab.id}`}
@@ -314,6 +324,7 @@ export function UnderlineTabBar({
             return (
               <Link
                 key={tab.id}
+                {...guideAttrs(tab)}
                 href={tab.href}
                 scroll={false}
                 replace={tab.replace ?? false}
@@ -334,6 +345,7 @@ export function UnderlineTabBar({
           return (
             <button
               key={tab.id}
+              {...guideAttrs(tab)}
               role="tab"
               type="button"
               id={`tab-${tab.id}`}

@@ -64,6 +64,17 @@ export interface DashboardNavItem {
   lockedLabel?: string;
   /** Fires when a locked item is clicked or activated from the keyboard. */
   onLockedClick?: () => void;
+  /**
+   * The setup guide's mark (Home Insight setup guide U0; pattern `data-guide="nav:<page>"`). Rendered as
+   * `data-guide="<guideKey>"` on the element a click lands on, in the rail (collapsed and hovered), in the phone
+   * panel, and on a locked item. Absent or empty: no attribute is rendered and the markup is unchanged.
+   */
+  guideKey?: string;
+}
+
+/** `data-guide` for a nav item: `{}` without a key, so the markup is exactly what it was. */
+function guideAttrs(item: DashboardNavItem): { "data-guide"?: string } {
+  return item.guideKey ? { "data-guide": item.guideKey } : {};
 }
 
 /** The pieces every nav renderer uses for a locked item (one rule for the rail and the mobile panel). */
@@ -270,6 +281,7 @@ function Sidebar({
                 return (
                   <button
                     key={item.label}
+                    {...guideAttrs(item)}
                     type="button"
                     data-locked="true"
                     onClick={() => item.onLockedClick?.()}
@@ -284,6 +296,7 @@ function Sidebar({
               return item.href ? (
                 <Link
                   key={item.label}
+                  {...guideAttrs(item)}
                   href={item.href}
                   onClick={() => onNavClick?.(item)}
                   aria-label={item.ariaLabel ?? item.label}
@@ -296,6 +309,7 @@ function Sidebar({
               ) : (
                 <button
                   key={item.label}
+                  {...guideAttrs(item)}
                   type="button"
                   onClick={() => onNavClick?.(item)}
                   aria-label={item.ariaLabel ?? item.label}
@@ -426,6 +440,7 @@ function MobileNav({
                   return (
                     <button
                       key={item.label}
+                      {...guideAttrs(item)}
                       type="button"
                       data-locked="true"
                       onClick={() => {
@@ -443,6 +458,7 @@ function MobileNav({
                 return item.href ? (
                   <Link
                     key={item.label}
+                    {...guideAttrs(item)}
                     href={item.href}
                     onClick={() => {
                       onNavClick?.(item);
@@ -458,6 +474,7 @@ function MobileNav({
                 ) : (
                   <button
                     key={item.label}
+                    {...guideAttrs(item)}
                     type="button"
                     onClick={() => {
                       onNavClick?.(item);
@@ -523,6 +540,7 @@ function DashboardShell({
             className="md:hidden -ml-2 rounded-lg text-[var(--neutral-500,#646F77)] hover:bg-[var(--neutral-50,#FAFBFC)] inline-flex items-center justify-center min-h-[44px] min-w-[44px]"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="Open menu"
+            data-guide="menu"
           >
             <Menu width={20} height={20} strokeWidth={1.5} />
           </button>
