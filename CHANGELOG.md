@@ -5,6 +5,19 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.63.0 — 2026-12-09
+
+**Setup guide: `guideKey` on nav items and tabs, and a mark on the phone menu button** (Home Insight setup guide U0; merged as #59, audited CLEAR)
+
+The setup guide finds the places it points at by one attribute, `data-guide`. The shell's menu and the tab bar draw their own buttons, so an app could not mark them. Additive and optional.
+
+- **`DashboardNavItem.guideKey?: string`** is rendered as `data-guide="<key>"` on the element a click lands on: the rail (collapsed and hovered), the phone panel, and a locked item; links, buttons, locked and variant items alike.
+- **`UnderlineTab.guideKey?: string`** is rendered as `data-guide="<key>"` on the tab itself (`role="tab"`), whether it is a link, a button, locked or disabled.
+- **The phone "Open menu" button** carries `data-guide="menu"`.
+- **Absent or empty `guideKey`: nothing is rendered.** The markup is byte for byte what v2.62.0 drew (golden HTML captured from v2.62.0 for the collapsed rail, the hovered rail, the phone panel and two tab bars), except the menu button's new attribute.
+- **A key is not unique in the document:** the desktop rail and the phone panel each draw the item, so each carries its key (one is hidden at any breakpoint).
+- **Consumers:** no change for an app that sets no `guideKey`, apart from the menu button's `data-guide="menu"`. No change to `SetupGuide` or `SetupProgressCard`.
+
 ## v2.62.0 — 2026-12-08
 
 **Setup guide: "Minimize" always minimizes; only the X closes, finished or not** (PFP GATEWAY 1953; Kelly Q317, 2026-12-08, replacing D-25a / pattern L25)
