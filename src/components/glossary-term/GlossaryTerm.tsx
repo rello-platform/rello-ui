@@ -22,7 +22,9 @@ import { cn } from "../../lib/cn";
 // What a press can move focus to: the nearest element at or above the press's target that could take focus, judged by
 // its effective state (HA-200, R-37), not its own attributes. Not focusable: `:disabled` (which also covers a button
 // disabled by its <fieldset disabled>), anything inside [inert] or [hidden] or not rendered, input type="hidden", and
-// tabindex="-1" on an element that is not a native control. Those presses return focus to the word.
+// tabindex="-1" on an element that is not a native control. Those presses return focus to the word if focus was lost
+// (HA-220, R-38): the return only ever moves focus off the page body, so where the browser did focus such an element
+// (a tabindex="-1" element takes focus from a press), focus stays where it is.
 const FOCUS_CANDIDATE =
   'a[href],area[href],button,input,select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable]:not([contenteditable="false"]),[tabindex]';
 const NATIVE_CONTROL = "a[href],area[href],button,input,select,textarea,summary,iframe,audio[controls],video[controls]";

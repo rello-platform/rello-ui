@@ -61,7 +61,7 @@ describe("WasThisHelpful with onNote", () => {
     const onFeedback = vi.fn();
     render(<WasThisHelpful onFeedback={onFeedback} onNote={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Yes" }));
-    expect(onFeedback).toHaveBeenCalledWith(true);
+    expect(onFeedback).toHaveBeenCalledWith(true, { clientEventId: expect.stringMatching(/^[A-Za-z0-9_-]{8,100}$/) });
     expect(status()).toHaveAttribute("aria-live", "polite");
     expect(status()).toHaveTextContent("Thanks. Glad it helped.");
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -86,7 +86,7 @@ describe("WasThisHelpful with onNote", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Send" }));
     });
-    expect(onNote).toHaveBeenCalledWith("how to put rates on a Wix page");
+    expect(onNote).toHaveBeenCalledWith("how to put rates on a Wix page", { clientEventId: expect.stringMatching(/^[A-Za-z0-9_-]{8,100}$/) });
     expect(status()).toHaveTextContent("Thanks. Your note goes to the team that writes these guides.");
     expect(screen.queryByRole("textbox")).toBeNull();
   });
@@ -242,3 +242,51 @@ describe("Was this helpful, where focus goes when the controls are replaced (HA-
   });
 });
 
+
+describe("WasThisHelpful + onNote — event ids (v2.66.0, R-34)", () => {
+  const ID = /^[A-Za-z0-9_-]{8,100}$/;
+  const box = () => screen.getByRole("textbox", { name: "What were you looking for?" }) as HTMLTextAreaElement;
+
+  it("the answer and the note are two events with two ids; a Retry of the same words keeps the note's id", async () => {
+    const onFeedback = vi.fn();
+    const onNote = vi.fn().mockResolvedValueOnce({ ok: false, error: "Not saved." }).mockResolvedValueOnce({ ok: true });
+    render(<WasThisHelpful onFeedback={onFeedback} onNote={onNote} />);
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
+    const answerId = onFeedback.mock.calls[0]![1].clientEventId as string;
+    expect(answerId).toMatch(ID);
+    fireEvent.change(box(), { target: { value: "wix" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    });
+    const [first, second] = onNote.mock.calls.map((c) => c[1].clientEventId as string);
+    expect(first).toMatch(ID);
+    expect(second).toBe(first); // the same tap re-sent: written once
+    expect(first).not.toBe(answerId);
+  });
+
+  it("words edited after a failed send are a new note, with a new id", async () => {
+    const onNote = vi.fn().mockResolvedValueOnce({ ok: false, error: "Not saved." }).mockResolvedValueOnce({ ok: true });
+    render(<WasThisHelpful onFeedback={vi.fn()} onNote={onNote} />);
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
+    fireEvent.change(box(), { target: { value: "wix" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    });
+    fireEvent.change(box(), { target: { value: "wix and squarespace" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    });
+    expect(onNote.mock.calls[1]![0]).toBe("wix and squarespace");
+    expect(onNote.mock.calls[1]![1].clientEventId).not.toBe(onNote.mock.calls[0]![1].clientEventId);
+  });
+
+  it("without onNote nothing changes: onFeedback gets the answer only (v2.64.0)", () => {
+    const onFeedback = vi.fn();
+    render(<WasThisHelpful onFeedback={onFeedback} />);
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    expect(onFeedback.mock.calls[0]).toEqual([true]);
+  });
+});

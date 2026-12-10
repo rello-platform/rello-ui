@@ -5961,6 +5961,158 @@ function helpMarkerBox(m) {
   return null;
 }
 
+// src/lib/help-home.ts
+var HELP_CLIENT_EVENT_ID_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
+function hex(bytes) {
+  let out = "";
+  for (const b of bytes) out += b.toString(16).padStart(2, "0");
+  return out;
+}
+function mintHelpClientEventId() {
+  const c = globalThis.crypto;
+  try {
+    if (c && typeof c.randomUUID === "function") {
+      const id2 = c.randomUUID();
+      if (HELP_CLIENT_EVENT_ID_PATTERN.test(id2)) return id2;
+    }
+  } catch (err) {
+    console.warn("[rello-ui.help] crypto.randomUUID failed; using getRandomValues", { err });
+  }
+  try {
+    if (c && typeof c.getRandomValues === "function") return hex(c.getRandomValues(new Uint8Array(16)));
+  } catch (err) {
+    console.warn("[rello-ui.help] crypto.getRandomValues failed; using the time and Math.random", { err });
+  }
+  let id = Date.now().toString(36);
+  while (id.length < 24) id += Math.random().toString(36).slice(2);
+  return id.replace(/[^A-Za-z0-9]/g, "").slice(0, 40);
+}
+var HELP_SEARCH_DEFAULT_COPY = {
+  label: "Search the Help Center",
+  placeholder: "What do you need help with?",
+  tryLabel: "Try:",
+  resultsHeading: "Results",
+  resultsCount: (n) => n === 1 ? "1 result" : `${n} results`,
+  zeroResults: (q) => `Nothing matches "${q}" yet. Try other words, or message us and we'll answer.`,
+  unavailable: "Search isn't working right now. Browse the topics, or message us and we'll answer."
+};
+function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+var HELP_CENTER_HOME_DEFAULT_COPY = {
+  title: "Help Center",
+  subtitle: (app) => `Step-by-step guides and quick answers for ${app}.`,
+  startHereTitle: "Start here: Get set up",
+  yourPlan: (plan) => `Your plan: ${plan}`,
+  startHereIntro: "A few steps to get set up. You can do them in any order.",
+  stepsDone: (done, total) => `${done} of ${total} steps done.`,
+  stepDone: "(done)",
+  readFullGuide: "Read the full guide",
+  popularTitle: "Popular this week",
+  topicsTitle: "Browse by topic",
+  allArticles: "All articles",
+  fewerArticles: "Show fewer",
+  recentTitle: "Recently updated",
+  updated: (date) => `Updated ${date}`,
+  wordsTitle: "Words to know",
+  stuckTitle: "Still stuck?",
+  stuckText: (name) => `Send us a message and ${name} will answer by email.`,
+  writeTo: "Or write to",
+  messageUs: "Message us",
+  footer: (sha7, age) => age === null ? `Help content ${sha7}` : `Help content ${sha7} \xB7 updated ${age}`,
+  footerStale: "\xB7 couldn't refresh",
+  age: (m) => m < 1 ? "just now" : m < 60 ? `${plural(m, "minute", "minutes")} ago` : m < 48 * 60 ? `${plural(Math.floor(m / 60), "hour", "hours")} ago` : `${plural(Math.floor(m / 1440), "day", "days")} ago`
+};
+var HELP_TAB_DEFAULT_COPY = {
+  listHeading: "Help for this page",
+  browse: "Browse the Help Center",
+  opensInNewTab: "(opens in a new tab)",
+  messageUs: "Message us",
+  handoff: (title) => `I read '${title}' and still need help: `,
+  searchLabel: "Search help",
+  searchPlaceholder: "Search help"
+};
+var WAY_THERE_DEFAULT_COPY = {
+  scrollUp: "\u2191 Scroll up to see it",
+  scrollDown: "\u2193 Scroll down to see it",
+  noteLabel: (title) => `Help: ${title}`
+};
+var HELP_SEARCH_MIN_CHARS = 2;
+var QUERY_MAX_CHARS = 100;
+function helpSearchCanRun(query) {
+  return typeof query === "string" && [...query.trim()].length >= HELP_SEARCH_MIN_CHARS;
+}
+function helpSearchQueryKey(query) {
+  if (typeof query !== "string") return "";
+  return [...query.trim().toLowerCase()].slice(0, QUERY_MAX_CHARS).join("").trim();
+}
+function helpSearchReason(result) {
+  const r = result?.reason;
+  return r === "ok" || r === "no-match" || r === "too-short" || r === "unavailable" ? r : "unknown";
+}
+function helpHighlight(text, terms) {
+  if (typeof text !== "string" || text === "") return [];
+  const wanted = new Set((Array.isArray(terms) ? terms : []).filter((t) => typeof t === "string" && t.trim() !== "").map((t) => t.toLowerCase()));
+  if (wanted.size === 0) return [{ text, mark: false }];
+  const out = [];
+  const push = (piece, mark) => {
+    if (piece === "") return;
+    const last = out[out.length - 1];
+    if (last && last.mark === mark) last.text += piece;
+    else out.push({ text: piece, mark });
+  };
+  let at = 0;
+  for (const m of text.matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)) {
+    const i = m.index ?? 0;
+    push(text.slice(at, i), false);
+    push(m[0], wanted.has(m[0].toLowerCase()));
+    at = i + m[0].length;
+  }
+  push(text.slice(at), false);
+  return out;
+}
+function readHelpHits(result) {
+  if (!Array.isArray(result)) return [];
+  return result.filter((h) => !!h && typeof h === "object" && typeof h.slug === "string" && typeof h.title === "string").slice(0, 8);
+}
+function helpSha7(commit) {
+  return typeof commit === "string" && /^[0-9a-f]{7,64}$/i.test(commit.trim()) ? commit.trim().slice(0, 7).toLowerCase() : null;
+}
+function helpAgeMinutes(iso, now) {
+  if (typeof iso !== "string" || iso.trim() === "" || !Number.isFinite(now)) return null;
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  return Math.max(0, Math.floor((now - t) / 6e4));
+}
+function formatHelpShortDate(iso) {
+  if (typeof iso !== "string" || iso.trim() === "") return null;
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(t));
+}
+function isArticle(a) {
+  return !!a && typeof a === "object" && typeof a.slug === "string" && typeof a.title === "string";
+}
+function helpRecentArticles(articles, n = 5) {
+  const list = (Array.isArray(articles) ? articles : []).filter(isArticle);
+  const time = (a) => {
+    const t = Date.parse(typeof a.updatedAt === "string" ? a.updatedAt : "");
+    return Number.isFinite(t) ? t : -Infinity;
+  };
+  return [...list].sort((a, b) => time(b) - time(a) || a.title.localeCompare(b.title)).slice(0, Math.max(0, n));
+}
+function helpPopularArticles(popular, articles, n = 5) {
+  if (!Array.isArray(popular)) return null;
+  const bySlug = new Map((Array.isArray(articles) ? articles : []).filter(isArticle).map((a) => [a.slug, a]));
+  const out = [];
+  for (const slug of popular) {
+    const a = typeof slug === "string" ? bySlug.get(slug) : void 0;
+    if (a && !out.includes(a)) out.push(a);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
 // src/components/help-article/help-styles.tsx
 import * as React23 from "react";
 import { jsx as jsx49 } from "react/jsx-runtime";
@@ -6172,6 +6324,7 @@ function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, className }) 
   const statusRef = React24.useRef(null);
   const focusStatus = React24.useRef(false);
   const inFlight = React24.useRef(false);
+  const noteEvent = React24.useRef(null);
   const mounted = React24.useRef(true);
   React24.useEffect(() => {
     mounted.current = true;
@@ -6190,7 +6343,7 @@ function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, className }) 
   const answer = (helpful) => {
     if (phase !== "idle") return;
     try {
-      onFeedback(helpful);
+      onFeedback(helpful, { clientEventId: mintHelpClientEventId() });
     } catch (err) {
       console.error("[rello-ui.was-this-helpful] onFeedback threw", { helpful, err });
     }
@@ -6205,9 +6358,10 @@ function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, className }) 
     const startedInside = focusInside(rootRef.current);
     setPhase("sending");
     setError("");
+    if (!noteEvent.current || noteEvent.current.text !== text) noteEvent.current = { text, id: mintHelpClientEventId() };
     let result = null;
     try {
-      result = await onNote(text);
+      result = await onNote(text, { clientEventId: noteEvent.current.id });
     } catch (err) {
       console.error("[rello-ui.was-this-helpful] onNote threw", { err });
     }
@@ -7032,11 +7186,11 @@ function ColorField({
 }) {
   const id = label.toLowerCase().replace(/\s+/g, "-");
   function handleTextChange(e) {
-    let hex = e.target.value;
-    if (hex && !hex.startsWith("#")) {
-      hex = `#${hex}`;
+    let hex2 = e.target.value;
+    if (hex2 && !hex2.startsWith("#")) {
+      hex2 = `#${hex2}`;
     }
-    onChange(hex);
+    onChange(hex2);
   }
   return /* @__PURE__ */ jsxs43("div", { className: "space-y-1.5", children: [
     /* @__PURE__ */ jsx56("label", { htmlFor: id, className: "block text-sm font-medium text-[var(--neutral-700,#374151)]", children: label }),
@@ -7095,8 +7249,8 @@ function BrandColorPicker({
   disabled,
   className
 }) {
-  function handleChange(key, hex) {
-    onChange({ ...value, [key]: hex || null });
+  function handleChange(key, hex2) {
+    onChange({ ...value, [key]: hex2 || null });
   }
   return /* @__PURE__ */ jsxs43("div", { className: cn("w-full space-y-3", className), children: [
     label && /* @__PURE__ */ jsx56("p", { className: "text-sm font-medium text-[var(--neutral-700,#374151)]", children: label }),
@@ -7106,7 +7260,7 @@ function BrandColorPicker({
         {
           label: "Primary",
           value: value.primary ?? "",
-          onChange: (hex) => handleChange("primary", hex),
+          onChange: (hex2) => handleChange("primary", hex2),
           disabled
         }
       ),
@@ -7115,7 +7269,7 @@ function BrandColorPicker({
         {
           label: "Accent",
           value: value.accent ?? "",
-          onChange: (hex) => handleChange("accent", hex),
+          onChange: (hex2) => handleChange("accent", hex2),
           disabled
         }
       )
@@ -10504,7 +10658,7 @@ var PercentInput = React47.forwardRef(
 PercentInput.displayName = "PercentInput";
 
 // src/components/setup-guide/SetupGuide.tsx
-import * as React48 from "react";
+import * as React49 from "react";
 import { createPortal } from "react-dom";
 
 // src/lib/corner-stack.ts
@@ -10516,8 +10670,8 @@ function recompute() {
   for (const o of occupants.values()) {
     if (!top || o.fromBottom > top.fromBottom) top = o;
   }
-  const same = top === snapshot || top !== null && snapshot !== null && top.fromBottom === snapshot.fromBottom && top.fromRight === snapshot.fromRight;
-  if (same) return;
+  const same2 = top === snapshot || top !== null && snapshot !== null && top.fromBottom === snapshot.fromBottom && top.fromRight === snapshot.fromRight;
+  if (same2) return;
   snapshot = top ? { ...top } : null;
   for (const l of Array.from(listeners)) {
     try {
@@ -10632,100 +10786,28 @@ function nextSetupStep(steps, state) {
   return required ? required.id : null;
 }
 
-// src/components/setup-guide/SetupGuide.tsx
-import { Fragment as Fragment13, jsx as jsx85, jsxs as jsxs65 } from "react/jsx-runtime";
-var PHONE_QUERY = "(max-width: 640px)";
-var REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
-var STEP_PARAM = "setup-step";
-var ACTIVE_ATTR = "data-setup-guide-active";
-var OWN_ATTR = "data-setup-guide-own";
-var NOTE_SPACE_VAR = "--setup-guide-note-space";
+// src/components/way-there/way-there-parts.tsx
+import * as React48 from "react";
+import { jsx as jsx85 } from "react/jsx-runtime";
 var NOTE_GAP = 12;
-var DEFAULT_WAY_THERE_LABEL = "Take me there";
 var RING_PAD = 6;
-var EMPTY_VIEW = { phase: null, hopKey: null, dir: null, hop: null, section: null, dock: null, bandTop: 0, bandBottom: 0, vw: 0, vh: 0 };
-var DockContext = React48.createContext(null);
-var SetupGuideLayout = React48.forwardRef(function SetupGuideLayout2({ guide, children, className, style, ...rest }, ref) {
-  const [dock, setDock] = React48.useState(null);
-  const [wantsDock, setWantsDock] = React48.useState(false);
-  const value = React48.useMemo(() => ({ dock, setWantsDock }), [dock]);
-  return /* @__PURE__ */ jsxs65(DockContext.Provider, { value, children: [
-    /* @__PURE__ */ jsxs65(
-      "div",
-      {
-        ref,
-        ...rest,
-        "data-setup-guide-layout": "",
-        "data-docked": wantsDock ? "true" : "false",
-        className: cn(className),
-        style: { display: "flex", alignItems: "flex-start", minWidth: 0, ...style },
-        children: [
-          /* @__PURE__ */ jsx85("div", { "data-setup-guide-content": "", style: { flex: "1 1 auto", minWidth: 0 }, children }),
-          /* @__PURE__ */ jsx85(
-            "div",
-            {
-              ref: setDock,
-              "data-setup-guide-dock": "",
-              style: {
-                display: wantsDock ? "block" : "none",
-                flex: "none",
-                boxSizing: "border-box",
-                width: "var(--setup-guide-dock-width, 340px)",
-                position: "sticky",
-                top: "var(--setup-guide-dock-top, 16px)",
-                alignSelf: "flex-start",
-                margin: "var(--setup-guide-dock-top, 16px) 16px var(--setup-guide-dock-top, 16px) 0",
-                zIndex: "calc(var(--z-sticky, 20) + 1)"
-              }
-            }
-          )
-        ]
-      }
-    ),
-    guide
-  ] });
-});
-SetupGuideLayout.displayName = "SetupGuideLayout";
-var useIsoLayoutEffect = typeof window !== "undefined" ? React48.useLayoutEffect : React48.useEffect;
-function readMedia(query) {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  try {
-    return window.matchMedia(query).matches;
-  } catch (err) {
-    console.error("[SetupGuide] matchMedia failed", { query, err });
-    return false;
-  }
-}
-function useMedia(query) {
-  const [matches, setMatches] = React48.useState(() => readMedia(query));
-  React48.useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return void 0;
-    let mql;
-    try {
-      mql = window.matchMedia(query);
-    } catch (err) {
-      console.error("[SetupGuide] matchMedia failed", { query, err });
-      return void 0;
-    }
-    const onChange = () => setMatches(mql.matches);
-    onChange();
-    if (typeof mql.addEventListener === "function") {
-      mql.addEventListener("change", onChange);
-      return () => mql.removeEventListener("change", onChange);
-    }
-    mql.addListener?.(onChange);
-    return () => mql.removeListener?.(onChange);
-  }, [query]);
-  return matches;
-}
-var warnedKeys = /* @__PURE__ */ new Set();
-function isShown(el) {
+var WAY_THERE_OVERLAY_CSS = `.sg-fade{position:fixed;inset:0;z-index:calc(var(--z-overlay, 40) - 1);background:var(--background, #FAFBFC);opacity:.6;pointer-events:none}
+.sg-ring{position:fixed;z-index:calc(var(--z-overlay, 40) + 1);border:3px solid var(--brand-primary, #3B5998);border-radius:12px;box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15));pointer-events:none}
+.sg-note{position:fixed;z-index:calc(var(--z-overlay, 40) + 2);box-sizing:border-box;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.45;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1));pointer-events:none;text-align:left}
+.sg-note b{display:block}
+.sg-note p{margin:2px 0 0}
+.sg-note ol{margin:4px 0 0;padding-left:20px;list-style:decimal}
+.sg-note::after{content:"";position:absolute;left:24px;border:7px solid transparent}
+.sg-note[data-arrow="down"]::after{bottom:-7px;border-bottom:0;border-top-color:var(--brand-primary, #3B5998)}
+.sg-note[data-arrow="up"]::after{top:-7px;border-top:0;border-bottom-color:var(--brand-primary, #3B5998)}`;
+var WAY_THERE_CUE_CSS = `.sg-where{width:100%;min-height:44px;margin-top:8px;border:1px dashed var(--brand-primary, #3B5998);background:var(--brand-primary-light, rgba(59, 89, 152, 0.15));color:var(--brand-primary, #3B5998);font:inherit;font-size:14px;font-weight:700;border-radius:8px;cursor:pointer}`;
+function isShown(el, tag) {
   const check = el.checkVisibility;
   if (typeof check === "function") {
     try {
       return check.call(el, { visibilityProperty: true, checkVisibilityCSS: true });
     } catch (err) {
-      console.warn("[SetupGuide] checkVisibility failed; reading computed styles instead", { err });
+      console.warn(`${tag} checkVisibility failed; reading computed styles instead`, { err });
     }
   }
   try {
@@ -10735,31 +10817,28 @@ function isShown(el) {
       if (window.getComputedStyle(n).display === "none") return false;
     }
   } catch (err) {
-    console.warn("[SetupGuide] could not read computed styles; treating the element as shown", { err });
+    console.warn(`${tag} could not read computed styles; treating the element as shown`, { err });
   }
   return true;
 }
-function inHiddenDock(el) {
-  const dock = el.closest("[data-setup-guide-dock]");
-  return dock !== null && dock.style.display === "none";
-}
-var FOCUS_ATTEMPTS = 30;
-var FOCUSABLE2 = 'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), iframe, a[href], [tabindex]:not([tabindex="-1"])';
-function findGuideEl(key) {
+var warnedKeys = /* @__PURE__ */ new Map();
+function findGuideEl(key, skipWithin, tag) {
   if (typeof key !== "string" || key.trim() === "") return null;
   let nodes;
   try {
     nodes = Array.from(document.querySelectorAll(`[data-guide="${key.replace(/["\\]/g, "\\$&")}"]`));
   } catch (err) {
-    if (!warnedKeys.has(key)) {
-      warnedKeys.add(key);
-      console.error("[SetupGuide] could not look up a data-guide key", { key, err });
+    let seen = warnedKeys.get(tag);
+    if (!seen) warnedKeys.set(tag, seen = /* @__PURE__ */ new Set());
+    if (!seen.has(key)) {
+      seen.add(key);
+      console.error(`${tag} could not look up a data-guide key`, { key, err });
     }
     return null;
   }
   for (const el of nodes) {
-    if (el.closest(`[${OWN_ATTR}]`)) continue;
-    if (isShown(el)) return el;
+    if (el.closest(skipWithin)) continue;
+    if (isShown(el, tag)) return el;
   }
   return null;
 }
@@ -10806,6 +10885,143 @@ function placeNote(ring, noteH, bandTop, bandBottom) {
   }
   return { top: above, arrow: "down" };
 }
+function px(n) {
+  return `${Math.round(n)}px`;
+}
+function fadeClipPath(vw, vh, holes) {
+  const pts = ["0px 0px", `${px(vw)} 0px`, `${px(vw)} ${px(vh)}`, `0px ${px(vh)}`, "0px 0px"];
+  for (const h of holes) {
+    const x1 = px(h.left);
+    const y1 = px(h.top);
+    const x2 = px(h.left + h.width);
+    const y2 = px(h.top + h.height);
+    pts.push(`${x1} ${y1}`, `${x1} ${y2}`, `${x2} ${y2}`, `${x2} ${y1}`, `${x1} ${y1}`, "0px 0px");
+  }
+  return `polygon(evenodd, ${pts.join(", ")})`;
+}
+function ringAround(s) {
+  return { top: s.top - RING_PAD, left: s.left - RING_PAD, width: s.width + RING_PAD * 2, height: s.height + RING_PAD * 2 };
+}
+function WayThereFade({ mark, vw, vh, holes }) {
+  return /* @__PURE__ */ jsx85("div", { className: "sg-fade", "aria-hidden": "true", ...{ [`data-${mark}-fade`]: "" }, style: { clipPath: fadeClipPath(vw, vh, holes) } });
+}
+function WayThereRing({ mark, ring, pulse }) {
+  return /* @__PURE__ */ jsx85(
+    "div",
+    {
+      className: "sg-ring",
+      "aria-hidden": "true",
+      ...{ [`data-${mark}-ring`]: "" },
+      "data-pulse": pulse ? "settle" : void 0,
+      style: { top: ring.top, left: ring.left, width: ring.width, height: ring.height }
+    }
+  );
+}
+var WayThereNote = React48.forwardRef(function WayThereNote2({ label, arrow, top, left, width, children }, ref) {
+  return /* @__PURE__ */ jsx85("div", { ref, className: "sg-note", role: "note", "aria-label": label, "data-arrow": arrow, style: { top, left, width }, children });
+});
+function WayThereCue({
+  dir,
+  onClick,
+  className,
+  copy = WAY_THERE_DEFAULT_COPY
+}) {
+  return /* @__PURE__ */ jsx85("button", { type: "button", className: cn("sg-where", className), "data-dir": className ? dir : void 0, onClick, children: dir === "up" ? copy.scrollUp : copy.scrollDown });
+}
+
+// src/components/setup-guide/SetupGuide.tsx
+import { Fragment as Fragment13, jsx as jsx86, jsxs as jsxs65 } from "react/jsx-runtime";
+var PHONE_QUERY = "(max-width: 640px)";
+var REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
+var STEP_PARAM = "setup-step";
+var ACTIVE_ATTR = "data-setup-guide-active";
+var OWN_ATTR = "data-setup-guide-own";
+var NOTE_SPACE_VAR = "--setup-guide-note-space";
+var DEFAULT_WAY_THERE_LABEL = "Take me there";
+var EMPTY_VIEW = { phase: null, hopKey: null, dir: null, hop: null, section: null, dock: null, bandTop: 0, bandBottom: 0, vw: 0, vh: 0 };
+var DockContext = React49.createContext(null);
+var SetupGuideLayout = React49.forwardRef(function SetupGuideLayout2({ guide, children, className, style, ...rest }, ref) {
+  const [dock, setDock] = React49.useState(null);
+  const [wantsDock, setWantsDock] = React49.useState(false);
+  const value = React49.useMemo(() => ({ dock, setWantsDock }), [dock]);
+  return /* @__PURE__ */ jsxs65(DockContext.Provider, { value, children: [
+    /* @__PURE__ */ jsxs65(
+      "div",
+      {
+        ref,
+        ...rest,
+        "data-setup-guide-layout": "",
+        "data-docked": wantsDock ? "true" : "false",
+        className: cn(className),
+        style: { display: "flex", alignItems: "flex-start", minWidth: 0, ...style },
+        children: [
+          /* @__PURE__ */ jsx86("div", { "data-setup-guide-content": "", style: { flex: "1 1 auto", minWidth: 0 }, children }),
+          /* @__PURE__ */ jsx86(
+            "div",
+            {
+              ref: setDock,
+              "data-setup-guide-dock": "",
+              style: {
+                display: wantsDock ? "block" : "none",
+                flex: "none",
+                boxSizing: "border-box",
+                width: "var(--setup-guide-dock-width, 340px)",
+                position: "sticky",
+                top: "var(--setup-guide-dock-top, 16px)",
+                alignSelf: "flex-start",
+                margin: "var(--setup-guide-dock-top, 16px) 16px var(--setup-guide-dock-top, 16px) 0",
+                zIndex: "calc(var(--z-sticky, 20) + 1)"
+              }
+            }
+          )
+        ]
+      }
+    ),
+    guide
+  ] });
+});
+SetupGuideLayout.displayName = "SetupGuideLayout";
+var useIsoLayoutEffect = typeof window !== "undefined" ? React49.useLayoutEffect : React49.useEffect;
+function readMedia(query) {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  try {
+    return window.matchMedia(query).matches;
+  } catch (err) {
+    console.error("[SetupGuide] matchMedia failed", { query, err });
+    return false;
+  }
+}
+function useMedia(query) {
+  const [matches, setMatches] = React49.useState(() => readMedia(query));
+  React49.useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return void 0;
+    let mql;
+    try {
+      mql = window.matchMedia(query);
+    } catch (err) {
+      console.error("[SetupGuide] matchMedia failed", { query, err });
+      return void 0;
+    }
+    const onChange = () => setMatches(mql.matches);
+    onChange();
+    if (typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", onChange);
+      return () => mql.removeEventListener("change", onChange);
+    }
+    mql.addListener?.(onChange);
+    return () => mql.removeListener?.(onChange);
+  }, [query]);
+  return matches;
+}
+function inHiddenDock(el) {
+  const dock = el.closest("[data-setup-guide-dock]");
+  return dock !== null && dock.style.display === "none";
+}
+var FOCUS_ATTEMPTS = 30;
+var FOCUSABLE2 = 'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), iframe, a[href], [tabindex]:not([tabindex="-1"])';
+function findGuideEl2(key) {
+  return findGuideEl(key, `[${OWN_ATTR}]`, "[SetupGuide]");
+}
 var LABEL_W = 104;
 function placeLabel(hop, vw) {
   const midTop = hop.top + hop.height / 2 - 13;
@@ -10829,20 +11045,6 @@ function sameView(a, b) {
 function isOwnRecord(r) {
   const node = r.target instanceof Element ? r.target : r.target.parentElement;
   return !!node && !!node.closest(`[${OWN_ATTR}]`);
-}
-function px(n) {
-  return `${Math.round(n)}px`;
-}
-function fadeClipPath(vw, vh, holes) {
-  const pts = ["0px 0px", `${px(vw)} 0px`, `${px(vw)} ${px(vh)}`, `0px ${px(vh)}`, "0px 0px"];
-  for (const h of holes) {
-    const x1 = px(h.left);
-    const y1 = px(h.top);
-    const x2 = px(h.left + h.width);
-    const y2 = px(h.top + h.height);
-    pts.push(`${x1} ${y1}`, `${x1} ${y2}`, `${x2} ${y2}`, `${x2} ${y1}`, `${x1} ${y1}`, "0px 0px");
-  }
-  return `polygon(evenodd, ${pts.join(", ")})`;
 }
 var CSS = `
 [${ACTIVE_ATTR}="find"]{outline:3px solid var(--brand-primary, #3B5998) !important;outline-offset:-3px !important;animation:setup-guide-pulse 1.6s ease-in-out infinite}
@@ -10877,7 +11079,7 @@ var CSS = `
 .sg-btn:disabled{opacity:.5;cursor:not-allowed}
 .sg-btn--small{padding:0 12px;font-size:13px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-btn:focus-visible,.sg-step:focus-visible,.sg-pill:focus-visible,.sg-where:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px}
-.sg-where{width:100%;min-height:44px;margin-top:8px;border:1px dashed var(--brand-primary, #3B5998);background:var(--brand-primary-light, rgba(59, 89, 152, 0.15));color:var(--brand-primary, #3B5998);font:inherit;font-size:14px;font-weight:700;border-radius:8px;cursor:pointer}
+${WAY_THERE_CUE_CSS}
 .sg-steps{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .sg-step{display:flex;gap:10px;align-items:center;width:100%;min-height:44px;padding:4px 8px;border:0;background:none;border-radius:8px;text-align:left;font:inherit;font-size:13px;color:var(--secondary-text, var(--neutral-600, #525B62));cursor:pointer}
 .sg-step:hover{background:var(--neutral-50, #FAFBFC)}
@@ -10889,15 +11091,7 @@ var CSS = `
 .sg-tag--req{color:var(--warning-text, #92400E)}
 .sg-tag--soft{font-weight:600;color:var(--tertiary-text, var(--neutral-500, #646F77))}
 .sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
-.sg-fade{position:fixed;inset:0;z-index:calc(var(--z-overlay, 40) - 1);background:var(--background, #FAFBFC);opacity:.6;pointer-events:none}
-.sg-ring{position:fixed;z-index:calc(var(--z-overlay, 40) + 1);border:3px solid var(--brand-primary, #3B5998);border-radius:12px;box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15));pointer-events:none}
-.sg-note{position:fixed;z-index:calc(var(--z-overlay, 40) + 2);box-sizing:border-box;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.45;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1));pointer-events:none;text-align:left}
-.sg-note b{display:block}
-.sg-note p{margin:2px 0 0}
-.sg-note ol{margin:4px 0 0;padding-left:20px;list-style:decimal}
-.sg-note::after{content:"";position:absolute;left:24px;border:7px solid transparent}
-.sg-note[data-arrow="down"]::after{bottom:-7px;border-bottom:0;border-top-color:var(--brand-primary, #3B5998)}
-.sg-note[data-arrow="up"]::after{top:-7px;border-top:0;border-bottom-color:var(--brand-primary, #3B5998)}
+${WAY_THERE_OVERLAY_CSS}
 .sg-label{position:fixed;z-index:var(--z-tooltip, 70);padding:4px 10px;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1))}
 .sg-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0}
 @media (prefers-reduced-motion: reduce){[${ACTIVE_ATTR}="find"]{animation:none}.sg-bar > i{transition:none}}
@@ -10930,7 +11124,7 @@ var CSS_CLOSE_EARLY = `
 @media (max-width: 640px){.sg-confirm{top:auto;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);transform:translateX(-50%)}.sg-confirm .sg-btn{flex:1 1 auto}}
 `;
 function CloseIcon() {
-  return /* @__PURE__ */ jsx85("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ jsx85("path", { d: "M4 4l8 8M12 4l-8 8", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round" }) });
+  return /* @__PURE__ */ jsx86("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ jsx86("path", { d: "M4 4l8 8M12 4l-8 8", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round" }) });
 }
 var CONFIRM_FOCUSABLE = 'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 var FOCUS_HISTORY = 5;
@@ -10951,40 +11145,40 @@ function SetupGuide({
   reopenedExit,
   closeEarly
 }) {
-  const dockCtx = React48.useContext(DockContext);
-  const [mounted, setMounted] = React48.useState(false);
+  const dockCtx = React49.useContext(DockContext);
+  const [mounted, setMounted] = React49.useState(false);
   const isPhone = useMedia(PHONE_QUERY);
   const reduced = useMedia(REDUCED_QUERY);
-  const [listOpen, setListOpen] = React48.useState(false);
-  const [view, setView] = React48.useState(EMPTY_VIEW);
-  const [closed, setClosed] = React48.useState(false);
-  const [dismissed, setDismissed] = React48.useState(false);
-  const [confirmFrom, setConfirmFrom] = React48.useState(null);
-  const cardXRef = React48.useRef(null);
-  const pillXRef = React48.useRef(null);
-  const confirmRef = React48.useRef(null);
-  const keepRef = React48.useRef(null);
-  const returnToXRef = React48.useRef(null);
-  const closingRef = React48.useRef(false);
-  const cardRef = React48.useRef(null);
-  const pillRef = React48.useRef(null);
-  const headingRef = React48.useRef(null);
-  const noteRef = React48.useRef(null);
-  const markedRef = React48.useRef(null);
-  const scrolledForRef = React48.useRef(null);
-  const frameRef = React48.useRef(null);
-  const focusNextRef = React48.useRef(null);
-  const prevOpenRef = React48.useRef(false);
-  const focusHistoryRef = React48.useRef([]);
-  const openerCandidatesRef = React48.useRef([]);
-  const stuckHrefRef = React48.useRef(null);
-  const aliveRef = React48.useRef(false);
-  const listId = React48.useId();
-  const headingId = React48.useId();
+  const [listOpen, setListOpen] = React49.useState(false);
+  const [view, setView] = React49.useState(EMPTY_VIEW);
+  const [closed, setClosed] = React49.useState(false);
+  const [dismissed, setDismissed] = React49.useState(false);
+  const [confirmFrom, setConfirmFrom] = React49.useState(null);
+  const cardXRef = React49.useRef(null);
+  const pillXRef = React49.useRef(null);
+  const confirmRef = React49.useRef(null);
+  const keepRef = React49.useRef(null);
+  const returnToXRef = React49.useRef(null);
+  const closingRef = React49.useRef(false);
+  const cardRef = React49.useRef(null);
+  const pillRef = React49.useRef(null);
+  const headingRef = React49.useRef(null);
+  const noteRef = React49.useRef(null);
+  const markedRef = React49.useRef(null);
+  const scrolledForRef = React49.useRef(null);
+  const frameRef = React49.useRef(null);
+  const focusNextRef = React49.useRef(null);
+  const prevOpenRef = React49.useRef(false);
+  const focusHistoryRef = React49.useRef([]);
+  const openerCandidatesRef = React49.useRef([]);
+  const stuckHrefRef = React49.useRef(null);
+  const aliveRef = React49.useRef(false);
+  const listId = React49.useId();
+  const headingId = React49.useId();
   const whyId = `${headingId}-why`;
-  const st = React48.useMemo(() => parseSetupGuideState(state), [state]);
-  const list = React48.useMemo(() => validSetupSteps(steps), [steps]);
-  const current = React48.useMemo(() => {
+  const st = React49.useMemo(() => parseSetupGuideState(state), [state]);
+  const list = React49.useMemo(() => validSetupSteps(steps), [steps]);
+  const current = React49.useMemo(() => {
     if (!st.started) return null;
     const saved = st.currentStepId === null ? void 0 : list.find((s) => s.id === st.currentStepId);
     if (saved) return saved;
@@ -11002,7 +11196,7 @@ function SetupGuide({
   const confirmOpen = canCloseEarly && confirmFrom !== null;
   const showTargets = mounted && current !== null && !minimized && !hidden;
   const menuHops = wayThere === "menu";
-  const emit = React48.useCallback(
+  const emit = React49.useCallback(
     (next) => {
       try {
         onStateChange(next);
@@ -11012,11 +11206,11 @@ function SetupGuide({
     },
     [onStateChange]
   );
-  const latestRef = React48.useRef({ list, st, current, showTargets, isPhone, reduced, docked, menuHops, emit });
+  const latestRef = React49.useRef({ list, st, current, showTargets, isPhone, reduced, docked, menuHops, emit });
   useIsoLayoutEffect(() => {
     latestRef.current = { list, st, current, showTargets, isPhone, reduced, docked, menuHops, emit };
   });
-  const syncMark = React48.useCallback((el, kind) => {
+  const syncMark = React49.useCallback((el, kind) => {
     const prev = markedRef.current;
     if (prev && (prev.el !== el || prev.kind !== kind)) {
       prev.el.removeAttribute(ACTIVE_ATTR);
@@ -11028,7 +11222,7 @@ function SetupGuide({
       markedRef.current = { el, kind };
     }
   }, []);
-  const consumeStepParam = React48.useCallback((L) => {
+  const consumeStepParam = React49.useCallback((L) => {
     let href;
     try {
       href = window.location.href;
@@ -11064,7 +11258,7 @@ function SetupGuide({
       currentStepId: known ? id : s.currentStepId ?? nextSetupStep(L.list, { ...s, currentStepId: null })
     });
   }, []);
-  const scrollToTarget = React48.useCallback((el, block) => {
+  const scrollToTarget = React49.useCallback((el, block) => {
     if (typeof el.scrollIntoView !== "function") return;
     const behavior = latestRef.current.reduced ? "auto" : "smooth";
     try {
@@ -11073,8 +11267,8 @@ function SetupGuide({
       console.error("[SetupGuide] scrollIntoView failed", { err });
     }
   }, []);
-  const schedule = React48.useRef(() => void 0);
-  const measure = React48.useCallback(() => {
+  const schedule = React49.useRef(() => void 0);
+  const measure = React49.useCallback(() => {
     if (!aliveRef.current) return;
     const L = latestRef.current;
     consumeStepParam(L);
@@ -11083,11 +11277,11 @@ function SetupGuide({
     let hop = null;
     let hopKey = null;
     if (step) {
-      section = findGuideEl(step.section);
+      section = findGuideEl2(step.section);
       if (!section && L.menuHops) {
         const path = Array.isArray(step.findPath) ? step.findPath : [];
         for (let i = path.length - 1; i >= 0; i--) {
-          const el = findGuideEl(path[i]);
+          const el = findGuideEl2(path[i]);
           if (el) {
             hop = el;
             hopKey = path[i];
@@ -11139,10 +11333,10 @@ function SetupGuide({
     if (typeof window.requestAnimationFrame === "function") frameRef.current = { id: window.requestAnimationFrame(run), raf: true };
     else frameRef.current = { id: window.setTimeout(run, 16), raf: false };
   };
-  React48.useEffect(() => {
+  React49.useEffect(() => {
     setMounted(true);
   }, []);
-  React48.useEffect(() => {
+  React49.useEffect(() => {
     if (!mounted) return void 0;
     aliveRef.current = true;
     const onChange = () => schedule.current();
@@ -11197,7 +11391,7 @@ function SetupGuide({
     if (!dockCtx) return void 0;
     return () => dockCtx.setWantsDock(false);
   }, [dockCtx]);
-  React48.useEffect(() => {
+  React49.useEffect(() => {
     if (typeof document === "undefined") return void 0;
     const onFocusIn = (e) => {
       const t = e.target;
@@ -11231,7 +11425,7 @@ function SetupGuide({
     if (!isOpen) setDismissed((was) => was ? false : was);
     prevOpenRef.current = isOpen;
   }, [open]);
-  React48.useEffect(() => {
+  React49.useEffect(() => {
     const target = focusNextRef.current;
     if (!target) return void 0;
     const waiting = target === "pill" ? !st.minimized : target === "card" ? st.minimized : target === "reopen" ? !reopened : reopened;
@@ -11274,12 +11468,12 @@ function SetupGuide({
       else window.clearTimeout(frame.id);
     };
   });
-  React48.useEffect(() => {
+  React49.useEffect(() => {
     if (!confirmOpen) return;
     const el = keepRef.current;
     if (el) el.focus();
   }, [confirmOpen]);
-  React48.useEffect(() => {
+  React49.useEffect(() => {
     const from = returnToXRef.current;
     if (!from || confirmOpen) return;
     returnToXRef.current = null;
@@ -11434,7 +11628,7 @@ function SetupGuide({
     const section = markedRef.current?.el ?? null;
     if (!section) return false;
     scrollToTarget(section, isPhone ? "start" : "center");
-    const named = field ? findGuideEl(field) : null;
+    const named = field ? findGuideEl2(field) : null;
     const target = named ?? section.querySelector(FOCUSABLE2);
     if (target) {
       try {
@@ -11452,7 +11646,7 @@ function SetupGuide({
     scrollToTarget(el, isPhone ? "start" : "center");
     schedule.current();
   };
-  const cornerId = React48.useId();
+  const cornerId = React49.useId();
   const cornerShown = mounted && list.length > 0 && !hidden && (minimized || !docked);
   useIsoLayoutEffect(() => {
     if (!cornerShown || typeof window === "undefined") {
@@ -11508,17 +11702,17 @@ function SetupGuide({
   let now;
   if (!st.started) {
     now = /* @__PURE__ */ jsxs65("div", { className: "sg-now", children: [
-      /* @__PURE__ */ jsx85("p", { className: "sg-kicker", children: planLabel && planLabel.trim() !== "" ? planLabel : "Welcome" }),
-      /* @__PURE__ */ jsx85("h3", { children: firstName && firstName.trim() !== "" ? `Welcome, ${firstName.trim()}` : "Welcome" }),
-      /* @__PURE__ */ jsx85("p", { children: "I'll walk you to each page you need and show you what to fill in, so you'll know where everything is." }),
-      /* @__PURE__ */ jsx85("div", { className: "sg-row", children: /* @__PURE__ */ jsx85("button", { type: "button", className: "sg-btn sg-btn--primary", onClick: start, children: "Get set up" }) })
+      /* @__PURE__ */ jsx86("p", { className: "sg-kicker", children: planLabel && planLabel.trim() !== "" ? planLabel : "Welcome" }),
+      /* @__PURE__ */ jsx86("h3", { children: firstName && firstName.trim() !== "" ? `Welcome, ${firstName.trim()}` : "Welcome" }),
+      /* @__PURE__ */ jsx86("p", { children: "I'll walk you to each page you need and show you what to fill in, so you'll know where everything is." }),
+      /* @__PURE__ */ jsx86("div", { className: "sg-row", children: /* @__PURE__ */ jsx86("button", { type: "button", className: "sg-btn sg-btn--primary", onClick: start, children: "Get set up" }) })
     ] });
   } else if (!current) {
     const optionalLeft = list.filter((s) => s.done !== true).length;
     now = /* @__PURE__ */ jsxs65("div", { className: "sg-now", children: [
-      /* @__PURE__ */ jsx85("p", { className: "sg-kicker", children: "Setup finished" }),
-      /* @__PURE__ */ jsx85("h3", { children: optionalLeft > 0 ? "The required steps are done" : "You're all set" }),
-      /* @__PURE__ */ jsx85("p", { children: optionalLeft > 0 ? `${optionalLeft} optional step${optionalLeft === 1 ? " is" : "s are"} left. Pick one below whenever you're ready.` : "Everything is saved where it lives, so you can change it there any time." })
+      /* @__PURE__ */ jsx86("p", { className: "sg-kicker", children: "Setup finished" }),
+      /* @__PURE__ */ jsx86("h3", { children: optionalLeft > 0 ? "The required steps are done" : "You're all set" }),
+      /* @__PURE__ */ jsx86("p", { children: optionalLeft > 0 ? `${optionalLeft} optional step${optionalLeft === 1 ? " is" : "s are"} left. Pick one below whenever you're ready.` : "Everything is saved where it lives, so you can change it there any time." })
     ] });
   } else {
     const isDone = current.done === true;
@@ -11534,10 +11728,10 @@ function SetupGuide({
         " \xB7 ",
         current.required ? "Required" : "Optional"
       ] }),
-      /* @__PURE__ */ jsx85("h3", { children: current.title }),
-      /* @__PURE__ */ jsx85("p", { children: how }),
+      /* @__PURE__ */ jsx86("h3", { children: current.title }),
+      /* @__PURE__ */ jsx86("p", { children: how }),
       /* @__PURE__ */ jsxs65("div", { className: "sg-row", children: [
-        showDone ? /* @__PURE__ */ jsx85(
+        showDone ? /* @__PURE__ */ jsx86(
           "button",
           {
             type: "button",
@@ -11548,7 +11742,7 @@ function SetupGuide({
             children: "Done, next step"
           }
         ) : null,
-        !atFill ? /* @__PURE__ */ jsx85(
+        !atFill ? /* @__PURE__ */ jsx86(
           "button",
           {
             type: "button",
@@ -11557,22 +11751,22 @@ function SetupGuide({
             children: goLabel
           }
         ) : null,
-        current.required ? null : /* @__PURE__ */ jsx85("button", { type: "button", className: "sg-btn", onClick: () => putOff(current), children: "Do this later" })
+        current.required ? null : /* @__PURE__ */ jsx86("button", { type: "button", className: "sg-btn", onClick: () => putOff(current), children: "Do this later" })
       ] }),
       current.done === "unknown" ? /* @__PURE__ */ jsxs65("div", { children: [
-        /* @__PURE__ */ jsx85("p", { className: "sg-unknown", role: "status", children: "We couldn't check this step just now." }),
-        onRefresh ? /* @__PURE__ */ jsx85("div", { className: "sg-row", style: { marginTop: 8 }, children: /* @__PURE__ */ jsx85("button", { type: "button", className: "sg-btn", onClick: retry, children: "Retry" }) }) : null
+        /* @__PURE__ */ jsx86("p", { className: "sg-unknown", role: "status", children: "We couldn't check this step just now." }),
+        onRefresh ? /* @__PURE__ */ jsx86("div", { className: "sg-row", style: { marginTop: 8 }, children: /* @__PURE__ */ jsx86("button", { type: "button", className: "sg-btn", onClick: retry, children: "Retry" }) }) : null
       ] }) : null,
-      why ? /* @__PURE__ */ jsx85("p", { className: "sg-why", id: whyId, children: missing.length > 0 ? /* @__PURE__ */ jsxs65(Fragment13, { children: [
+      why ? /* @__PURE__ */ jsx86("p", { className: "sg-why", id: whyId, children: missing.length > 0 ? /* @__PURE__ */ jsxs65(Fragment13, { children: [
         "Still needed:",
         " ",
-        missing.map((m, i) => /* @__PURE__ */ jsxs65(React48.Fragment, { children: [
+        missing.map((m, i) => /* @__PURE__ */ jsxs65(React49.Fragment, { children: [
           i === 0 ? null : i === missing.length - 1 ? " and " : ", ",
-          /* @__PURE__ */ jsx85("button", { type: "button", className: "sg-need", onClick: () => focusField(m.field), children: m.label })
+          /* @__PURE__ */ jsx86("button", { type: "button", className: "sg-need", onClick: () => focusField(m.field), children: m.label })
         ] }, `${i}-${m.label}`)),
         "."
       ] }) : "Fill in and save this part to continue." }) : null,
-      view.dir ? /* @__PURE__ */ jsx85("button", { type: "button", className: "sg-where", onClick: seeIt, children: view.dir === "up" ? "\u2191 Scroll up to see it" : "\u2193 Scroll down to see it" }) : null
+      view.dir ? /* @__PURE__ */ jsx86(WayThereCue, { dir: view.dir, onClick: seeIt, copy: WAY_THERE_DEFAULT_COPY }) : null
     ] });
   }
   const card = minimized || hidden ? null : /* @__PURE__ */ jsxs65(
@@ -11591,9 +11785,9 @@ function SetupGuide({
       },
       children: [
         /* @__PURE__ */ jsxs65("div", { className: "sg-hd", children: [
-          /* @__PURE__ */ jsx85("h2", { ref: headingRef, id: headingId, tabIndex: -1, children: "Setup guide" }),
+          /* @__PURE__ */ jsx86("h2", { ref: headingRef, id: headingId, tabIndex: -1, children: "Setup guide" }),
           /* @__PURE__ */ jsxs65("div", { className: "sg-hd-actions", children: [
-            isPhone && !reopened ? /* @__PURE__ */ jsx85(
+            isPhone && !reopened ? /* @__PURE__ */ jsx86(
               "button",
               {
                 type: "button",
@@ -11604,8 +11798,8 @@ function SetupGuide({
                 children: listOpen ? "Hide steps" : "Steps"
               }
             ) : null,
-            /* @__PURE__ */ jsx85("button", { type: "button", className: "sg-btn sg-btn--small", onClick: exitGuide, children: closesGuide ? "Close guide" : "Minimize" }),
-            showX ? /* @__PURE__ */ jsx85(
+            /* @__PURE__ */ jsx86("button", { type: "button", className: "sg-btn sg-btn--small", onClick: exitGuide, children: closesGuide ? "Close guide" : "Minimize" }),
+            showX ? /* @__PURE__ */ jsx86(
               "button",
               {
                 ref: cardXRef,
@@ -11615,15 +11809,15 @@ function SetupGuide({
                 "aria-haspopup": canCloseEarly ? "dialog" : void 0,
                 "aria-expanded": canCloseEarly ? confirmFrom === "card" : void 0,
                 onClick: () => pressX("card"),
-                children: /* @__PURE__ */ jsx85(CloseIcon, {})
+                children: /* @__PURE__ */ jsx86(CloseIcon, {})
               }
             ) : null
           ] })
         ] }),
         /* @__PURE__ */ jsxs65("div", { className: "sg-bd", children: [
           /* @__PURE__ */ jsxs65("div", { children: [
-            /* @__PURE__ */ jsx85("p", { className: "sg-progress-line", children: progressText }),
-            /* @__PURE__ */ jsx85(
+            /* @__PURE__ */ jsx86("p", { className: "sg-progress-line", children: progressText }),
+            /* @__PURE__ */ jsx86(
               "div",
               {
                 className: "sg-bar",
@@ -11633,15 +11827,15 @@ function SetupGuide({
                 "aria-valuemax": total,
                 "aria-valuenow": doneN,
                 "aria-valuetext": progressText,
-                children: /* @__PURE__ */ jsx85("i", { style: { width: `${total === 0 ? 0 : Math.round(doneN / total * 100)}%` } })
+                children: /* @__PURE__ */ jsx86("i", { style: { width: `${total === 0 ? 0 : Math.round(doneN / total * 100)}%` } })
               }
             )
           ] }),
           now,
-          /* @__PURE__ */ jsx85("ol", { id: listId, className: "sg-steps", hidden: !showList, "aria-label": "Setup steps", children: list.map((s, n) => {
+          /* @__PURE__ */ jsx86("ol", { id: listId, className: "sg-steps", hidden: !showList, "aria-label": "Setup steps", children: list.map((s, n) => {
             const status = s.done === true ? "done" : st.later.includes(s.id) ? "later" : s.done === "unknown" ? "unknown" : "todo";
             if (reopened && typeof s.href === "string" && s.href.trim() !== "") {
-              return /* @__PURE__ */ jsx85("li", { children: /* @__PURE__ */ jsxs65(
+              return /* @__PURE__ */ jsx86("li", { children: /* @__PURE__ */ jsxs65(
                 "a",
                 {
                   className: "sg-step",
@@ -11650,17 +11844,17 @@ function SetupGuide({
                   "aria-current": current?.id === s.id ? "step" : void 0,
                   onClick: (e) => onStepLink(e, s),
                   children: [
-                    /* @__PURE__ */ jsx85("span", { className: "sg-dot", "aria-hidden": "true", children: status === "done" ? "\u2713" : n + 1 }),
-                    /* @__PURE__ */ jsx85("span", { className: "sg-step-title", children: s.title }),
+                    /* @__PURE__ */ jsx86("span", { className: "sg-dot", "aria-hidden": "true", children: status === "done" ? "\u2713" : n + 1 }),
+                    /* @__PURE__ */ jsx86("span", { className: "sg-step-title", children: s.title }),
                     /* @__PURE__ */ jsxs65("span", { className: "sg-tags", children: [
-                      /* @__PURE__ */ jsx85("span", { className: "sg-tag sg-tag--soft", children: status === "done" ? "Done" : status === "unknown" ? "Not checked" : status === "later" ? "Later" : "Not done" }),
-                      status === "todo" && s.required ? /* @__PURE__ */ jsx85("span", { className: "sg-tag sg-tag--req", children: "Required" }) : null
+                      /* @__PURE__ */ jsx86("span", { className: "sg-tag sg-tag--soft", children: status === "done" ? "Done" : status === "unknown" ? "Not checked" : status === "later" ? "Later" : "Not done" }),
+                      status === "todo" && s.required ? /* @__PURE__ */ jsx86("span", { className: "sg-tag sg-tag--req", children: "Required" }) : null
                     ] })
                   ]
                 }
               ) }, s.id);
             }
-            return /* @__PURE__ */ jsx85("li", { children: /* @__PURE__ */ jsxs65(
+            return /* @__PURE__ */ jsx86("li", { children: /* @__PURE__ */ jsxs65(
               "button",
               {
                 type: "button",
@@ -11669,9 +11863,9 @@ function SetupGuide({
                 "aria-current": current?.id === s.id ? "step" : void 0,
                 onClick: () => openStep(s.id),
                 children: [
-                  /* @__PURE__ */ jsx85("span", { className: "sg-dot", "aria-hidden": "true", children: status === "done" ? "\u2713" : n + 1 }),
-                  /* @__PURE__ */ jsx85("span", { children: s.title }),
-                  status === "done" ? /* @__PURE__ */ jsx85("span", { className: "sg-tag sg-tag--soft", children: "Done" }) : status === "unknown" ? /* @__PURE__ */ jsx85("span", { className: "sg-tag sg-tag--soft", children: "Not checked" }) : status === "later" ? /* @__PURE__ */ jsx85("span", { className: "sg-tag sg-tag--soft", children: "Later" }) : s.required ? /* @__PURE__ */ jsx85("span", { className: "sg-tag sg-tag--req", children: "Required" }) : null
+                  /* @__PURE__ */ jsx86("span", { className: "sg-dot", "aria-hidden": "true", children: status === "done" ? "\u2713" : n + 1 }),
+                  /* @__PURE__ */ jsx86("span", { children: s.title }),
+                  status === "done" ? /* @__PURE__ */ jsx86("span", { className: "sg-tag sg-tag--soft", children: "Done" }) : status === "unknown" ? /* @__PURE__ */ jsx86("span", { className: "sg-tag sg-tag--soft", children: "Not checked" }) : status === "later" ? /* @__PURE__ */ jsx86("span", { className: "sg-tag sg-tag--soft", children: "Later" }) : s.required ? /* @__PURE__ */ jsx86("span", { className: "sg-tag sg-tag--req", children: "Required" }) : null
                 ]
               }
             ) }, s.id);
@@ -11685,16 +11879,16 @@ function SetupGuide({
     if (view.phase === "find" && view.hop && !view.dir) {
       const place = placeLabel(view.hop, view.vw);
       overlays.push(
-        /* @__PURE__ */ jsx85("div", { className: "sg-label", "aria-hidden": "true", "data-setup-guide-label": "", style: { top: place.top, left: place.left, right: place.right }, children: place.text }, "label")
+        /* @__PURE__ */ jsx86("div", { className: "sg-label", "aria-hidden": "true", "data-setup-guide-label": "", style: { top: place.top, left: place.left, right: place.right }, children: place.text }, "label")
       );
     }
     if (view.phase === "fill" && view.section) {
       const s = view.section;
-      const ring = { top: s.top - RING_PAD, left: s.left - RING_PAD, width: s.width + RING_PAD * 2, height: s.height + RING_PAD * 2 };
+      const ring = ringAround(s);
       const holes = view.dock ? [ring, view.dock] : [ring];
       overlays.push(
-        /* @__PURE__ */ jsx85("div", { className: "sg-fade", "aria-hidden": "true", "data-setup-guide-fade": "", style: { clipPath: fadeClipPath(view.vw, view.vh, holes) } }, "fade"),
-        /* @__PURE__ */ jsx85("div", { className: "sg-ring", "aria-hidden": "true", "data-setup-guide-ring": "", style: { top: ring.top, left: ring.left, width: ring.width, height: ring.height } }, "ring")
+        /* @__PURE__ */ jsx86(WayThereFade, { mark: "setup-guide", vw: view.vw, vh: view.vh, holes }, "fade"),
+        /* @__PURE__ */ jsx86(WayThereRing, { mark: "setup-guide", ring }, "ring")
       );
       const noteH = noteRef.current?.offsetHeight || 140;
       const place = placeNote(ring, noteH, view.bandTop, view.bandBottom);
@@ -11702,23 +11896,11 @@ function SetupGuide({
       const left = isPhone ? 12 : Math.max(8, Math.min(s.left, view.vw - width - 8));
       const todo = Array.isArray(current.coach?.todo) ? current.coach.todo : [];
       overlays.push(
-        /* @__PURE__ */ jsxs65(
-          "div",
-          {
-            ref: noteRef,
-            className: "sg-note",
-            role: "note",
-            "aria-label": `Setup guide: ${current.title}`,
-            "data-arrow": place.arrow,
-            style: { top: place.top, left, width },
-            children: [
-              /* @__PURE__ */ jsx85("b", { children: current.title }),
-              current.coach?.tip ? /* @__PURE__ */ jsx85("p", { children: current.coach.tip }) : null,
-              todo.length > 0 ? /* @__PURE__ */ jsx85("ol", { children: todo.map((t, i) => /* @__PURE__ */ jsx85("li", { children: t }, i)) }) : null
-            ]
-          },
-          "note"
-        )
+        /* @__PURE__ */ jsxs65(WayThereNote, { ref: noteRef, label: `Setup guide: ${current.title}`, arrow: place.arrow, top: place.top, left, width, children: [
+          /* @__PURE__ */ jsx86("b", { children: current.title }),
+          current.coach?.tip ? /* @__PURE__ */ jsx86("p", { children: current.coach.tip }) : null,
+          todo.length > 0 ? /* @__PURE__ */ jsx86("ol", { children: todo.map((t, i) => /* @__PURE__ */ jsx86("li", { children: t }, i)) }) : null
+        ] }, "note")
       );
     }
   }
@@ -11733,7 +11915,7 @@ function SetupGuide({
     }
     const hint = typeof closeEarly.reopenHint === "string" && closeEarly.reopenHint.trim() !== "" ? closeEarly.reopenHint.trim() : DEFAULT_REOPEN_HINT;
     confirmPanel = /* @__PURE__ */ jsxs65(Fragment13, { children: [
-      /* @__PURE__ */ jsx85("div", { className: "sg-confirm-scrim", "aria-hidden": "true", "data-setup-guide-confirm-scrim": "", onClick: keepSettingUp }),
+      /* @__PURE__ */ jsx86("div", { className: "sg-confirm-scrim", "aria-hidden": "true", "data-setup-guide-confirm-scrim": "", onClick: keepSettingUp }),
       /* @__PURE__ */ jsxs65(
         "div",
         {
@@ -11745,12 +11927,12 @@ function SetupGuide({
           "data-setup-guide-confirm": "",
           onKeyDown: onConfirmKey,
           children: [
-            /* @__PURE__ */ jsx85("h2", { children: "Close the setup guide?" }),
-            items.length > 0 ? /* @__PURE__ */ jsx85("ul", { "data-setup-guide-confirm-lines": "", children: items.map((it) => /* @__PURE__ */ jsx85("li", { "data-step-id": it.id, children: it.line }, it.id)) }) : null,
-            /* @__PURE__ */ jsx85("p", { children: hint }),
+            /* @__PURE__ */ jsx86("h2", { children: "Close the setup guide?" }),
+            items.length > 0 ? /* @__PURE__ */ jsx86("ul", { "data-setup-guide-confirm-lines": "", children: items.map((it) => /* @__PURE__ */ jsx86("li", { "data-step-id": it.id, children: it.line }, it.id)) }) : null,
+            /* @__PURE__ */ jsx86("p", { children: hint }),
             /* @__PURE__ */ jsxs65("div", { className: "sg-row", children: [
-              /* @__PURE__ */ jsx85("button", { type: "button", className: "sg-btn", onClick: confirmCloseEarly, children: "Close the guide" }),
-              /* @__PURE__ */ jsx85("button", { ref: keepRef, type: "button", className: "sg-btn sg-btn--primary", onClick: keepSettingUp, children: "Keep setting up" })
+              /* @__PURE__ */ jsx86("button", { type: "button", className: "sg-btn", onClick: confirmCloseEarly, children: "Close the guide" }),
+              /* @__PURE__ */ jsx86("button", { ref: keepRef, type: "button", className: "sg-btn sg-btn--primary", onClick: keepSettingUp, children: "Keep setting up" })
             ] })
           ]
         }
@@ -11758,15 +11940,15 @@ function SetupGuide({
     ] });
   }
   const bodyLayer = /* @__PURE__ */ jsxs65("div", { "data-setup-guide-root": "", ...{ [OWN_ATTR]: "" }, children: [
-    /* @__PURE__ */ jsx85("style", { children: CSS }),
-    reopened ? /* @__PURE__ */ jsx85("style", { children: CSS_REOPENED }) : null,
-    showX ? /* @__PURE__ */ jsx85("style", { children: CSS_CLOSE_EARLY }) : null,
-    /* @__PURE__ */ jsx85("div", { className: "sg-sr", role: "status", "aria-live": "polite", children: announcement }),
+    /* @__PURE__ */ jsx86("style", { children: CSS }),
+    reopened ? /* @__PURE__ */ jsx86("style", { children: CSS_REOPENED }) : null,
+    showX ? /* @__PURE__ */ jsx86("style", { children: CSS_CLOSE_EARLY }) : null,
+    /* @__PURE__ */ jsx86("div", { className: "sg-sr", role: "status", "aria-live": "polite", children: announcement }),
     overlays,
     layout !== "docked" ? card : null,
     minimized && !hidden ? showX ? /* @__PURE__ */ jsxs65("div", { className: "sg-pillbar", "data-setup-guide-pillbar": "", children: [
-      /* @__PURE__ */ jsx85("button", { ref: pillRef, type: "button", className: "sg-pill", onClick: restore, children: pillText }),
-      /* @__PURE__ */ jsx85(
+      /* @__PURE__ */ jsx86("button", { ref: pillRef, type: "button", className: "sg-pill", onClick: restore, children: pillText }),
+      /* @__PURE__ */ jsx86(
         "button",
         {
           ref: pillXRef,
@@ -11776,10 +11958,10 @@ function SetupGuide({
           "aria-haspopup": canCloseEarly ? "dialog" : void 0,
           "aria-expanded": canCloseEarly ? confirmFrom === "pill" : void 0,
           onClick: () => pressX("pill"),
-          children: /* @__PURE__ */ jsx85(CloseIcon, {})
+          children: /* @__PURE__ */ jsx86(CloseIcon, {})
         }
       )
-    ] }) : /* @__PURE__ */ jsx85("button", { ref: pillRef, type: "button", className: "sg-pill", onClick: restore, children: pillText }) : null,
+    ] }) : /* @__PURE__ */ jsx86("button", { ref: pillRef, type: "button", className: "sg-pill", onClick: restore, children: pillText }) : null,
     confirmPanel
   ] });
   return /* @__PURE__ */ jsxs65(Fragment13, { children: [
@@ -11790,7 +11972,7 @@ function SetupGuide({
 SetupGuide.displayName = "SetupGuide";
 
 // src/components/image-crop-upload/ImageCropUpload.tsx
-import * as React49 from "react";
+import * as React50 from "react";
 
 // src/components/image-crop-upload/crop.ts
 var ZOOM_MIN = 1;
@@ -12015,7 +12197,7 @@ var canvasNormalise = (src, facts, choice, output, signal) => new Promise((resol
 });
 
 // src/components/image-crop-upload/ImageCropUpload.tsx
-import { jsx as jsx86, jsxs as jsxs66 } from "react/jsx-runtime";
+import { jsx as jsx87, jsxs as jsxs66 } from "react/jsx-runtime";
 var MB = 1024 * 1024;
 var ZOOM_STEP = 0.05;
 var NUDGE = 4;
@@ -12074,7 +12256,7 @@ async function readHead(file) {
   });
 }
 var isAbort = (e) => e?.name === "AbortError";
-var ImageCropUpload = React49.forwardRef(function ImageCropUpload2({
+var ImageCropUpload = React50.forwardRef(function ImageCropUpload2({
   output,
   onConfirm,
   onCancel,
@@ -12090,26 +12272,26 @@ var ImageCropUpload = React49.forwardRef(function ImageCropUpload2({
   className,
   normalise = canvasNormalise
 }, ref) {
-  const id = React49.useId();
+  const id = React50.useId();
   const statusId = `${id}-status`;
   const guidanceId = `${id}-guidance`;
   const labels = { ...DEFAULT_LABELS, ...labelsProp, shapeAdvice: labelsProp?.shapeAdvice ?? DEFAULT_LABELS.shapeAdvice };
   const limit = Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : MB;
   const accepted = accept.length > 0 ? accept : ["image/jpeg", "image/png"];
   const messages = { ...defaultMessages(accepted, limit), ...messagesProp };
-  const inputRef = React49.useRef(null);
-  const triggerRef = React49.useRef(null);
-  const urlRef = React49.useRef(null);
-  const abortRef = React49.useRef(null);
-  const preparingRef = React49.useRef(false);
-  const refocusRef = React49.useRef(false);
-  const lifeRef = React49.useRef({ alive: true });
-  const genRef = React49.useRef(0);
-  const [picked, setPicked] = React49.useState(null);
-  const [error, setError] = React49.useState(null);
-  const [preparing, setPreparing] = React49.useState(false);
-  const [dragOver, setDragOver] = React49.useState(false);
-  const setTriggerRef = React49.useCallback(
+  const inputRef = React50.useRef(null);
+  const triggerRef = React50.useRef(null);
+  const urlRef = React50.useRef(null);
+  const abortRef = React50.useRef(null);
+  const preparingRef = React50.useRef(false);
+  const refocusRef = React50.useRef(false);
+  const lifeRef = React50.useRef({ alive: true });
+  const genRef = React50.useRef(0);
+  const [picked, setPicked] = React50.useState(null);
+  const [error, setError] = React50.useState(null);
+  const [preparing, setPreparing] = React50.useState(false);
+  const [dragOver, setDragOver] = React50.useState(false);
+  const setTriggerRef = React50.useCallback(
     (el) => {
       triggerRef.current = el;
       if (typeof ref === "function") ref(el);
@@ -12117,13 +12299,13 @@ var ImageCropUpload = React49.forwardRef(function ImageCropUpload2({
     },
     [ref]
   );
-  const releaseUrl = React49.useCallback(() => {
+  const releaseUrl = React50.useCallback(() => {
     if (urlRef.current) {
       URL.revokeObjectURL(urlRef.current);
       urlRef.current = null;
     }
   }, []);
-  React49.useEffect(() => {
+  React50.useEffect(() => {
     const life = { alive: true };
     lifeRef.current = life;
     return () => {
@@ -12134,7 +12316,7 @@ var ImageCropUpload = React49.forwardRef(function ImageCropUpload2({
       releaseUrl();
     };
   }, [releaseUrl]);
-  React49.useEffect(() => {
+  React50.useEffect(() => {
     if (!picked && refocusRef.current) {
       refocusRef.current = false;
       triggerRef.current?.focus();
@@ -12251,7 +12433,7 @@ var ImageCropUpload = React49.forwardRef(function ImageCropUpload2({
   };
   const busy = disabled || preparing;
   return /* @__PURE__ */ jsxs66("div", { className: ["icu", className].filter(Boolean).join(" "), "data-testid": "image-crop-upload", children: [
-    /* @__PURE__ */ jsx86("style", { children: CSS2 }),
+    /* @__PURE__ */ jsx87("style", { children: CSS2 }),
     /* @__PURE__ */ jsxs66(
       "button",
       {
@@ -12275,13 +12457,13 @@ var ImageCropUpload = React49.forwardRef(function ImageCropUpload2({
           void onFile(e.dataTransfer?.files?.[0]);
         },
         children: [
-          /* @__PURE__ */ jsx86("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.6", "aria-hidden": "true", children: /* @__PURE__ */ jsx86("path", { d: "M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3", strokeLinecap: "round", strokeLinejoin: "round" }) }),
-          /* @__PURE__ */ jsx86("span", { children: dragOver ? "Drop to choose this file" : labels.trigger })
+          /* @__PURE__ */ jsx87("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.6", "aria-hidden": "true", children: /* @__PURE__ */ jsx87("path", { d: "M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3", strokeLinecap: "round", strokeLinejoin: "round" }) }),
+          /* @__PURE__ */ jsx87("span", { children: dragOver ? "Drop to choose this file" : labels.trigger })
         ]
       }
     ),
-    guidance ? /* @__PURE__ */ jsx86("div", { id: guidanceId, className: "icu-guidance", children: guidance }) : null,
-    /* @__PURE__ */ jsx86(
+    guidance ? /* @__PURE__ */ jsx87("div", { id: guidanceId, className: "icu-guidance", children: guidance }) : null,
+    /* @__PURE__ */ jsx87(
       "input",
       {
         ref: inputRef,
@@ -12293,14 +12475,14 @@ var ImageCropUpload = React49.forwardRef(function ImageCropUpload2({
         onChange: (ev) => void onFile(ev.target.files?.[0])
       }
     ),
-    /* @__PURE__ */ jsx86("div", { id: statusId, "aria-live": "polite", className: "icu-status", children: error ? /* @__PURE__ */ jsxs66("p", { role: "alert", className: "icu-error", children: [
+    /* @__PURE__ */ jsx87("div", { id: statusId, "aria-live": "polite", className: "icu-status", children: error ? /* @__PURE__ */ jsxs66("p", { role: "alert", className: "icu-error", children: [
       /* @__PURE__ */ jsxs66("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", children: [
-        /* @__PURE__ */ jsx86("circle", { cx: "8", cy: "8", r: "7", fill: "none", stroke: "currentColor", strokeWidth: "1.5" }),
-        /* @__PURE__ */ jsx86("path", { d: "M8 4.5v4.2M8 11.2v.3", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" })
+        /* @__PURE__ */ jsx87("circle", { cx: "8", cy: "8", r: "7", fill: "none", stroke: "currentColor", strokeWidth: "1.5" }),
+        /* @__PURE__ */ jsx87("path", { d: "M8 4.5v4.2M8 11.2v.3", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" })
       ] }),
-      /* @__PURE__ */ jsx86("span", { children: error })
+      /* @__PURE__ */ jsx87("span", { children: error })
     ] }) : null }),
-    picked ? /* @__PURE__ */ jsx86(
+    picked ? /* @__PURE__ */ jsx87(
       CropWindow,
       {
         output,
@@ -12318,33 +12500,33 @@ var ImageCropUpload = React49.forwardRef(function ImageCropUpload2({
 ImageCropUpload.displayName = "ImageCropUpload";
 var FOCUSABLE3 = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel, onConfirm, onReplace }) {
-  const zoomLabelId = `${React49.useId()}-zoom`;
-  const dialogRef = React49.useRef(null);
-  const viewRef = React49.useRef(null);
-  const trackRef = React49.useRef(null);
-  const dragRef = React49.useRef(null);
-  const zDragRef = React49.useRef(false);
+  const zoomLabelId = `${React50.useId()}-zoom`;
+  const dialogRef = React50.useRef(null);
+  const viewRef = React50.useRef(null);
+  const trackRef = React50.useRef(null);
+  const dragRef = React50.useRef(null);
+  const zDragRef = React50.useRef(false);
   const { facts } = picked;
   const zoomMin = allowFitWhole ? fitWholeZoom(output, facts) : ZOOM_MIN;
-  const [viewWidth, setViewWidth] = React49.useState(400);
-  const [zoom, setZoom] = React49.useState(zoomMin);
-  const [pos, setPos] = React49.useState({ x: 0, y: 0 });
+  const [viewWidth, setViewWidth] = React50.useState(400);
+  const [zoom, setZoom] = React50.useState(zoomMin);
+  const [pos, setPos] = React50.useState({ x: 0, y: 0 });
   const g = cropGeometry(output, facts, viewWidth);
   const out = outputSize(output);
   const jpeg = output.type === "image/jpeg";
   const shapeOff = allowFitWhole && shapeDiffers(facts, out);
-  const [shapeSaid, setShapeSaid] = React49.useState(false);
-  React49.useEffect(() => {
+  const [shapeSaid, setShapeSaid] = React50.useState(false);
+  React50.useEffect(() => {
     if (shapeOff) setShapeSaid(true);
   }, [shapeOff]);
-  React49.useEffect(() => {
+  React50.useEffect(() => {
     const w = viewRef.current?.getBoundingClientRect().width ?? 0;
     if (w > 0) setViewWidth(w);
     viewRef.current?.focus();
   }, []);
-  const cancelRef = React49.useRef(onCancel);
+  const cancelRef = React50.useRef(onCancel);
   cancelRef.current = onCancel;
-  React49.useEffect(() => {
+  React50.useEffect(() => {
     const onKey = (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -12374,7 +12556,7 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
       first.focus();
     }
   };
-  const zoomRef = React49.useRef(zoomMin);
+  const zoomRef = React50.useRef(zoomMin);
   const setZoomTo = (z) => {
     const c = Math.max(zoomMin, Math.min(ZOOM_MAX, Number.isFinite(z) ? z : zoomMin));
     const nz = c <= zoomMin ? zoomMin : Math.max(zoomMin, Math.round(c * 100) / 100);
@@ -12398,7 +12580,7 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
   const dispW = facts.width * g.base * zoom;
   const dispH = facts.height * g.base * zoom;
   const zPct = (zoom - zoomMin) / (ZOOM_MAX - zoomMin) * 100;
-  return /* @__PURE__ */ jsx86("div", { className: "icu-backdrop", onMouseDown: (e) => e.target === e.currentTarget && onCancel(), children: /* @__PURE__ */ jsxs66("div", { ref: dialogRef, role: "dialog", "aria-modal": "true", "aria-label": labels.dialog, className: "icu-dialog", onKeyDown: trap, children: [
+  return /* @__PURE__ */ jsx87("div", { className: "icu-backdrop", onMouseDown: (e) => e.target === e.currentTarget && onCancel(), children: /* @__PURE__ */ jsxs66("div", { ref: dialogRef, role: "dialog", "aria-modal": "true", "aria-label": labels.dialog, className: "icu-dialog", onKeyDown: trap, children: [
     /* @__PURE__ */ jsxs66(
       "div",
       {
@@ -12432,7 +12614,7 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
           allowFitWhole ? (
             // 2686: behind the image, inside the window, the empty area as the file will have it (white for a JPEG; a
             // checkerboard for a PNG's transparency). Only visible where the zoomed-out image doesn't cover the window.
-            /* @__PURE__ */ jsx86(
+            /* @__PURE__ */ jsx87(
               "div",
               {
                 "aria-hidden": "true",
@@ -12442,7 +12624,7 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
               }
             )
           ) : null,
-          /* @__PURE__ */ jsx86(
+          /* @__PURE__ */ jsx87(
             "img",
             {
               src: picked.url,
@@ -12452,7 +12634,7 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
               style: { width: dispW, height: dispH, transform: `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))` }
             }
           ),
-          /* @__PURE__ */ jsx86(
+          /* @__PURE__ */ jsx87(
             "div",
             {
               "aria-hidden": "true",
@@ -12464,7 +12646,7 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
       }
     ),
     /* @__PURE__ */ jsxs66("div", { className: "icu-zoom", children: [
-      /* @__PURE__ */ jsx86("span", { id: zoomLabelId, className: "icu-zoom-label", children: labels.zoom }),
+      /* @__PURE__ */ jsx87("span", { id: zoomLabelId, className: "icu-zoom-label", children: labels.zoom }),
       /* @__PURE__ */ jsxs66(
         "div",
         {
@@ -12503,8 +12685,8 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
             setZoomTo(zoomRef.current + step);
           },
           children: [
-            /* @__PURE__ */ jsx86("span", { "aria-hidden": "true", className: "icu-rail" }),
-            /* @__PURE__ */ jsx86("span", { "aria-hidden": "true", className: "icu-thumb", style: { left: `${zPct}%` } })
+            /* @__PURE__ */ jsx87("span", { "aria-hidden": "true", className: "icu-rail" }),
+            /* @__PURE__ */ jsx87("span", { "aria-hidden": "true", className: "icu-thumb", style: { left: `${zPct}%` } })
           ]
         }
       )
@@ -12518,13 +12700,13 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
       output.shape,
       ")"
     ] }),
-    allowFitWhole ? /* @__PURE__ */ jsx86("p", { "aria-live": "polite", className: "icu-shape", children: shapeOff && shapeSaid ? labels.shapeAdvice : null }) : null,
+    allowFitWhole ? /* @__PURE__ */ jsx87("p", { "aria-live": "polite", className: "icu-shape", children: shapeOff && shapeSaid ? labels.shapeAdvice : null }) : null,
     picked.advice ? /* @__PURE__ */ jsxs66("div", { className: "icu-advice", children: [
-      /* @__PURE__ */ jsx86("p", { role: "note", children: picked.advice }),
-      /* @__PURE__ */ jsx86("button", { type: "button", className: "icu-link", onClick: onReplace, children: labels.replace })
+      /* @__PURE__ */ jsx87("p", { role: "note", children: picked.advice }),
+      /* @__PURE__ */ jsx87("button", { type: "button", className: "icu-link", onClick: onReplace, children: labels.replace })
     ] }) : null,
     /* @__PURE__ */ jsxs66("div", { className: "icu-actions", children: [
-      /* @__PURE__ */ jsx86("button", { type: "button", className: "icu-btn", onClick: onCancel, children: labels.cancel }),
+      /* @__PURE__ */ jsx87("button", { type: "button", className: "icu-btn", onClick: onCancel, children: labels.cancel }),
       /* @__PURE__ */ jsxs66(
         "button",
         {
@@ -12533,7 +12715,7 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
           onClick: () => onConfirm(choiceFrom(output, facts, g, zoom, pos.x, pos.y, allowFitWhole)),
           disabled: preparing,
           children: [
-            /* @__PURE__ */ jsx86("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", children: /* @__PURE__ */ jsx86("path", { d: "M3 8.5l3.2 3L13 4.5", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }) }),
+            /* @__PURE__ */ jsx87("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", children: /* @__PURE__ */ jsx87("path", { d: "M3 8.5l3.2 3L13 4.5", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }) }),
             preparing ? labels.saving : labels.save
           ]
         }
@@ -12582,7 +12764,7 @@ var CSS2 = `
 `;
 
 // src/components/split-handle/SplitHandle.tsx
-import * as React50 from "react";
+import * as React51 from "react";
 
 // src/lib/split-handle.ts
 var SPLIT_HANDLE_DEFAULTS = Object.freeze({ min: 35, max: 75, step: 2, defaultValue: 58 });
@@ -12598,7 +12780,7 @@ function resolveSplitBounds(input = {}) {
 }
 
 // src/components/split-handle/SplitHandle.tsx
-import { Fragment as Fragment14, jsx as jsx87, jsxs as jsxs67 } from "react/jsx-runtime";
+import { Fragment as Fragment14, jsx as jsx88, jsxs as jsxs67 } from "react/jsx-runtime";
 var DEFAULT_STACK_BELOW = 860;
 var DEFAULT_GRIP_TOP = 220;
 var CSS3 = `
@@ -12614,8 +12796,8 @@ function stackQuery(stackBelow) {
   return stackBelow > 0 ? `(max-width: ${stackBelow - 0.02}px)` : null;
 }
 function useMatches(query) {
-  const [matches, setMatches] = React50.useState(false);
-  React50.useEffect(() => {
+  const [matches, setMatches] = React51.useState(false);
+  React51.useEffect(() => {
     if (query === null || typeof window === "undefined" || typeof window.matchMedia !== "function") {
       setMatches(false);
       return void 0;
@@ -12639,7 +12821,7 @@ function useMatches(query) {
   }, [query]);
   return matches;
 }
-var SplitHandle = React50.forwardRef(function SplitHandle2({
+var SplitHandle = React51.forwardRef(function SplitHandle2({
   value,
   onChange,
   rowRef,
@@ -12661,14 +12843,14 @@ var SplitHandle = React50.forwardRef(function SplitHandle2({
   const bounds = resolveSplitBounds({ min, max, step, defaultValue });
   const below = typeof stackBelow === "number" && Number.isFinite(stackBelow) && stackBelow > 0 ? stackBelow : 0;
   const stacked = useMatches(stackQuery(below));
-  const rawId = React50.useId();
+  const rawId = React51.useId();
   const scope = `rui-split-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const [dragging, setDragging] = React50.useState(false);
-  const dragRef = React50.useRef(null);
+  const [dragging, setDragging] = React51.useState(false);
+  const dragRef = React51.useRef(null);
   const shown = Number.isFinite(value) ? Math.min(bounds.max, Math.max(bounds.min, value)) : bounds.defaultValue;
-  const latest = React50.useRef({ bounds, onChange, rowRef, value: shown });
+  const latest = React51.useRef({ bounds, onChange, rowRef, value: shown });
   latest.current = { bounds, onChange, rowRef, value: shown };
-  const emit = React50.useCallback((next) => {
+  const emit = React51.useCallback((next) => {
     const L = latest.current;
     const v = Math.min(L.bounds.max, Math.max(L.bounds.min, next));
     if (!Number.isFinite(v) || v === L.value) return;
@@ -12678,7 +12860,7 @@ var SplitHandle = React50.forwardRef(function SplitHandle2({
       console.error("[SplitHandle] onChange threw", { value: v, err });
     }
   }, []);
-  React50.useEffect(
+  React51.useEffect(
     () => () => {
       dragRef.current?.stop();
     },
@@ -12747,8 +12929,8 @@ var SplitHandle = React50.forwardRef(function SplitHandle2({
   const center = gripTop === "center";
   const top = !center && typeof gripTop === "number" && Number.isFinite(gripTop) && gripTop >= 0 ? gripTop : DEFAULT_GRIP_TOP;
   return /* @__PURE__ */ jsxs67(Fragment14, { children: [
-    /* @__PURE__ */ jsx87("style", { children: CSS3 + (query ? `@media ${query}{.${scope}{display:none}}` : "") }),
-    /* @__PURE__ */ jsx87(
+    /* @__PURE__ */ jsx88("style", { children: CSS3 + (query ? `@media ${query}{.${scope}{display:none}}` : "") }),
+    /* @__PURE__ */ jsx88(
       "div",
       {
         ref,
@@ -12769,9 +12951,9 @@ var SplitHandle = React50.forwardRef(function SplitHandle2({
         onKeyDown: onKey,
         onDoubleClick: reset,
         children: /* @__PURE__ */ jsxs67("span", { className: "rui-split-handle__grip", "aria-hidden": "true", children: [
-          /* @__PURE__ */ jsx87("span", { className: "rui-split-handle__dot" }),
-          /* @__PURE__ */ jsx87("span", { className: "rui-split-handle__dot" }),
-          /* @__PURE__ */ jsx87("span", { className: "rui-split-handle__dot" })
+          /* @__PURE__ */ jsx88("span", { className: "rui-split-handle__dot" }),
+          /* @__PURE__ */ jsx88("span", { className: "rui-split-handle__dot" }),
+          /* @__PURE__ */ jsx88("span", { className: "rui-split-handle__dot" })
         ] })
       }
     )
@@ -12780,8 +12962,8 @@ var SplitHandle = React50.forwardRef(function SplitHandle2({
 SplitHandle.displayName = "SplitHandle";
 
 // src/components/builder-top-card/BuilderTopCard.tsx
-import * as React51 from "react";
-import { Fragment as Fragment15, jsx as jsx88, jsxs as jsxs68 } from "react/jsx-runtime";
+import * as React52 from "react";
+import { Fragment as Fragment15, jsx as jsx89, jsxs as jsxs68 } from "react/jsx-runtime";
 var CSS4 = `
 .rui-btc{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px;box-sizing:border-box;padding:18px 20px;background:var(--card-background, #FFFFFF);border:1px solid var(--card-border, #E5E7EB);border-radius:20px;color:var(--primary-text, var(--foreground, #111827))}
 .rui-btc *,.rui-btc *::before,.rui-btc *::after{box-sizing:border-box}
@@ -12857,9 +13039,9 @@ function call(what, fn) {
   }
 }
 function Check7() {
-  return /* @__PURE__ */ jsx88("svg", { width: "14", height: "14", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ jsx88("path", { d: "M3 8.5l3.2 3L13 4.5", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }) });
+  return /* @__PURE__ */ jsx89("svg", { width: "14", height: "14", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ jsx89("path", { d: "M3 8.5l3.2 3L13 4.5", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }) });
 }
-var BuilderTopCard = React51.forwardRef(function BuilderTopCard2({
+var BuilderTopCard = React52.forwardRef(function BuilderTopCard2({
   thing,
   things,
   items,
@@ -12882,17 +13064,17 @@ var BuilderTopCard = React51.forwardRef(function BuilderTopCard2({
   const many = word(things, `${one}s`);
   const L = resolveLabels(one, many, labels);
   const list = Array.isArray(items) ? items.filter((it) => it !== null && typeof it === "object" && typeof it.id === "string" && it.id !== "") : [];
-  const id = React51.useId();
+  const id = React52.useId();
   const labelId = `${id}-load`;
   const buttonId = `${id}-button`;
   const listId = `${id}-list`;
   const nameId = `${id}-name`;
   const nameErrId = `${id}-name-err`;
-  const wrapRef = React51.useRef(null);
-  const buttonRef = React51.useRef(null);
-  const listRef = React51.useRef(null);
-  const [open, setOpen] = React51.useState(false);
-  const [active, setActive] = React51.useState(0);
+  const wrapRef = React52.useRef(null);
+  const buttonRef = React52.useRef(null);
+  const listRef = React52.useRef(null);
+  const [open, setOpen] = React52.useState(false);
+  const [active, setActive] = React52.useState(0);
   const current = list.find((it) => it.id === selectedId) ?? null;
   const currentName = typeof name === "string" && name.trim() !== "" ? name.trim() : current?.label ?? "";
   const dupShown = typeof onDuplicate === "function" && current !== null && currentName !== "";
@@ -12917,10 +13099,10 @@ var BuilderTopCard = React51.forwardRef(function BuilderTopCard2({
     const it = list[i];
     if (it && it.id !== selectedId) call("onSelect", () => onSelect(it.id));
   };
-  React51.useEffect(() => {
+  React52.useEffect(() => {
     if (open) listRef.current?.focus();
   }, [open]);
-  React51.useEffect(() => {
+  React52.useEffect(() => {
     if (!open) return void 0;
     const onDown = (e) => {
       if (wrapRef.current && e.target instanceof Node && !wrapRef.current.contains(e.target)) setOpen(false);
@@ -12932,7 +13114,7 @@ var BuilderTopCard = React51.forwardRef(function BuilderTopCard2({
       document.removeEventListener("pointerdown", onDown);
     };
   }, [open]);
-  React51.useEffect(() => {
+  React52.useEffect(() => {
     if (!open) return;
     const el = listRef.current?.querySelector(`[data-index="${active}"]`);
     el?.scrollIntoView?.({ block: "nearest" });
@@ -12985,9 +13167,9 @@ var BuilderTopCard = React51.forwardRef(function BuilderTopCard2({
   const action = status?.kind === "error" && status.action && word(status.action.label, "") !== "" && typeof status.action.onClick === "function" ? status.action : null;
   const nameErr = typeof nameError === "string" && nameError.trim() !== "" ? nameError.trim() : "";
   return /* @__PURE__ */ jsxs68("div", { ref, ...rest, className: cn("rui-btc", className), "data-builder-top-card": "", children: [
-    /* @__PURE__ */ jsx88("style", { children: CSS4 }),
+    /* @__PURE__ */ jsx89("style", { children: CSS4 }),
     /* @__PURE__ */ jsxs68("div", { ref: wrapRef, className: "rui-btc-field", style: { flex: "1 1 240px" }, children: [
-      /* @__PURE__ */ jsx88("span", { id: labelId, className: "rui-btc-label", children: L.load }),
+      /* @__PURE__ */ jsx89("span", { id: labelId, className: "rui-btc-label", children: L.load }),
       /* @__PURE__ */ jsxs68(
         "button",
         {
@@ -13003,8 +13185,8 @@ var BuilderTopCard = React51.forwardRef(function BuilderTopCard2({
           onClick: () => listOpen ? close(false) : openAt(selectedIndex),
           onKeyDown: onButtonKey,
           children: [
-            /* @__PURE__ */ jsx88("span", { children: current?.label ?? (list.length === 0 ? L.empty : L.placeholder) }),
-            /* @__PURE__ */ jsx88("svg", { className: "rui-btc-chev", "data-open": listOpen ? "true" : "false", width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ jsx88("path", { d: "M4 6l4 4 4-4", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round", strokeLinejoin: "round" }) })
+            /* @__PURE__ */ jsx89("span", { children: current?.label ?? (list.length === 0 ? L.empty : L.placeholder) }),
+            /* @__PURE__ */ jsx89("svg", { className: "rui-btc-chev", "data-open": listOpen ? "true" : "false", width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ jsx89("path", { d: "M4 6l4 4 4-4", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round", strokeLinejoin: "round" }) })
           ]
         }
       ),
@@ -13034,8 +13216,8 @@ var BuilderTopCard = React51.forwardRef(function BuilderTopCard2({
                   onMouseEnter: () => setActive(i),
                   onClick: () => choose(i),
                   children: [
-                    /* @__PURE__ */ jsx88("span", { children: it.label }),
-                    sel ? /* @__PURE__ */ jsx88("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", style: { flex: "none", color: "var(--brand-primary, #3B5998)" }, children: /* @__PURE__ */ jsx88("path", { d: "M3 8.5l3.2 3L13 4.5", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }) }) : null
+                    /* @__PURE__ */ jsx89("span", { children: it.label }),
+                    sel ? /* @__PURE__ */ jsx89("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", style: { flex: "none", color: "var(--brand-primary, #3B5998)" }, children: /* @__PURE__ */ jsx89("path", { d: "M3 8.5l3.2 3L13 4.5", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }) }) : null
                   ]
                 },
                 it.id
@@ -13055,10 +13237,10 @@ var BuilderTopCard = React51.forwardRef(function BuilderTopCard2({
                 onClick: () => choose(dupIndex),
                 children: [
                   /* @__PURE__ */ jsxs68("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", style: { flex: "none" }, children: [
-                    /* @__PURE__ */ jsx88("rect", { x: "5", y: "5", width: "8.5", height: "8.5", rx: "1.6", fill: "none", stroke: "currentColor", strokeWidth: "1.5" }),
-                    /* @__PURE__ */ jsx88("path", { d: "M10.5 3.2V3a.8.8 0 00-.8-.8H3a.8.8 0 00-.8.8v6.7a.8.8 0 00.8.8h.2", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round" })
+                    /* @__PURE__ */ jsx89("rect", { x: "5", y: "5", width: "8.5", height: "8.5", rx: "1.6", fill: "none", stroke: "currentColor", strokeWidth: "1.5" }),
+                    /* @__PURE__ */ jsx89("path", { d: "M10.5 3.2V3a.8.8 0 00-.8-.8H3a.8.8 0 00-.8.8v6.7a.8.8 0 00.8.8h.2", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round" })
                   ] }),
-                  /* @__PURE__ */ jsx88("span", { children: L.duplicate(currentName) })
+                  /* @__PURE__ */ jsx89("span", { children: L.duplicate(currentName) })
                 ]
               },
               "__duplicate"
@@ -13068,8 +13250,8 @@ var BuilderTopCard = React51.forwardRef(function BuilderTopCard2({
       ) : null
     ] }),
     /* @__PURE__ */ jsxs68("div", { className: "rui-btc-field", style: { flex: "2 1 280px" }, children: [
-      /* @__PURE__ */ jsx88("label", { htmlFor: nameId, className: "rui-btc-label", children: L.name }),
-      /* @__PURE__ */ jsx88(
+      /* @__PURE__ */ jsx89("label", { htmlFor: nameId, className: "rui-btc-label", children: L.name }),
+      /* @__PURE__ */ jsx89(
         Input,
         {
           id: nameId,
@@ -13101,32 +13283,32 @@ var BuilderTopCard = React51.forwardRef(function BuilderTopCard2({
           }
         }
       ),
-      /* @__PURE__ */ jsx88("span", { id: nameErrId, className: "rui-btc-err", "aria-live": "polite", style: nameErr === "" ? { position: "absolute", top: "100%" } : void 0, children: nameErr })
+      /* @__PURE__ */ jsx89("span", { id: nameErrId, className: "rui-btc-err", "aria-live": "polite", style: nameErr === "" ? { position: "absolute", top: "100%" } : void 0, children: nameErr })
     ] }),
     /* @__PURE__ */ jsxs68("button", { type: "button", className: "rui-btc-btn", disabled: creating === true, onClick: () => call("onNew", onNew), children: [
-      /* @__PURE__ */ jsx88("svg", { width: "14", height: "14", viewBox: "0 0 14 14", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ jsx88("path", { d: "M7 2v10M2 7h10", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round" }) }),
+      /* @__PURE__ */ jsx89("svg", { width: "14", height: "14", viewBox: "0 0 14 14", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ jsx89("path", { d: "M7 2v10M2 7h10", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round" }) }),
       creating === true ? L.creating : L.new
     ] }),
     /* @__PURE__ */ jsxs68("div", { className: "rui-btc-status", children: [
-      /* @__PURE__ */ jsx88("span", { role: "status", "aria-live": "polite", className: "rui-btc-state", "data-kind": kind, "data-builder-save-status": "", children: kind === "saving" ? L.saving : kind === "error" ? /* @__PURE__ */ jsxs68(Fragment15, { children: [
+      /* @__PURE__ */ jsx89("span", { role: "status", "aria-live": "polite", className: "rui-btc-state", "data-kind": kind, "data-builder-save-status": "", children: kind === "saving" ? L.saving : kind === "error" ? /* @__PURE__ */ jsxs68(Fragment15, { children: [
         /* @__PURE__ */ jsxs68("svg", { width: "14", height: "14", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: [
-          /* @__PURE__ */ jsx88("circle", { cx: "8", cy: "8", r: "6.6", fill: "none", stroke: "currentColor", strokeWidth: "1.6" }),
-          /* @__PURE__ */ jsx88("path", { d: "M8 4.6v4.2", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round" }),
-          /* @__PURE__ */ jsx88("circle", { cx: "8", cy: "11.3", r: "1", fill: "currentColor" })
+          /* @__PURE__ */ jsx89("circle", { cx: "8", cy: "8", r: "6.6", fill: "none", stroke: "currentColor", strokeWidth: "1.6" }),
+          /* @__PURE__ */ jsx89("path", { d: "M8 4.6v4.2", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round" }),
+          /* @__PURE__ */ jsx89("circle", { cx: "8", cy: "11.3", r: "1", fill: "currentColor" })
         ] }),
         errorText
       ] }) : /* @__PURE__ */ jsxs68(Fragment15, { children: [
-        /* @__PURE__ */ jsx88(Check7, {}),
+        /* @__PURE__ */ jsx89(Check7, {}),
         L.saved
       ] }) }),
-      kind === "error" && action ? /* @__PURE__ */ jsx88("button", { type: "button", className: "rui-btc-btn rui-btc-btn--small", onClick: () => call("status action", action.onClick), children: action.label.trim() }) : null
+      kind === "error" && action ? /* @__PURE__ */ jsx89("button", { type: "button", className: "rui-btc-btn rui-btc-btn--small", onClick: () => call("status action", action.onClick), children: action.label.trim() }) : null
     ] })
   ] });
 });
 BuilderTopCard.displayName = "BuilderTopCard";
 
 // src/components/help-bubble/HelpBubble.tsx
-import * as React52 from "react";
+import * as React53 from "react";
 import { createPortal as createPortal2 } from "react-dom";
 import { ChatBubble, SendDiagonal as SendDiagonal2, Xmark as Xmark6 } from "iconoir-react";
 
@@ -13488,7 +13670,7 @@ function useScreenshot(uploadFn, copy, timeoutMs) {
 }
 
 // src/components/help-bubble/HelpBubble.tsx
-import { Fragment as Fragment16, jsx as jsx89, jsxs as jsxs69 } from "react/jsx-runtime";
+import { Fragment as Fragment16, jsx as jsx90, jsxs as jsxs69 } from "react/jsx-runtime";
 var COMPOSER_TAB = HELP_BUBBLE_COMPOSER_TAB_ID;
 var DRAFT_SAVE_DELAY_MS = 300;
 var PHONE_MAX = "639.98px";
@@ -13592,7 +13774,7 @@ var CSS5 = `
 `;
 function HelpBubble(props) {
   const key = `${typeof props.appSlug === "string" ? props.appSlug : ""}\0${props.userId ?? ""}`;
-  return /* @__PURE__ */ jsx89(HelpBubbleSession, { ...props }, key);
+  return /* @__PURE__ */ jsx90(HelpBubbleSession, { ...props }, key);
 }
 HelpBubble.displayName = "HelpBubble";
 function HelpBubbleSession({
@@ -13616,17 +13798,17 @@ function HelpBubbleSession({
   onSent,
   initialDraft
 }) {
-  const copy = React52.useMemo(() => resolveHelpBubbleCopy(copyOverrides), [copyOverrides]);
-  const extraTabs = React52.useMemo(() => validTabs(tabs), [tabs]);
-  const cats = React52.useMemo(() => validCategories(categories), [categories]);
-  const [mounted, setMounted] = React52.useState(false);
-  React52.useEffect(() => setMounted(true), []);
-  const [openSelf, setOpenSelf] = React52.useState(false);
+  const copy = React53.useMemo(() => resolveHelpBubbleCopy(copyOverrides), [copyOverrides]);
+  const extraTabs = React53.useMemo(() => validTabs(tabs), [tabs]);
+  const cats = React53.useMemo(() => validCategories(categories), [categories]);
+  const [mounted, setMounted] = React53.useState(false);
+  React53.useEffect(() => setMounted(true), []);
+  const [openSelf, setOpenSelf] = React53.useState(false);
   const isOpen = typeof openProp === "boolean" ? openProp : openSelf;
-  const onOpenChangeRef = React52.useRef(onOpenChange);
+  const onOpenChangeRef = React53.useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
   const controlled = typeof openProp === "boolean";
-  const setOpen = React52.useCallback(
+  const setOpen = React53.useCallback(
     (next) => {
       if (!controlled) setOpenSelf(next);
       try {
@@ -13637,24 +13819,24 @@ function HelpBubbleSession({
     },
     [controlled]
   );
-  const close = React52.useCallback(() => setOpen(false), [setOpen]);
-  const [activeTabSelf, setActiveTabSelf] = React52.useState(
+  const close = React53.useCallback(() => setOpen(false), [setOpen]);
+  const [activeTabSelf, setActiveTabSelf] = React53.useState(
     () => typeof initialTab === "string" && initialTab.trim() !== "" ? initialTab : COMPOSER_TAB
   );
   const tabControlled = typeof activeTabProp === "string";
   const requestedTab = tabControlled ? activeTabProp : activeTabSelf;
   const requestedKnown = requestedTab === COMPOSER_TAB || extraTabs.some((t) => t.id === requestedTab);
   const shownTab = requestedKnown ? requestedTab : COMPOSER_TAB;
-  const warnedTabIds = React52.useRef(/* @__PURE__ */ new Set());
-  React52.useEffect(() => {
+  const warnedTabIds = React53.useRef(/* @__PURE__ */ new Set());
+  React53.useEffect(() => {
     if (tabControlled && !requestedKnown && !warnedTabIds.current.has(activeTabProp)) {
       warnedTabIds.current.add(activeTabProp);
       console.warn("[rello-ui.help-bubble] activeTab: no tab has this id; showing the composer's tab", { id: activeTabProp });
     }
   }, [tabControlled, requestedKnown, activeTabProp]);
-  const onActiveTabChangeRef = React52.useRef(onActiveTabChange);
+  const onActiveTabChangeRef = React53.useRef(onActiveTabChange);
   onActiveTabChangeRef.current = onActiveTabChange;
-  const changeTab = React52.useCallback((id) => {
+  const changeTab = React53.useCallback((id) => {
     setActiveTabSelf(id);
     try {
       onActiveTabChangeRef.current?.(id);
@@ -13662,7 +13844,7 @@ function HelpBubbleSession({
       console.error("[rello-ui.help-bubble] onActiveTabChange threw", { id, err });
     }
   }, []);
-  const [saved] = React52.useState(() => {
+  const [saved] = React53.useState(() => {
     try {
       seedSendIntent(appSlug, userId, initialDraft);
     } catch (err) {
@@ -13670,35 +13852,35 @@ function HelpBubbleSession({
     }
     return readSendDraft(appSlug, userId);
   });
-  const [body, setBody] = React52.useState(saved?.text ?? "");
+  const [body, setBody] = React53.useState(saved?.text ?? "");
   const defaultCategory = cats[0]?.value;
-  const [category, setCategory] = React52.useState(
+  const [category, setCategory] = React53.useState(
     () => cats.find((c) => c.value === saved?.category)?.value ?? defaultCategory
   );
-  const [submitting, setSubmitting] = React52.useState(false);
-  const [error, setError] = React52.useState(null);
-  const [screenshotFailed, setScreenshotFailed] = React52.useState(false);
-  const [progress, setProgress] = React52.useState("");
-  const [pairs, setPairs] = React52.useState([]);
-  const pairSeqRef = React52.useRef(0);
-  const submitGuardRef = React52.useRef(false);
-  const textareaRef = React52.useRef(null);
+  const [submitting, setSubmitting] = React53.useState(false);
+  const [error, setError] = React53.useState(null);
+  const [screenshotFailed, setScreenshotFailed] = React53.useState(false);
+  const [progress, setProgress] = React53.useState("");
+  const [pairs, setPairs] = React53.useState([]);
+  const pairSeqRef = React53.useRef(0);
+  const submitGuardRef = React53.useRef(false);
+  const textareaRef = React53.useRef(null);
   const screenshot = useScreenshot(uploadScreenshot, copy, HELP_BUBBLE_SEND_TIMEOUT_MS);
-  const sendRef = React52.useRef(send);
+  const sendRef = React53.useRef(send);
   sendRef.current = send;
-  const onSentRef = React52.useRef(onSent);
+  const onSentRef = React53.useRef(onSent);
   onSentRef.current = onSent;
-  const tabApiRef = React52.useRef(null);
+  const tabApiRef = React53.useRef(null);
   const hasCategories = cats.length > 0;
-  const wordsRef = React52.useRef({ text: body });
+  const wordsRef = React53.useRef({ text: body });
   wordsRef.current = hasCategories && category !== void 0 ? { text: body, category } : { text: body };
   const signature = (d) => `${d.text}\0${d.category ?? ""}`;
-  const lastSavedRef = React52.useRef(signature(wordsRef.current));
-  const markStored = React52.useCallback(() => {
+  const lastSavedRef = React53.useRef(signature(wordsRef.current));
+  const markStored = React53.useCallback(() => {
     lastSavedRef.current = signature(readSendDraft(appSlug, userId) ?? { text: "" });
   }, [appSlug, userId]);
-  const saveTimerRef = React52.useRef(null);
-  const flushDraft = React52.useCallback(() => {
+  const saveTimerRef = React53.useRef(null);
+  const flushDraft = React53.useCallback(() => {
     if (saveTimerRef.current !== null) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -13713,7 +13895,7 @@ function HelpBubbleSession({
       console.error("[rello-ui.help-bubble] the draft couldn't be saved", { appSlug, err });
     }
   }, [appSlug, userId]);
-  React52.useEffect(() => {
+  React53.useEffect(() => {
     if (saveTimerRef.current !== null) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(() => {
       saveTimerRef.current = null;
@@ -13726,22 +13908,22 @@ function HelpBubbleSession({
       }
     };
   }, [body, category, flushDraft]);
-  React52.useEffect(() => {
+  React53.useEffect(() => {
     window.addEventListener("pagehide", flushDraft);
     return () => {
       window.removeEventListener("pagehide", flushDraft);
       flushDraft();
     };
   }, [flushDraft]);
-  const wasOpenRef = React52.useRef(isOpen);
-  React52.useEffect(() => {
+  const wasOpenRef = React53.useRef(isOpen);
+  React53.useEffect(() => {
     if (wasOpenRef.current && !isOpen) flushDraft();
     wasOpenRef.current = isOpen;
   }, [isOpen, flushDraft]);
-  const formatRef = React52.useRef(formatTicketNumber);
+  const formatRef = React53.useRef(formatTicketNumber);
   formatRef.current = formatTicketNumber;
-  const lifetimeRef = React52.useRef(null);
-  React52.useEffect(() => {
+  const lifetimeRef = React53.useRef(null);
+  React53.useEffect(() => {
     const controller = new AbortController();
     lifetimeRef.current = controller;
     return () => {
@@ -13851,7 +14033,7 @@ function HelpBubbleSession({
       }
     }
   };
-  React52.useEffect(() => {
+  React53.useEffect(() => {
     if (pairs.length === 0) return;
     const el = textareaRef.current;
     try {
@@ -13860,32 +14042,32 @@ function HelpBubbleSession({
       console.warn("[rello-ui.help-bubble] couldn't keep the composer in view", err);
     }
   }, [pairs.length]);
-  const openComposer = React52.useCallback((prefill) => {
+  const openComposer = React53.useCallback((prefill) => {
     changeTab(COMPOSER_TAB);
     if (typeof prefill === "string" && prefill.trim() !== "") {
       setBody((current) => current.trim() === "" ? prefill : current);
       requestAnimationFrame(() => textareaRef.current?.focus());
     }
   }, [changeTab]);
-  const occupant = React52.useSyncExternalStore(subscribeCorner, cornerSnapshot, serverCornerSnapshot);
-  const [viewport, setViewport] = React52.useState(readViewport);
-  React52.useEffect(() => {
+  const occupant = React53.useSyncExternalStore(subscribeCorner, cornerSnapshot, serverCornerSnapshot);
+  const [viewport, setViewport] = React53.useState(readViewport);
+  React53.useEffect(() => {
     const onResize = () => setViewport(readViewport());
     onResize();
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
   const placement = helpBubbleCornerPlacement({ occupant, viewportWidth: viewport.w, viewportHeight: viewport.h, bottomOffset });
-  const titleId = React52.useId();
-  const tabBase = React52.useId();
-  const tabDomId = React52.useCallback((id) => `${tabBase}-tab-${id}`, [tabBase]);
+  const titleId = React53.useId();
+  const tabBase = React53.useId();
+  const tabDomId = React53.useCallback((id) => `${tabBase}-tab-${id}`, [tabBase]);
   const panelDomId = (id) => `${tabBase}-panel-${id}`;
-  const panelRef = React52.useRef(null);
-  const launcherRef = React52.useRef(null);
-  const previouslyFocusedRef = React52.useRef(null);
-  const extraTabsRef = React52.useRef(extraTabs);
+  const panelRef = React53.useRef(null);
+  const launcherRef = React53.useRef(null);
+  const previouslyFocusedRef = React53.useRef(null);
+  const extraTabsRef = React53.useRef(extraTabs);
   extraTabsRef.current = extraTabs;
-  const selectTab = React52.useCallback(
+  const selectTab = React53.useCallback(
     (id) => {
       const known = id === COMPOSER_TAB || extraTabsRef.current.some((t) => t.id === id);
       if (typeof id !== "string" || !known) {
@@ -13897,9 +14079,9 @@ function HelpBubbleSession({
     },
     [tabDomId, changeTab]
   );
-  const tabApi = React52.useMemo(() => ({ close, openComposer, selectTab }), [close, openComposer, selectTab]);
+  const tabApi = React53.useMemo(() => ({ close, openComposer, selectTab }), [close, openComposer, selectTab]);
   tabApiRef.current = tabApi;
-  React52.useEffect(() => {
+  React53.useEffect(() => {
     if (!isOpen || !mounted) return void 0;
     previouslyFocusedRef.current = document.activeElement ?? null;
     const node = panelRef.current;
@@ -13914,7 +14096,7 @@ function HelpBubbleSession({
       }
     };
   }, [isOpen, mounted]);
-  const trapTab = React52.useCallback((e) => {
+  const trapTab = React53.useCallback((e) => {
     if (e.key !== "Tab" || !panelRef.current) return;
     const items = focusableIn(panelRef.current);
     if (items.length === 0) return;
@@ -13930,7 +14112,7 @@ function HelpBubbleSession({
       first.focus();
     }
   }, []);
-  React52.useEffect(() => {
+  React53.useEffect(() => {
     if (!isOpen) return void 0;
     const handler = (e) => {
       if (e.key === "Escape") {
@@ -13955,16 +14137,16 @@ function HelpBubbleSession({
   if (!mounted || typeof document === "undefined") return null;
   const count = typeof unreadCount === "number" && Number.isFinite(unreadCount) && unreadCount >= 1 ? Math.floor(unreadCount) : 0;
   const composer = /* @__PURE__ */ jsxs69(Fragment16, { children: [
-    /* @__PURE__ */ jsx89("p", { className: "rhb-intro", children: copy.intro }),
+    /* @__PURE__ */ jsx90("p", { className: "rhb-intro", children: copy.intro }),
     /* @__PURE__ */ jsxs69("div", { className: "rhb-convo", role: "status", "aria-live": "polite", "aria-atomic": "false", "data-help-bubble-conversation": "", children: [
       pairs.map((p) => /* @__PURE__ */ jsxs69("div", { className: "rhb-pair", children: [
         /* @__PURE__ */ jsxs69("div", { className: "rhb-you", "data-help-bubble-you": "", children: [
-          /* @__PURE__ */ jsx89("span", { className: "rhb-sr", children: copy.youLabel }),
-          /* @__PURE__ */ jsx89("p", { className: "rhb-you-text", children: p.words })
+          /* @__PURE__ */ jsx90("span", { className: "rhb-sr", children: copy.youLabel }),
+          /* @__PURE__ */ jsx90("p", { className: "rhb-you-text", children: p.words })
         ] }),
-        /* @__PURE__ */ jsx89("p", { className: "rhb-status", "data-sent": "", children: p.note })
+        /* @__PURE__ */ jsx90("p", { className: "rhb-status", "data-sent": "", children: p.note })
       ] }, p.key)),
-      progress ? /* @__PURE__ */ jsx89("p", { className: "rhb-status", children: progress }) : null
+      progress ? /* @__PURE__ */ jsx90("p", { className: "rhb-status", children: progress }) : null
     ] }),
     /* @__PURE__ */ jsxs69(
       "form",
@@ -13975,7 +14157,7 @@ function HelpBubbleSession({
           void doSend(true);
         },
         children: [
-          cats.length > 0 ? /* @__PURE__ */ jsx89(
+          cats.length > 0 ? /* @__PURE__ */ jsx90(
             "select",
             {
               className: "rhb-select",
@@ -13983,10 +14165,10 @@ function HelpBubbleSession({
               value: category ?? "",
               onChange: (e) => setCategory(e.target.value),
               disabled: submitting,
-              children: cats.map((c) => /* @__PURE__ */ jsx89("option", { value: c.value, children: c.label }, c.value))
+              children: cats.map((c) => /* @__PURE__ */ jsx90("option", { value: c.value, children: c.label }, c.value))
             }
           ) : null,
-          /* @__PURE__ */ jsx89(
+          /* @__PURE__ */ jsx90(
             "textarea",
             {
               ref: textareaRef,
@@ -14000,12 +14182,12 @@ function HelpBubbleSession({
               required: true
             }
           ),
-          typeof uploadScreenshot === "function" ? /* @__PURE__ */ jsx89(ScreenshotField, { screenshot, copy, disabled: submitting }) : null,
+          typeof uploadScreenshot === "function" ? /* @__PURE__ */ jsx90(ScreenshotField, { screenshot, copy, disabled: submitting }) : null,
           error ? /* @__PURE__ */ jsxs69(Fragment16, { children: [
-            /* @__PURE__ */ jsx89("p", { className: "rhb-alert", role: "alert", children: error }),
+            /* @__PURE__ */ jsx90("p", { className: "rhb-alert", role: "alert", children: error }),
             /* @__PURE__ */ jsxs69("div", { className: "rhb-row", children: [
-              body.trim() ? /* @__PURE__ */ jsx89("button", { type: "button", className: "rhb-btn", disabled: submitting, onClick: () => void doSend(true), children: copy.retry }) : null,
-              screenshotFailed ? /* @__PURE__ */ jsx89(
+              body.trim() ? /* @__PURE__ */ jsx90("button", { type: "button", className: "rhb-btn", disabled: submitting, onClick: () => void doSend(true), children: copy.retry }) : null,
+              screenshotFailed ? /* @__PURE__ */ jsx90(
                 "button",
                 {
                   type: "button",
@@ -14021,7 +14203,7 @@ function HelpBubbleSession({
             ] })
           ] }) : null,
           /* @__PURE__ */ jsxs69("button", { type: "submit", className: "rhb-btn", "data-primary": "", disabled: submitting || !body.trim(), children: [
-            /* @__PURE__ */ jsx89(SendDiagonal2, { width: 16, height: 16, strokeWidth: 1.5, "aria-hidden": true }),
+            /* @__PURE__ */ jsx90(SendDiagonal2, { width: 16, height: 16, strokeWidth: 1.5, "aria-hidden": true }),
             submitting ? copy.sending : copy.send
           ] })
         ]
@@ -14040,14 +14222,14 @@ function HelpBubbleSession({
   }
   const panel = isOpen ? /* @__PURE__ */ jsxs69("div", { ref: panelRef, className: "rhb-panel", role: "dialog", "aria-modal": "true", "aria-labelledby": titleId, onKeyDown: trapTab, "data-help-bubble-panel": "", children: [
     /* @__PURE__ */ jsxs69("header", { className: "rhb-hd", children: [
-      /* @__PURE__ */ jsx89("h2", { id: titleId, className: "rhb-title", children: copy.title }),
-      /* @__PURE__ */ jsx89("button", { type: "button", className: "rhb-close", onClick: close, "aria-label": copy.closeLabel, children: /* @__PURE__ */ jsx89(Xmark6, { width: 18, height: 18, strokeWidth: 1.5, "aria-hidden": true }) })
+      /* @__PURE__ */ jsx90("h2", { id: titleId, className: "rhb-title", children: copy.title }),
+      /* @__PURE__ */ jsx90("button", { type: "button", className: "rhb-close", onClick: close, "aria-label": copy.closeLabel, children: /* @__PURE__ */ jsx90(Xmark6, { width: 18, height: 18, strokeWidth: 1.5, "aria-hidden": true }) })
     ] }),
     extraTabs.length > 0 ? /* @__PURE__ */ jsxs69(Fragment16, { children: [
-      /* @__PURE__ */ jsx89("div", { className: "rhb-tabs", role: "tablist", "aria-label": copy.tabsLabel, children: allTabIds.map((id) => {
+      /* @__PURE__ */ jsx90("div", { className: "rhb-tabs", role: "tablist", "aria-label": copy.tabsLabel, children: allTabIds.map((id) => {
         const selected = id === shownTab;
         const label = id === COMPOSER_TAB ? copy.composerTab : extraTabs.find((t) => t.id === id)?.label ?? id;
-        return /* @__PURE__ */ jsx89(
+        return /* @__PURE__ */ jsx90(
           "button",
           {
             type: "button",
@@ -14064,12 +14246,12 @@ function HelpBubbleSession({
           id
         );
       }) }),
-      /* @__PURE__ */ jsx89("div", { className: "rhb-body", role: "tabpanel", id: panelDomId(shownTab), "aria-labelledby": tabDomId(shownTab), children: shownTab === COMPOSER_TAB ? composer : extraContent })
-    ] }) : /* @__PURE__ */ jsx89("div", { className: "rhb-body", children: composer })
+      /* @__PURE__ */ jsx90("div", { className: "rhb-body", role: "tabpanel", id: panelDomId(shownTab), "aria-labelledby": tabDomId(shownTab), children: shownTab === COMPOSER_TAB ? composer : extraContent })
+    ] }) : /* @__PURE__ */ jsx90("div", { className: "rhb-body", children: composer })
   ] }) : null;
   return createPortal2(
     /* @__PURE__ */ jsxs69("div", { className: "rhb-root", "data-help-bubble-root": "", children: [
-      /* @__PURE__ */ jsx89("style", { "data-help-bubble-css": "", children: CSS5 }),
+      /* @__PURE__ */ jsx90("style", { "data-help-bubble-css": "", children: CSS5 }),
       !isOpen ? /* @__PURE__ */ jsxs69(
         "button",
         {
@@ -14084,8 +14266,8 @@ function HelpBubbleSession({
           "data-corner": placement.stack,
           style: { "--rhb-bottom": placement.bottom, "--rhb-right": placement.right },
           children: [
-            /* @__PURE__ */ jsx89(ChatBubble, { width: 24, height: 24, strokeWidth: 1.5, "aria-hidden": true }),
-            count > 0 ? /* @__PURE__ */ jsx89("span", { className: "rhb-badge", "aria-hidden": true, children: count > 99 ? "99+" : count }) : null
+            /* @__PURE__ */ jsx90(ChatBubble, { width: 24, height: 24, strokeWidth: 1.5, "aria-hidden": true }),
+            count > 0 ? /* @__PURE__ */ jsx90("span", { className: "rhb-badge", "aria-hidden": true, children: count > 99 ? "99+" : count }) : null
           ]
         }
       ) : null,
@@ -14095,11 +14277,11 @@ function HelpBubbleSession({
   );
 }
 function ScreenshotField({ screenshot, copy, disabled }) {
-  const inputRef = React52.useRef(null);
-  const problemId = React52.useId();
+  const inputRef = React53.useRef(null);
+  const problemId = React53.useId();
   const { file, previewUrl, problem, choose, clear } = screenshot;
   return /* @__PURE__ */ jsxs69("div", { className: "rhb-row", style: { flexDirection: "column", gap: 6 }, children: [
-    /* @__PURE__ */ jsx89(
+    /* @__PURE__ */ jsx90(
       "input",
       {
         ref: inputRef,
@@ -14115,10 +14297,10 @@ function ScreenshotField({ screenshot, copy, disabled }) {
       }
     ),
     file ? /* @__PURE__ */ jsxs69("div", { className: "rhb-shot", children: [
-      previewUrl ? /* @__PURE__ */ jsx89("img", { src: previewUrl, alt: copy.screenshotAlt }) : null,
-      /* @__PURE__ */ jsx89("span", { children: file.name }),
-      /* @__PURE__ */ jsx89("button", { type: "button", className: "rhb-btn", disabled, onClick: clear, children: copy.screenshotRemove })
-    ] }) : /* @__PURE__ */ jsx89(
+      previewUrl ? /* @__PURE__ */ jsx90("img", { src: previewUrl, alt: copy.screenshotAlt }) : null,
+      /* @__PURE__ */ jsx90("span", { children: file.name }),
+      /* @__PURE__ */ jsx90("button", { type: "button", className: "rhb-btn", disabled, onClick: clear, children: copy.screenshotRemove })
+    ] }) : /* @__PURE__ */ jsx90(
       "button",
       {
         type: "button",
@@ -14130,48 +14312,48 @@ function ScreenshotField({ screenshot, copy, disabled }) {
         children: copy.screenshotAdd
       }
     ),
-    problem ? /* @__PURE__ */ jsx89("p", { id: problemId, className: "rhb-alert", role: "alert", children: problem }) : null
+    problem ? /* @__PURE__ */ jsx90("p", { id: problemId, className: "rhb-alert", role: "alert", children: problem }) : null
   ] });
 }
 
 // src/components/quick-answer/QuickAnswer.tsx
-import * as React55 from "react";
+import * as React56 from "react";
 
 // src/components/help-article/help-icons.tsx
-import { jsx as jsx90, jsxs as jsxs70 } from "react/jsx-runtime";
+import { jsx as jsx91, jsxs as jsxs70 } from "react/jsx-runtime";
 var P = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false, className: "rha-ic" };
-var ChevronRight = () => /* @__PURE__ */ jsx90("svg", { ...P, children: /* @__PURE__ */ jsx90("path", { d: "M9 6l6 6-6 6" }) });
-var ChevronLeft = () => /* @__PURE__ */ jsx90("svg", { ...P, children: /* @__PURE__ */ jsx90("path", { d: "M15 6l-6 6 6 6" }) });
-var ExternalIcon = () => /* @__PURE__ */ jsx90("svg", { ...P, children: /* @__PURE__ */ jsx90("path", { d: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" }) });
-var ZoomIcon = () => /* @__PURE__ */ jsx90("svg", { ...P, children: /* @__PURE__ */ jsx90("path", { d: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" }) });
-var CloseIcon2 = () => /* @__PURE__ */ jsx90("svg", { ...P, children: /* @__PURE__ */ jsx90("path", { d: "M6 6l12 12M18 6L6 18" }) });
+var ChevronRight = () => /* @__PURE__ */ jsx91("svg", { ...P, children: /* @__PURE__ */ jsx91("path", { d: "M9 6l6 6-6 6" }) });
+var ChevronLeft = () => /* @__PURE__ */ jsx91("svg", { ...P, children: /* @__PURE__ */ jsx91("path", { d: "M15 6l-6 6 6 6" }) });
+var ExternalIcon = () => /* @__PURE__ */ jsx91("svg", { ...P, children: /* @__PURE__ */ jsx91("path", { d: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" }) });
+var ZoomIcon = () => /* @__PURE__ */ jsx91("svg", { ...P, children: /* @__PURE__ */ jsx91("path", { d: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" }) });
+var CloseIcon2 = () => /* @__PURE__ */ jsx91("svg", { ...P, children: /* @__PURE__ */ jsx91("path", { d: "M6 6l12 12M18 6L6 18" }) });
 var PlayIcon = () => /* @__PURE__ */ jsxs70("svg", { ...P, children: [
-  /* @__PURE__ */ jsx90("circle", { cx: "12", cy: "12", r: "9" }),
-  /* @__PURE__ */ jsx90("path", { d: "M10 8.5v7l6-3.5z" })
+  /* @__PURE__ */ jsx91("circle", { cx: "12", cy: "12", r: "9" }),
+  /* @__PURE__ */ jsx91("path", { d: "M10 8.5v7l6-3.5z" })
 ] });
-var LinkIcon = () => /* @__PURE__ */ jsx90("svg", { ...P, children: /* @__PURE__ */ jsx90("path", { d: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" }) });
+var LinkIcon = () => /* @__PURE__ */ jsx91("svg", { ...P, children: /* @__PURE__ */ jsx91("path", { d: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" }) });
 var TagIcon = () => /* @__PURE__ */ jsxs70("svg", { ...P, children: [
-  /* @__PURE__ */ jsx90("path", { d: "M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" }),
-  /* @__PURE__ */ jsx90("circle", { cx: "8", cy: "8", r: "1.5" })
+  /* @__PURE__ */ jsx91("path", { d: "M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" }),
+  /* @__PURE__ */ jsx91("circle", { cx: "8", cy: "8", r: "1.5" })
 ] });
 
 // src/components/help-article/help-heading.tsx
-import { jsx as jsx91 } from "react/jsx-runtime";
+import { jsx as jsx92 } from "react/jsx-runtime";
 function clampHeading(level) {
   const n = Number.isFinite(level) ? Math.round(level) : 2;
   return Math.min(6, Math.max(1, n));
 }
 function HelpHeading({ level, ...props }) {
   const Tag = `h${clampHeading(level)}`;
-  return /* @__PURE__ */ jsx91(Tag, { ...props });
+  return /* @__PURE__ */ jsx92(Tag, { ...props });
 }
 
 // src/components/help-article/help-inline.tsx
-import * as React54 from "react";
+import * as React55 from "react";
 
 // src/components/glossary-term/GlossaryTerm.tsx
-import * as React53 from "react";
-import { Fragment as Fragment17, jsx as jsx92, jsxs as jsxs71 } from "react/jsx-runtime";
+import * as React54 from "react";
+import { Fragment as Fragment17, jsx as jsx93, jsxs as jsxs71 } from "react/jsx-runtime";
 var FOCUS_CANDIDATE = 'a[href],area[href],button,input,select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable]:not([contenteditable="false"]),[tabindex]';
 var NATIVE_CONTROL = "a[href],area[href],button,input,select,textarea,summary,iframe,audio[controls],video[controls]";
 function canTakeFocus(el) {
@@ -14193,28 +14375,28 @@ function pressTakesFocus(t) {
 }
 function GlossaryTerm({ term, children, copy: copyIn, className }) {
   const copy = resolveHelpCopy(GLOSSARY_TERM_DEFAULT_COPY, copyIn);
-  const [open, setOpen] = React53.useState(false);
-  const [shift, setShift] = React53.useState(0);
-  const id = React53.useId();
-  const wrapRef = React53.useRef(null);
-  const buttonRef = React53.useRef(null);
-  const popRef = React53.useRef(null);
-  const returnTimer = React53.useRef(null);
-  const pendingReturn = React53.useRef(null);
-  const dropPendingReturn = React53.useCallback(() => {
+  const [open, setOpen] = React54.useState(false);
+  const [shift, setShift] = React54.useState(0);
+  const id = React54.useId();
+  const wrapRef = React54.useRef(null);
+  const buttonRef = React54.useRef(null);
+  const popRef = React54.useRef(null);
+  const returnTimer = React54.useRef(null);
+  const pendingReturn = React54.useRef(null);
+  const dropPendingReturn = React54.useCallback(() => {
     if (returnTimer.current !== null) clearTimeout(returnTimer.current);
     returnTimer.current = null;
     const p = pendingReturn.current;
     if (p) document.removeEventListener("click", p.onClick, true);
     pendingReturn.current = null;
   }, []);
-  const returnIfLost = React53.useCallback(() => {
+  const returnIfLost = React54.useCallback(() => {
     const btn = buttonRef.current;
     if (!btn || !btn.isConnected) return;
     const active = document.activeElement;
     if (active === null || active === document.body || active === document.documentElement) btn.focus();
   }, []);
-  const armReturn = React53.useCallback(() => {
+  const armReturn = React54.useCallback(() => {
     dropPendingReturn();
     const schedule = () => {
       if (returnTimer.current !== null) clearTimeout(returnTimer.current);
@@ -14233,13 +14415,13 @@ function GlossaryTerm({ term, children, copy: copyIn, className }) {
     document.addEventListener("click", onClick, true);
     schedule();
   }, [dropPendingReturn, returnIfLost]);
-  React53.useEffect(() => dropPendingReturn, [dropPendingReturn]);
+  React54.useEffect(() => dropPendingReturn, [dropPendingReturn]);
   const valid = !!term && typeof term.term === "string" && term.term.trim() !== "" && typeof term.meaning === "string";
-  const close = React53.useCallback((returnFocus) => {
+  const close = React54.useCallback((returnFocus) => {
     setOpen(false);
     if (returnFocus) buttonRef.current?.focus();
   }, []);
-  React53.useEffect(() => {
+  React54.useEffect(() => {
     if (!open) return void 0;
     const pop = popRef.current;
     if (pop && typeof window !== "undefined") {
@@ -14271,12 +14453,12 @@ function GlossaryTerm({ term, children, copy: copyIn, className }) {
   }, [open, close, armReturn]);
   if (!valid) {
     console.error("[rello-ui.glossary-term] term is missing its name or meaning; showing the words only", { term });
-    return /* @__PURE__ */ jsx92(Fragment17, { children });
+    return /* @__PURE__ */ jsx93(Fragment17, { children });
   }
   const popId = `${id}-pop`;
   return /* @__PURE__ */ jsxs71("span", { ref: wrapRef, className: cn("rha-term-wrap", className), children: [
-    /* @__PURE__ */ jsx92(HelpStyles, {}),
-    /* @__PURE__ */ jsx92(
+    /* @__PURE__ */ jsx93(HelpStyles, {}),
+    /* @__PURE__ */ jsx93(
       "button",
       {
         ref: buttonRef,
@@ -14303,8 +14485,8 @@ function GlossaryTerm({ term, children, copy: copyIn, className }) {
         className: "rha-pop",
         style: shift ? { transform: `translateX(${shift}px)` } : void 0,
         children: [
-          /* @__PURE__ */ jsx92("b", { children: term.term }),
-          /* @__PURE__ */ jsx92("span", { children: term.meaning })
+          /* @__PURE__ */ jsx93("b", { children: term.term }),
+          /* @__PURE__ */ jsx93("span", { children: term.meaning })
         ]
       }
     ) : null
@@ -14312,7 +14494,7 @@ function GlossaryTerm({ term, children, copy: copyIn, className }) {
 }
 
 // src/components/help-article/help-inline.tsx
-import { Fragment as Fragment19, jsx as jsx93, jsxs as jsxs72 } from "react/jsx-runtime";
+import { Fragment as Fragment19, jsx as jsx94, jsxs as jsxs72 } from "react/jsx-runtime";
 var warnedOutside = /* @__PURE__ */ new Set();
 var DEFAULT_SETTINGS = {
   glossary: [],
@@ -14324,16 +14506,16 @@ var DEFAULT_SETTINGS = {
     console.warn(message, detail);
   }
 };
-var HelpInlineContext = React54.createContext(DEFAULT_SETTINGS);
+var HelpInlineContext = React55.createContext(DEFAULT_SETTINGS);
 function HelpInlineProvider({ value, children }) {
-  return /* @__PURE__ */ jsx93(HelpInlineContext.Provider, { value, children });
+  return /* @__PURE__ */ jsx94(HelpInlineContext.Provider, { value, children });
 }
 function useHelpInlineSettings() {
-  return React54.useContext(HelpInlineContext);
+  return React55.useContext(HelpInlineContext);
 }
 function useWarnOnce() {
-  const seen = React54.useRef(/* @__PURE__ */ new Set());
-  return React54.useCallback((key, message, detail) => {
+  const seen = React55.useRef(/* @__PURE__ */ new Set());
+  return React55.useCallback((key, message, detail) => {
     if (seen.current.has(key)) return;
     seen.current.add(key);
     console.warn(message, detail);
@@ -14351,47 +14533,47 @@ function articleLink(settings, slug) {
 function HelpInlines({ nodes }) {
   const settings = useHelpInlineSettings();
   if (!Array.isArray(nodes) || nodes.length === 0) return null;
-  return /* @__PURE__ */ jsx93(Fragment19, { children: nodes.map((n, i) => renderInline(n, i, settings)) });
+  return /* @__PURE__ */ jsx94(Fragment19, { children: nodes.map((n, i) => renderInline(n, i, settings)) });
 }
 function renderInline(n, key, s) {
   if (!n || typeof n !== "object") return null;
   switch (n.t) {
     case "text":
-      return typeof n.v === "string" ? /* @__PURE__ */ jsx93(React54.Fragment, { children: n.v }, key) : null;
+      return typeof n.v === "string" ? /* @__PURE__ */ jsx94(React55.Fragment, { children: n.v }, key) : null;
     case "code":
-      return typeof n.v === "string" ? /* @__PURE__ */ jsx93("code", { children: n.v }, key) : null;
+      return typeof n.v === "string" ? /* @__PURE__ */ jsx94("code", { children: n.v }, key) : null;
     case "ui":
-      return typeof n.v === "string" ? /* @__PURE__ */ jsx93("b", { className: "rha-ui", children: n.v }, key) : null;
+      return typeof n.v === "string" ? /* @__PURE__ */ jsx94("b", { className: "rha-ui", children: n.v }, key) : null;
     case "strong":
-      return /* @__PURE__ */ jsx93("strong", { children: /* @__PURE__ */ jsx93(HelpInlines, { nodes: n.c }) }, key);
+      return /* @__PURE__ */ jsx94("strong", { children: /* @__PURE__ */ jsx94(HelpInlines, { nodes: n.c }) }, key);
     case "em":
-      return /* @__PURE__ */ jsx93("em", { children: /* @__PURE__ */ jsx93(HelpInlines, { nodes: n.c }) }, key);
+      return /* @__PURE__ */ jsx94("em", { children: /* @__PURE__ */ jsx94(HelpInlines, { nodes: n.c }) }, key);
     case "link": {
       const href = safeHelpHref(n.href);
       if (!href) {
         s.warnOnce(`link:${String(n.href)}`, "[rello-ui.help-article] link not shown: not an allowed address", { href: n.href });
-        return /* @__PURE__ */ jsx93(React54.Fragment, { children: /* @__PURE__ */ jsx93(HelpInlines, { nodes: n.c }) }, key);
+        return /* @__PURE__ */ jsx94(React55.Fragment, { children: /* @__PURE__ */ jsx94(HelpInlines, { nodes: n.c }) }, key);
       }
       return n.external ? /* @__PURE__ */ jsxs72("a", { href, target: "_blank", rel: "noopener", children: [
-        /* @__PURE__ */ jsx93(HelpInlines, { nodes: n.c }),
-        /* @__PURE__ */ jsx93(ExternalIcon, {}),
+        /* @__PURE__ */ jsx94(HelpInlines, { nodes: n.c }),
+        /* @__PURE__ */ jsx94(ExternalIcon, {}),
         /* @__PURE__ */ jsxs72("span", { className: "rha-sr", children: [
           " ",
           s.opensInNewTab
         ] })
-      ] }, key) : /* @__PURE__ */ jsx93("a", { href, children: /* @__PURE__ */ jsx93(HelpInlines, { nodes: n.c }) }, key);
+      ] }, key) : /* @__PURE__ */ jsx94("a", { href, children: /* @__PURE__ */ jsx94(HelpInlines, { nodes: n.c }) }, key);
     }
     case "article": {
       const href = articleLink(s, n.slug);
-      return href ? /* @__PURE__ */ jsx93("a", { href, children: /* @__PURE__ */ jsx93(HelpInlines, { nodes: n.c }) }, key) : /* @__PURE__ */ jsx93(React54.Fragment, { children: /* @__PURE__ */ jsx93(HelpInlines, { nodes: n.c }) }, key);
+      return href ? /* @__PURE__ */ jsx94("a", { href, children: /* @__PURE__ */ jsx94(HelpInlines, { nodes: n.c }) }, key) : /* @__PURE__ */ jsx94(React55.Fragment, { children: /* @__PURE__ */ jsx94(HelpInlines, { nodes: n.c }) }, key);
     }
     case "term": {
       const entry = findHelpGlossaryTerm(s.glossary, n.term);
       if (!entry) {
         s.warnOnce(`term:${String(n.term)}`, "[rello-ui.help-article] glossary has no such term; showing the words only", { term: n.term });
-        return /* @__PURE__ */ jsx93(React54.Fragment, { children: /* @__PURE__ */ jsx93(HelpInlines, { nodes: n.c }) }, key);
+        return /* @__PURE__ */ jsx94(React55.Fragment, { children: /* @__PURE__ */ jsx94(HelpInlines, { nodes: n.c }) }, key);
       }
-      return /* @__PURE__ */ jsx93(GlossaryTerm, { term: entry, copy: s.glossaryCopy, children: /* @__PURE__ */ jsx93(HelpInlines, { nodes: n.c }) }, key);
+      return /* @__PURE__ */ jsx94(GlossaryTerm, { term: entry, copy: s.glossaryCopy, children: /* @__PURE__ */ jsx94(HelpInlines, { nodes: n.c }) }, key);
     }
     default:
       s.warnOnce(`inline:${String(n.t)}`, "[rello-ui.help-article] unknown inline kind skipped", { t: n.t });
@@ -14400,27 +14582,27 @@ function renderInline(n, key, s) {
 }
 
 // src/components/quick-answer/QuickAnswer.tsx
-import { jsx as jsx94, jsxs as jsxs73 } from "react/jsx-runtime";
+import { jsx as jsx95, jsxs as jsxs73 } from "react/jsx-runtime";
 function QuickAnswer({ article, copy: copyIn, headingLevel = 2, className }) {
   const copy = resolveHelpCopy(QUICK_ANSWER_DEFAULT_COPY, copyIn);
-  const id = React55.useId();
+  const id = React56.useId();
   const answer = Array.isArray(article?.quickAnswer) ? article.quickAnswer : [];
   const path = Array.isArray(article?.path) ? article.path.filter((p) => typeof p === "string" && p.trim() !== "") : [];
   if (answer.length === 0 && path.length === 0) return null;
   const headingId = `${id}-qa`;
   return /* @__PURE__ */ jsxs73("section", { className: cn("rha-qa", className), "aria-labelledby": headingId, children: [
-    /* @__PURE__ */ jsx94(HelpStyles, {}),
-    /* @__PURE__ */ jsx94(HelpHeading, { level: headingLevel, id: headingId, className: "rha-qa-h", children: copy.heading }),
-    answer.length > 0 ? /* @__PURE__ */ jsx94("p", { children: /* @__PURE__ */ jsx94(HelpInlines, { nodes: answer }) }) : null,
-    path.length > 0 ? /* @__PURE__ */ jsx94("ol", { className: "rha-path", "aria-label": copy.pathLabel, children: path.map((p, i) => /* @__PURE__ */ jsxs73("li", { children: [
-      /* @__PURE__ */ jsx94("span", { children: p }),
-      i < path.length - 1 ? /* @__PURE__ */ jsx94(ChevronRight, {}) : null
+    /* @__PURE__ */ jsx95(HelpStyles, {}),
+    /* @__PURE__ */ jsx95(HelpHeading, { level: headingLevel, id: headingId, className: "rha-qa-h", children: copy.heading }),
+    answer.length > 0 ? /* @__PURE__ */ jsx95("p", { children: /* @__PURE__ */ jsx95(HelpInlines, { nodes: answer }) }) : null,
+    path.length > 0 ? /* @__PURE__ */ jsx95("ol", { className: "rha-path", "aria-label": copy.pathLabel, children: path.map((p, i) => /* @__PURE__ */ jsxs73("li", { children: [
+      /* @__PURE__ */ jsx95("span", { children: p }),
+      i < path.length - 1 ? /* @__PURE__ */ jsx95(ChevronRight, {}) : null
     ] }, i)) }) : null
   ] });
 }
 
 // src/components/plan-badge/PlanBadge.tsx
-import { jsx as jsx95, jsxs as jsxs74 } from "react/jsx-runtime";
+import { jsx as jsx96, jsxs as jsxs74 } from "react/jsx-runtime";
 function PlanBadge({ plans, userPlanKeys, seePlansHref, allPlans, copy: copyIn, className }) {
   const copy = resolveHelpCopy(PLAN_BADGE_DEFAULT_COPY, copyIn);
   const reading = readHelpPlans(plans, userPlanKeys, allPlans);
@@ -14428,23 +14610,23 @@ function PlanBadge({ plans, userPlanKeys, seePlansHref, allPlans, copy: copyIn, 
   const href = safeHelpHref(seePlansHref);
   const youreOn = reading.readerPlanNames ? copy.youreOn(reading.readerPlanNames) : "";
   return /* @__PURE__ */ jsxs74("div", { className: cn("rha-plan", className), "data-plan-status": reading.status, children: [
-    /* @__PURE__ */ jsx95(HelpStyles, {}),
+    /* @__PURE__ */ jsx96(HelpStyles, {}),
     /* @__PURE__ */ jsxs74("span", { className: "rha-pill", children: [
-      /* @__PURE__ */ jsx95(TagIcon, {}),
+      /* @__PURE__ */ jsx96(TagIcon, {}),
       copy.includedIn(reading.articlePlanNames)
     ] }),
     reading.showPlanLine ? /* @__PURE__ */ jsxs74("p", { className: "rha-planline", children: [
-      /* @__PURE__ */ jsx95("span", { children: [copy.partOf(reading.articlePlanNames), youreOn].filter((w) => w.trim() !== "").join(" ") }),
-      href ? /* @__PURE__ */ jsx95("a", { href, children: copy.seePlans }) : null
+      /* @__PURE__ */ jsx96("span", { children: [copy.partOf(reading.articlePlanNames), youreOn].filter((w) => w.trim() !== "").join(" ") }),
+      href ? /* @__PURE__ */ jsx96("a", { href, children: copy.seePlans }) : null
     ] }) : null
   ] });
 }
 
 // src/components/step-screenshot/StepScreenshot.tsx
-import * as React57 from "react";
+import * as React58 from "react";
 
 // src/components/step-screenshot/help-picture.tsx
-import { jsx as jsx96, jsxs as jsxs75 } from "react/jsx-runtime";
+import { jsx as jsx97, jsxs as jsxs75 } from "react/jsx-runtime";
 function usableHelpPicture(image) {
   const d = image && typeof image === "object" ? image.desktop : null;
   if (!d || typeof d !== "object") return null;
@@ -14460,7 +14642,7 @@ function HelpPicture({ image, phone = true, eager = false }) {
   if (!desk) return null;
   const phoneSrc = phone && image.phone && typeof image.phone === "object" ? safeHelpHref(image.phone.src) : null;
   const alt = typeof image.alt === "string" ? image.alt : "";
-  const img = /* @__PURE__ */ jsx96(
+  const img = /* @__PURE__ */ jsx97(
     "img",
     {
       src: desk.src,
@@ -14474,21 +14656,21 @@ function HelpPicture({ image, phone = true, eager = false }) {
   const markers = Array.isArray(image.markers) ? image.markers.map(helpMarkerBox) : [];
   return /* @__PURE__ */ jsxs75("span", { className: "rha-iw", "data-has-phone": phoneSrc ? "" : void 0, children: [
     phoneSrc ? /* @__PURE__ */ jsxs75("picture", { children: [
-      /* @__PURE__ */ jsx96("source", { media: "(max-width: 639.98px)", srcSet: phoneSrc, width: dims(image.phone?.w), height: dims(image.phone?.h) }),
+      /* @__PURE__ */ jsx97("source", { media: "(max-width: 639.98px)", srcSet: phoneSrc, width: dims(image.phone?.w), height: dims(image.phone?.h) }),
       img
     ] }) : img,
     markers.map((m, i) => {
       if (!m) return null;
       if (m.kind === "circle") {
-        return /* @__PURE__ */ jsx96("span", { className: "rha-mk", "aria-hidden": "true", style: { left: `${m.left}%`, top: `${m.top}%` }, children: m.n ?? "" }, i);
+        return /* @__PURE__ */ jsx97("span", { className: "rha-mk", "aria-hidden": "true", style: { left: `${m.left}%`, top: `${m.top}%` }, children: m.n ?? "" }, i);
       }
-      return /* @__PURE__ */ jsx96(
+      return /* @__PURE__ */ jsx97(
         "span",
         {
           className: "rha-hl",
           "aria-hidden": "true",
           style: { left: `${m.left}%`, top: `${m.top}%`, width: `${m.width}%`, height: `${m.height}%` },
-          children: m.n !== null ? /* @__PURE__ */ jsx96("span", { className: "rha-mk", children: m.n }) : null
+          children: m.n !== null ? /* @__PURE__ */ jsx97("span", { className: "rha-mk", children: m.n }) : null
         },
         i
       );
@@ -14497,9 +14679,9 @@ function HelpPicture({ image, phone = true, eager = false }) {
 }
 
 // src/components/step-screenshot/ScreenshotLightbox.tsx
-import * as React56 from "react";
+import * as React57 from "react";
 import { createPortal as createPortal3 } from "react-dom";
-import { jsx as jsx97, jsxs as jsxs76 } from "react/jsx-runtime";
+import { jsx as jsx98, jsxs as jsxs76 } from "react/jsx-runtime";
 var lockCount = 0;
 var savedOverflow = "";
 function lockScroll() {
@@ -14515,23 +14697,23 @@ function unlockScroll() {
 }
 function ScreenshotLightbox({ image, open, onClose, caption, returnFocusRef, copy: copyIn }) {
   const copy = resolveHelpCopy(STEP_SCREENSHOT_DEFAULT_COPY, copyIn);
-  const closeRef = React56.useRef(null);
-  const onCloseRef = React56.useRef(onClose);
+  const closeRef = React57.useRef(null);
+  const onCloseRef = React57.useRef(onClose);
   onCloseRef.current = onClose;
   const showable = open && typeof document !== "undefined" && usableHelpPicture(image) !== null;
-  const requestClose = React56.useCallback(() => {
+  const requestClose = React57.useCallback(() => {
     try {
       onCloseRef.current();
     } catch (err) {
       console.error("[rello-ui.screenshot-lightbox] onClose threw", { imageId: image?.id, err });
     }
   }, [image?.id]);
-  React56.useEffect(() => {
+  React57.useEffect(() => {
     if (!showable) return void 0;
     lockScroll();
     return unlockScroll;
   }, [showable]);
-  React56.useEffect(() => {
+  React57.useEffect(() => {
     if (!showable) return void 0;
     const opener = returnFocusRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     closeRef.current?.focus();
@@ -14539,7 +14721,7 @@ function ScreenshotLightbox({ image, open, onClose, caption, returnFocusRef, cop
       if (opener && opener.isConnected) opener.focus();
     };
   }, [showable]);
-  React56.useEffect(() => {
+  React57.useEffect(() => {
     if (!showable) return void 0;
     const onKey = (e) => {
       if (e.key === "Escape") {
@@ -14572,10 +14754,10 @@ function ScreenshotLightbox({ image, open, onClose, caption, returnFocusRef, cop
           if (e.target === e.currentTarget) requestClose();
         },
         children: [
-          /* @__PURE__ */ jsx97("style", { "data-rello-help-lightbox-css": "", children: HELP_ARTICLE_CSS }),
-          /* @__PURE__ */ jsx97("button", { ref: closeRef, type: "button", className: "rha-lb-x", "aria-label": copy.close, onClick: requestClose, children: /* @__PURE__ */ jsx97(CloseIcon2, {}) }),
-          /* @__PURE__ */ jsx97("div", { className: "rha-lb-in", children: /* @__PURE__ */ jsx97(HelpPicture, { image, phone: false, eager: true }) }),
-          caption ? /* @__PURE__ */ jsx97("p", { className: "rha-lb-cap", children: caption }) : null
+          /* @__PURE__ */ jsx98("style", { "data-rello-help-lightbox-css": "", children: HELP_ARTICLE_CSS }),
+          /* @__PURE__ */ jsx98("button", { ref: closeRef, type: "button", className: "rha-lb-x", "aria-label": copy.close, onClick: requestClose, children: /* @__PURE__ */ jsx98(CloseIcon2, {}) }),
+          /* @__PURE__ */ jsx98("div", { className: "rha-lb-in", children: /* @__PURE__ */ jsx98(HelpPicture, { image, phone: false, eager: true }) }),
+          caption ? /* @__PURE__ */ jsx98("p", { className: "rha-lb-cap", children: caption }) : null
         ]
       }
     ),
@@ -14584,15 +14766,15 @@ function ScreenshotLightbox({ image, open, onClose, caption, returnFocusRef, cop
 }
 
 // src/components/step-screenshot/StepScreenshot.tsx
-import { jsx as jsx98, jsxs as jsxs77 } from "react/jsx-runtime";
+import { jsx as jsx99, jsxs as jsxs77 } from "react/jsx-runtime";
 function StepScreenshot({ image, stepNumber, onOpen, title, imageId, copy: copyIn, className }) {
   const copy = resolveHelpCopy(STEP_SCREENSHOT_DEFAULT_COPY, copyIn);
-  const [open, setOpen] = React57.useState(false);
-  const buttonRef = React57.useRef(null);
+  const [open, setOpen] = React58.useState(false);
+  const buttonRef = React58.useRef(null);
   const usable = usableHelpPicture(image);
   const id = image?.id ?? imageId ?? null;
   const stand = !!image && image.standIn === true;
-  React57.useEffect(() => {
+  React58.useEffect(() => {
     if (usable) return;
     if (!image) console.error("[rello-ui.step-screenshot] no image for this step; the step shows without a picture", { imageId: id, stepNumber });
     else if (!stand) console.error("[rello-ui.step-screenshot] image has no picture to show; the step shows without one", { imageId: id, stepNumber });
@@ -14608,25 +14790,25 @@ function StepScreenshot({ image, stepNumber, onOpen, title, imageId, copy: copyI
     }
   };
   return /* @__PURE__ */ jsxs77("figure", { className: cn("rha-shot", className), children: [
-    /* @__PURE__ */ jsx98(HelpStyles, {}),
+    /* @__PURE__ */ jsx99(HelpStyles, {}),
     /* @__PURE__ */ jsxs77("button", { ref: buttonRef, type: "button", className: "rha-shotbtn", "aria-label": copy.openLabel(n), onClick: openIt, children: [
-      /* @__PURE__ */ jsx98(HelpPicture, { image }),
+      /* @__PURE__ */ jsx99(HelpPicture, { image }),
       /* @__PURE__ */ jsxs77("span", { className: "rha-zoomhint", "aria-hidden": "true", children: [
-        /* @__PURE__ */ jsx98(ZoomIcon, {}),
+        /* @__PURE__ */ jsx99(ZoomIcon, {}),
         copy.zoomHint
       ] })
     ] }),
-    stand ? /* @__PURE__ */ jsx98("figcaption", { className: "rha-standcap", children: /* @__PURE__ */ jsx98("span", { className: "rha-standin", children: copy.standIn }) }) : null,
-    /* @__PURE__ */ jsx98(ScreenshotLightbox, { image, open, onClose: () => setOpen(false), caption: title, returnFocusRef: buttonRef, copy: copyIn })
+    stand ? /* @__PURE__ */ jsx99("figcaption", { className: "rha-standcap", children: /* @__PURE__ */ jsx99("span", { className: "rha-standin", children: copy.standIn }) }) : null,
+    /* @__PURE__ */ jsx99(ScreenshotLightbox, { image, open, onClose: () => setOpen(false), caption: title, returnFocusRef: buttonRef, copy: copyIn })
   ] });
 }
 
 // src/components/video-slot/VideoSlot.tsx
-import * as React59 from "react";
+import * as React60 from "react";
 
 // src/components/help-article/help-blocks.tsx
-import * as React58 from "react";
-import { Fragment as Fragment21, jsx as jsx99, jsxs as jsxs78 } from "react/jsx-runtime";
+import * as React59 from "react";
+import { Fragment as Fragment21, jsx as jsx100, jsxs as jsxs78 } from "react/jsx-runtime";
 function numberHelpSteps(blocks) {
   const out = /* @__PURE__ */ new Map();
   const walk = (list) => {
@@ -14676,56 +14858,56 @@ function HelpBlocks({
       let j = i;
       for (; j < blocks.length && blocks[j]?.t === "qa"; j++) run.push(blocks[j]);
       out.push(
-        /* @__PURE__ */ jsx99("dl", { className: "rha-dl", children: run.map((q, k) => /* @__PURE__ */ jsxs78("div", { children: [
-          /* @__PURE__ */ jsx99("dt", { children: /* @__PURE__ */ jsx99(HelpInlines, { nodes: q.q }) }),
-          /* @__PURE__ */ jsx99("dd", { children: /* @__PURE__ */ jsx99(HelpBlocks, { blocks: q.a, settings }) })
+        /* @__PURE__ */ jsx100("dl", { className: "rha-dl", children: run.map((q, k) => /* @__PURE__ */ jsxs78("div", { children: [
+          /* @__PURE__ */ jsx100("dt", { children: /* @__PURE__ */ jsx100(HelpInlines, { nodes: q.q }) }),
+          /* @__PURE__ */ jsx100("dd", { children: /* @__PURE__ */ jsx100(HelpBlocks, { blocks: q.a, settings }) })
         ] }, k)) }, `qa-${i}`)
       );
-      if (insertAfter && insertAfter.index >= i && insertAfter.index < j) out.push(/* @__PURE__ */ jsx99(React58.Fragment, { children: insertAfter.node }, "ins"));
+      if (insertAfter && insertAfter.index >= i && insertAfter.index < j) out.push(/* @__PURE__ */ jsx100(React59.Fragment, { children: insertAfter.node }, "ins"));
       i = j - 1;
       continue;
     }
-    out.push(/* @__PURE__ */ jsx99(React58.Fragment, { children: renderBlock(b, i, blocks, settings, inline.warnOnce) }, i));
-    if (insertAfter && insertAfter.index === i) out.push(/* @__PURE__ */ jsx99(React58.Fragment, { children: insertAfter.node }, "ins"));
+    out.push(/* @__PURE__ */ jsx100(React59.Fragment, { children: renderBlock(b, i, blocks, settings, inline.warnOnce) }, i));
+    if (insertAfter && insertAfter.index === i) out.push(/* @__PURE__ */ jsx100(React59.Fragment, { children: insertAfter.node }, "ins"));
   }
-  return /* @__PURE__ */ jsx99(Fragment21, { children: out });
+  return /* @__PURE__ */ jsx100(Fragment21, { children: out });
 }
 function renderBlock(b, i, all, s, warnOnce) {
   switch (b.t) {
     case "p":
-      return /* @__PURE__ */ jsx99("p", { children: /* @__PURE__ */ jsx99(HelpInlines, { nodes: b.c }) });
+      return /* @__PURE__ */ jsx100("p", { children: /* @__PURE__ */ jsx100(HelpInlines, { nodes: b.c }) });
     case "h2": {
       let k = i + 1;
       while (k < all.length && all[k]?.t !== "h2" && isFold(all[k])) k++;
       const onlyFolds = k > i + 1 && (k === all.length || all[k]?.t === "h2");
       const id = typeof b.id === "string" && b.id !== "" ? `${s.idPrefix}${b.id}` : void 0;
-      return /* @__PURE__ */ jsx99(HelpHeading, { level: s.sectionLevel, id, className: onlyFolds ? "rha-sr" : "rha-h2", children: /* @__PURE__ */ jsx99(HelpInlines, { nodes: b.c }) });
+      return /* @__PURE__ */ jsx100(HelpHeading, { level: s.sectionLevel, id, className: onlyFolds ? "rha-sr" : "rha-h2", children: /* @__PURE__ */ jsx100(HelpInlines, { nodes: b.c }) });
     }
     case "ul":
     case "ol": {
       const items = Array.isArray(b.items) ? b.items : [];
       const List = b.t;
-      return /* @__PURE__ */ jsx99(List, { children: items.map((it, k) => /* @__PURE__ */ jsx99("li", { children: /* @__PURE__ */ jsx99(HelpInlines, { nodes: it }) }, k)) });
+      return /* @__PURE__ */ jsx100(List, { children: items.map((it, k) => /* @__PURE__ */ jsx100("li", { children: /* @__PURE__ */ jsx100(HelpInlines, { nodes: it }) }, k)) });
     }
     case "steps":
-      return /* @__PURE__ */ jsx99(HelpSteps, { items: Array.isArray(b.items) ? b.items : [], settings: s });
+      return /* @__PURE__ */ jsx100(HelpSteps, { items: Array.isArray(b.items) ? b.items : [], settings: s });
     case "callout": {
       const title = calloutTitle(b.kind, b.title, s.copy);
       if (FOLD_KINDS.has(b.kind)) {
         return /* @__PURE__ */ jsxs78("details", { className: "rha-fold", "data-kind": b.kind, children: [
           /* @__PURE__ */ jsxs78("summary", { children: [
-            /* @__PURE__ */ jsx99("span", { children: title }),
-            /* @__PURE__ */ jsx99(ChevronRight, {})
+            /* @__PURE__ */ jsx100("span", { children: title }),
+            /* @__PURE__ */ jsx100(ChevronRight, {})
           ] }),
-          /* @__PURE__ */ jsx99("div", { className: "rha-fold-in", children: /* @__PURE__ */ jsx99(HelpBlocks, { blocks: b.c, settings: s }) })
+          /* @__PURE__ */ jsx100("div", { className: "rha-fold-in", children: /* @__PURE__ */ jsx100(HelpBlocks, { blocks: b.c, settings: s }) })
         ] });
       }
       if (b.kind !== "before-you-start") {
         warnOnce(`callout:${String(b.kind)}`, "[rello-ui.help-article] unknown callout kind; showing its content plainly", { kind: b.kind });
       }
       return /* @__PURE__ */ jsxs78("section", { className: "rha-callout", "data-kind": b.kind, children: [
-        title ? /* @__PURE__ */ jsx99(HelpHeading, { level: s.sectionLevel, className: "rha-h2", children: title }) : null,
-        /* @__PURE__ */ jsx99(HelpBlocks, { blocks: b.c, settings: s })
+        title ? /* @__PURE__ */ jsx100(HelpHeading, { level: s.sectionLevel, className: "rha-h2", children: title }) : null,
+        /* @__PURE__ */ jsx100(HelpBlocks, { blocks: b.c, settings: s })
       ] });
     }
     case "figure": {
@@ -14737,8 +14919,8 @@ function renderBlock(b, i, all, s, warnOnce) {
         return null;
       }
       return /* @__PURE__ */ jsxs78("figure", { className: "rha-figure", children: [
-        /* @__PURE__ */ jsx99(HelpPicture, { image }),
-        Array.isArray(b.caption) && b.caption.length > 0 ? /* @__PURE__ */ jsx99("figcaption", { children: /* @__PURE__ */ jsx99(HelpInlines, { nodes: b.caption }) }) : null
+        /* @__PURE__ */ jsx100(HelpPicture, { image }),
+        Array.isArray(b.caption) && b.caption.length > 0 ? /* @__PURE__ */ jsx100("figcaption", { children: /* @__PURE__ */ jsx100(HelpInlines, { nodes: b.caption }) }) : null
       ] });
     }
     default:
@@ -14749,24 +14931,24 @@ function renderBlock(b, i, all, s, warnOnce) {
 function HelpSteps({ items, settings: s }) {
   const numbered = items.filter((st) => !!st && typeof st.title === "string").map((st, k) => ({ st, n: s.stepNumbers.get(st) ?? k + 1 }));
   if (numbered.length === 0) return null;
-  return /* @__PURE__ */ jsx99("ol", { className: "rha-steps", role: "list", start: numbered[0].n, children: numbered.map(({ st, n }) => {
+  return /* @__PURE__ */ jsx100("ol", { className: "rha-steps", role: "list", start: numbered[0].n, children: numbered.map(({ st, n }) => {
     const goTo = readHelpGoTo(st.goTo);
     return /* @__PURE__ */ jsxs78("li", { className: "rha-step", id: s.variant === "page" ? helpStepAnchorId(n) : void 0, children: [
       /* @__PURE__ */ jsxs78(HelpHeading, { level: s.sectionLevel + 1, className: "rha-step-h", children: [
-        /* @__PURE__ */ jsx99("span", { className: "rha-stepnum", children: n }),
+        /* @__PURE__ */ jsx100("span", { className: "rha-stepnum", children: n }),
         " ",
         st.title
       ] }),
-      /* @__PURE__ */ jsx99(HelpBlocks, { blocks: st.body, settings: s }),
-      typeof st.shotId === "string" && st.shotId !== "" ? /* @__PURE__ */ jsx99(StepScreenshot, { image: s.images?.[st.shotId], imageId: st.shotId, stepNumber: n, title: st.title, copy: s.stepCopy }) : null,
-      goTo && s.onGoTo ? /* @__PURE__ */ jsx99(
+      /* @__PURE__ */ jsx100(HelpBlocks, { blocks: st.body, settings: s }),
+      typeof st.shotId === "string" && st.shotId !== "" ? /* @__PURE__ */ jsx100(StepScreenshot, { image: s.images?.[st.shotId], imageId: st.shotId, stepNumber: n, title: st.title, copy: s.stepCopy }) : null,
+      goTo && s.onGoTo ? /* @__PURE__ */ jsx100(
         "button",
         {
           type: "button",
           className: "rha-btn rha-btn--primary rha-go",
           onClick: () => {
             try {
-              s.onGoTo?.(goTo);
+              s.onGoTo?.(goTo, { title: st.title, stepNumber: n });
             } catch (err) {
               console.error("[rello-ui.help-article] onGoTo threw", { goTo, err });
             }
@@ -14779,7 +14961,7 @@ function HelpSteps({ items, settings: s }) {
 }
 
 // src/components/video-slot/VideoSlot.tsx
-import { jsx as jsx100, jsxs as jsxs79 } from "react/jsx-runtime";
+import { jsx as jsx101, jsxs as jsxs79 } from "react/jsx-runtime";
 function VideoSlot({ video, title, copy: copyIn, className }) {
   const copy = resolveHelpCopy(VIDEO_SLOT_DEFAULT_COPY, copyIn);
   const ready = video && typeof video === "object" && video.status === "ready" ? video : null;
@@ -14788,29 +14970,29 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
   const poster = ready && ready.poster !== void 0 ? safeHelpHref(ready.poster) : null;
   const broken = !!ready && (!src || !captions);
   const unknown = !!video && typeof video === "object" && video.status !== "ready" && video.status !== "coming-soon";
-  React59.useEffect(() => {
+  React60.useEffect(() => {
     if (broken) console.error("[rello-ui.video-slot] video or captions address not allowed; no video shown", { title });
     if (unknown) console.error("[rello-ui.video-slot] unknown video status; no video shown", { title, status: video.status });
   }, [broken, unknown, title, video]);
   if (!video || typeof video !== "object") return null;
   if (video.status === "coming-soon") {
     return /* @__PURE__ */ jsxs79("div", { className: cn("rha-video", className), role: "note", children: [
-      /* @__PURE__ */ jsx100(HelpStyles, {}),
-      /* @__PURE__ */ jsx100(PlayIcon, {}),
+      /* @__PURE__ */ jsx101(HelpStyles, {}),
+      /* @__PURE__ */ jsx101(PlayIcon, {}),
       /* @__PURE__ */ jsxs79("div", { children: [
-        /* @__PURE__ */ jsx100("b", { children: copy.comingSoonTitle }),
-        /* @__PURE__ */ jsx100("span", { children: copy.comingSoonBody })
+        /* @__PURE__ */ jsx101("b", { children: copy.comingSoonTitle }),
+        /* @__PURE__ */ jsx101("span", { children: copy.comingSoonBody })
       ] })
     ] });
   }
   if (!ready || broken) return null;
   const transcript = Array.isArray(ready.transcript) ? ready.transcript : [];
   return /* @__PURE__ */ jsxs79("figure", { className: cn("rha-video-ready", className), children: [
-    /* @__PURE__ */ jsx100(HelpStyles, {}),
-    /* @__PURE__ */ jsx100("video", { controls: true, preload: "none", src, poster: poster ?? void 0, "aria-label": copy.videoLabel(title), children: /* @__PURE__ */ jsx100("track", { kind: "captions", src: captions, srcLang: "en", label: copy.captionsLabel, default: true }) }),
+    /* @__PURE__ */ jsx101(HelpStyles, {}),
+    /* @__PURE__ */ jsx101("video", { controls: true, preload: "none", src, poster: poster ?? void 0, "aria-label": copy.videoLabel(title), children: /* @__PURE__ */ jsx101("track", { kind: "captions", src: captions, srcLang: "en", label: copy.captionsLabel, default: true }) }),
     transcript.length > 0 ? /* @__PURE__ */ jsxs79("details", { children: [
-      /* @__PURE__ */ jsx100("summary", { children: copy.transcript }),
-      /* @__PURE__ */ jsx100("div", { className: "rha-body", children: /* @__PURE__ */ jsx100(
+      /* @__PURE__ */ jsx101("summary", { children: copy.transcript }),
+      /* @__PURE__ */ jsx101("div", { className: "rha-body", children: /* @__PURE__ */ jsx101(
         HelpBlocks,
         {
           blocks: transcript,
@@ -14829,8 +15011,8 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
 }
 
 // src/components/help-article/HelpArticle.tsx
-import * as React60 from "react";
-import { Fragment as Fragment22, jsx as jsx101, jsxs as jsxs80 } from "react/jsx-runtime";
+import * as React61 from "react";
+import { Fragment as Fragment22, jsx as jsx102, jsxs as jsxs80 } from "react/jsx-runtime";
 function HelpArticle(props) {
   const {
     article,
@@ -14860,10 +15042,10 @@ function HelpArticle(props) {
   } = props;
   const copy = resolveHelpCopy(HELP_ARTICLE_DEFAULT_COPY, copyIn);
   const panel = variant === "panel";
-  const uid = React60.useId();
+  const uid = React61.useId();
   const titleId = `${uid}-title`;
   const warnOnce = useWarnOnce();
-  const inline = React60.useMemo(
+  const inline = React61.useMemo(
     () => ({
       glossary: Array.isArray(glossary) ? glossary : [],
       articleHref: typeof articleHref === "function" ? articleHref : null,
@@ -14874,12 +15056,12 @@ function HelpArticle(props) {
     [glossary, articleHref, copy.opensInNewTab, glossaryCopy, warnOnce]
   );
   const valid = !!article && typeof article === "object" && typeof article.slug === "string" && typeof article.title === "string";
-  React60.useEffect(() => {
+  React61.useEffect(() => {
     if (!valid) console.error("[rello-ui.help-article] article is missing its slug or title; nothing shown", { slug: article?.slug });
   }, [valid, article]);
-  const [copyStatus, setCopyStatus] = React60.useState("");
-  const statusTimer = React60.useRef(null);
-  React60.useEffect(() => () => {
+  const [copyStatus, setCopyStatus] = React61.useState("");
+  const statusTimer = React61.useRef(null);
+  React61.useEffect(() => () => {
     if (statusTimer.current) clearTimeout(statusTimer.current);
   }, []);
   if (!valid) return null;
@@ -14903,16 +15085,16 @@ function HelpArticle(props) {
       console.error("[rello-ui.help-article] onMessageUs threw", { slug: article.slug, err });
     }
   };
-  const feedback = (helpful) => {
+  const feedback = (helpful, meta) => {
     try {
-      onFeedback(helpful);
+      onFeedback(helpful, meta);
     } catch (err) {
       console.error("[rello-ui.help-article] onFeedback threw", { slug: article.slug, helpful, err });
     }
   };
-  const badge = /* @__PURE__ */ jsx101(PlanBadge, { plans: articlePlans, allPlans: plans, userPlanKeys, seePlansHref, copy: planBadgeCopy });
+  const badge = /* @__PURE__ */ jsx102(PlanBadge, { plans: articlePlans, allPlans: plans, userPlanKeys, seePlansHref, copy: planBadgeCopy });
   const newTab = /* @__PURE__ */ jsxs80(Fragment22, { children: [
-    /* @__PURE__ */ jsx101(ExternalIcon, {}),
+    /* @__PURE__ */ jsx102(ExternalIcon, {}),
     /* @__PURE__ */ jsxs80("span", { className: "rha-sr", children: [
       " ",
       copy.opensInNewTab
@@ -14920,11 +15102,11 @@ function HelpArticle(props) {
   ] });
   if (panel) {
     return /* @__PURE__ */ jsxs80("div", { className: cn("rha-root rha-panel", className), "data-variant": "panel", children: [
-      /* @__PURE__ */ jsx101(HelpStyles, {}),
-      /* @__PURE__ */ jsx101(HelpStyleScope, { children: /* @__PURE__ */ jsxs80(HelpInlineProvider, { value: inline, children: [
+      /* @__PURE__ */ jsx102(HelpStyles, {}),
+      /* @__PURE__ */ jsx102(HelpStyleScope, { children: /* @__PURE__ */ jsxs80(HelpInlineProvider, { value: inline, children: [
         /* @__PURE__ */ jsxs80("div", { className: "rha-bar", children: [
           typeof onBack === "function" ? /* @__PURE__ */ jsxs80("button", { type: "button", onClick: onBack, children: [
-            /* @__PURE__ */ jsx101(ChevronLeft, {}),
+            /* @__PURE__ */ jsx102(ChevronLeft, {}),
             copy.back
           ] }) : null,
           selfHref ? /* @__PURE__ */ jsxs80("a", { href: selfHref, target: "_blank", rel: "noopener", children: [
@@ -14933,22 +15115,22 @@ function HelpArticle(props) {
           ] }) : null
         ] }),
         /* @__PURE__ */ jsxs80("article", { className: "rha-body", "aria-labelledby": titleId, children: [
-          /* @__PURE__ */ jsx101(HelpHeading, { level: 4, id: titleId, className: "rha-title", tabIndex: -1, children: article.title }),
+          /* @__PURE__ */ jsx102(HelpHeading, { level: 4, id: titleId, className: "rha-title", tabIndex: -1, children: article.title }),
           badge,
-          /* @__PURE__ */ jsx101(QuickAnswer, { article, copy: quickAnswerCopy, headingLevel: 5 }),
-          /* @__PURE__ */ jsx101(HelpBlocks, { blocks: body, settings }),
+          /* @__PURE__ */ jsx102(QuickAnswer, { article, copy: quickAnswerCopy, headingLevel: 5 }),
+          /* @__PURE__ */ jsx102(HelpBlocks, { blocks: body, settings }),
           selfHref ? /* @__PURE__ */ jsxs80("a", { className: "rha-fullart", href: selfHref, target: "_blank", rel: "noopener", children: [
             copy.seeFullArticle,
             newTab
           ] }) : null
         ] }),
-        /* @__PURE__ */ jsx101("div", { className: "rha-still", children: /* @__PURE__ */ jsx101("button", { type: "button", className: "rha-btn", onClick: messageUs, children: copy.messageUs }) })
+        /* @__PURE__ */ jsx102("div", { className: "rha-still", children: /* @__PURE__ */ jsx102("button", { type: "button", className: "rha-btn", onClick: messageUs, children: copy.messageUs }) })
       ] }) })
     ] });
   }
   const steps = collectHelpSteps(body);
   const lastSteps = body.reduce((at, b, i) => b && b.t === "steps" ? i : at, -1);
-  const video = article.video ? /* @__PURE__ */ jsx101(VideoSlot, { video: article.video, title: article.title, copy: videoCopy }) : null;
+  const video = article.video ? /* @__PURE__ */ jsx102(VideoSlot, { video: article.video, title: article.title, copy: videoCopy }) : null;
   const related = (Array.isArray(article.related) ? article.related : []).map((slug) => {
     let title = null;
     try {
@@ -14982,56 +15164,56 @@ function HelpArticle(props) {
     }
   };
   return /* @__PURE__ */ jsxs80("div", { className: cn("rha-root rha-page", className), "data-variant": "page", children: [
-    /* @__PURE__ */ jsx101(HelpStyles, {}),
-    /* @__PURE__ */ jsx101(HelpStyleScope, { children: /* @__PURE__ */ jsxs80(HelpInlineProvider, { value: inline, children: [
-      crumbList.length > 0 ? /* @__PURE__ */ jsx101("nav", { className: "rha-crumb", "aria-label": copy.breadcrumbLabel, children: /* @__PURE__ */ jsxs80("ol", { children: [
+    /* @__PURE__ */ jsx102(HelpStyles, {}),
+    /* @__PURE__ */ jsx102(HelpStyleScope, { children: /* @__PURE__ */ jsxs80(HelpInlineProvider, { value: inline, children: [
+      crumbList.length > 0 ? /* @__PURE__ */ jsx102("nav", { className: "rha-crumb", "aria-label": copy.breadcrumbLabel, children: /* @__PURE__ */ jsxs80("ol", { children: [
         crumbList.map((c, i) => {
           const href = c.href ? safeHelpHref(c.href) : null;
           return /* @__PURE__ */ jsxs80("li", { children: [
-            href ? /* @__PURE__ */ jsx101("a", { href, children: c.label }) : /* @__PURE__ */ jsx101("span", { children: c.label }),
-            /* @__PURE__ */ jsx101(ChevronRight, {})
+            href ? /* @__PURE__ */ jsx102("a", { href, children: c.label }) : /* @__PURE__ */ jsx102("span", { children: c.label }),
+            /* @__PURE__ */ jsx102(ChevronRight, {})
           ] }, i);
         }),
-        /* @__PURE__ */ jsx101("li", { "aria-current": "page", children: article.title })
+        /* @__PURE__ */ jsx102("li", { "aria-current": "page", children: article.title })
       ] }) }) : null,
       /* @__PURE__ */ jsxs80("div", { className: "rha-grid", children: [
         /* @__PURE__ */ jsxs80("article", { className: "rha-body", "aria-labelledby": titleId, children: [
-          /* @__PURE__ */ jsx101(HelpHeading, { level: 1, id: titleId, className: "rha-title", children: article.title }),
+          /* @__PURE__ */ jsx102(HelpHeading, { level: 1, id: titleId, className: "rha-title", children: article.title }),
           /* @__PURE__ */ jsxs80("div", { className: "rha-meta", children: [
-            /* @__PURE__ */ jsx101("span", { children: copy.meta(helpReadMinutes(article.readMinutes), formatHelpUpdated(article.updatedAt)) }),
+            /* @__PURE__ */ jsx102("span", { children: copy.meta(helpReadMinutes(article.readMinutes), formatHelpUpdated(article.updatedAt)) }),
             badge
           ] }),
-          /* @__PURE__ */ jsx101(QuickAnswer, { article, copy: quickAnswerCopy, headingLevel: 2 }),
-          /* @__PURE__ */ jsx101(HelpBlocks, { blocks: body, settings, insertAfter: lastSteps >= 0 && video ? { index: lastSteps, node: video } : void 0 }),
+          /* @__PURE__ */ jsx102(QuickAnswer, { article, copy: quickAnswerCopy, headingLevel: 2 }),
+          /* @__PURE__ */ jsx102(HelpBlocks, { blocks: body, settings, insertAfter: lastSteps >= 0 && video ? { index: lastSteps, node: video } : void 0 }),
           lastSteps < 0 ? video : null,
-          /* @__PURE__ */ jsx101("section", { className: "rha-fb", "aria-labelledby": `${uid}-fb`, children: /* @__PURE__ */ jsx101(
+          /* @__PURE__ */ jsx102("section", { className: "rha-fb", "aria-labelledby": `${uid}-fb`, children: /* @__PURE__ */ jsx102(
             HelpFeedback,
             {
               onFeedback: feedback,
               onNote: typeof onNote === "function" ? onNote : void 0,
               copy: noteCopy,
-              heading: /* @__PURE__ */ jsx101("h2", { id: `${uid}-fb`, className: "rha-fb-h", children: copy.feedbackHeading })
+              heading: /* @__PURE__ */ jsx102("h2", { id: `${uid}-fb`, className: "rha-fb-h", children: copy.feedbackHeading })
             }
           ) }),
           related.length > 0 ? /* @__PURE__ */ jsxs80(Fragment22, { children: [
-            /* @__PURE__ */ jsx101("h2", { className: "rha-h2", children: copy.related }),
-            /* @__PURE__ */ jsx101("ul", { className: "rha-related", children: related.map((r) => /* @__PURE__ */ jsx101("li", { children: /* @__PURE__ */ jsxs80("a", { href: r.href, children: [
+            /* @__PURE__ */ jsx102("h2", { className: "rha-h2", children: copy.related }),
+            /* @__PURE__ */ jsx102("ul", { className: "rha-related", children: related.map((r) => /* @__PURE__ */ jsx102("li", { children: /* @__PURE__ */ jsxs80("a", { href: r.href, children: [
               r.title,
-              /* @__PURE__ */ jsx101(ChevronRight, {})
+              /* @__PURE__ */ jsx102(ChevronRight, {})
             ] }) }, r.slug)) })
           ] }) : null
         ] }),
         /* @__PURE__ */ jsxs80("aside", { className: "rha-rail", "aria-label": copy.toolsLabel, children: [
           steps.length > 0 ? /* @__PURE__ */ jsxs80("nav", { className: "rha-toc", "aria-labelledby": `${uid}-toc`, children: [
-            /* @__PURE__ */ jsx101("p", { id: `${uid}-toc`, className: "rha-toc-h", children: copy.onThisPage }),
-            /* @__PURE__ */ jsx101("ol", { children: steps.map((st) => /* @__PURE__ */ jsx101("li", { children: /* @__PURE__ */ jsx101("a", { href: `#${helpStepAnchorId(st.n)}`, children: st.title }) }, st.n)) })
+            /* @__PURE__ */ jsx102("p", { id: `${uid}-toc`, className: "rha-toc-h", children: copy.onThisPage }),
+            /* @__PURE__ */ jsx102("ol", { children: steps.map((st) => /* @__PURE__ */ jsx102("li", { children: /* @__PURE__ */ jsx102("a", { href: `#${helpStepAnchorId(st.n)}`, children: st.title }) }, st.n)) })
           ] }) : null,
           /* @__PURE__ */ jsxs80("button", { type: "button", className: "rha-btn", onClick: () => void copyLink(), children: [
-            /* @__PURE__ */ jsx101(LinkIcon, {}),
+            /* @__PURE__ */ jsx102(LinkIcon, {}),
             copy.copyLink
           ] }),
-          /* @__PURE__ */ jsx101("button", { type: "button", className: "rha-btn rha-btn--primary", onClick: messageUs, children: copy.messageUs }),
-          /* @__PURE__ */ jsx101("p", { className: "rha-status", role: "status", "aria-live": "polite", children: copyStatus })
+          /* @__PURE__ */ jsx102("button", { type: "button", className: "rha-btn rha-btn--primary", onClick: messageUs, children: copy.messageUs }),
+          /* @__PURE__ */ jsx102("p", { className: "rha-status", role: "status", "aria-live": "polite", children: copyStatus })
         ] })
       ] })
     ] }) })
@@ -15039,14 +15221,14 @@ function HelpArticle(props) {
 }
 
 // src/components/help-unavailable/HelpUnavailable.tsx
-import * as React61 from "react";
-import { jsx as jsx102, jsxs as jsxs81 } from "react/jsx-runtime";
+import * as React62 from "react";
+import { jsx as jsx103, jsxs as jsxs81 } from "react/jsx-runtime";
 function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, className }) {
   const copy = resolveHelpCopy(HELP_UNAVAILABLE_DEFAULT_COPY, copyIn);
-  const [retrying, setRetrying] = React61.useState(false);
-  const busy = React61.useRef(false);
-  const mounted = React61.useRef(true);
-  React61.useEffect(() => {
+  const [retrying, setRetrying] = React62.useState(false);
+  const busy = React62.useRef(false);
+  const mounted = React62.useRef(true);
+  React62.useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -15054,7 +15236,7 @@ function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, cla
   }, []);
   const address = typeof onMessageUs === "function" ? null : helpSupportEmail(supportEmail);
   const noWayToWrite = typeof onMessageUs !== "function" && address === null;
-  React61.useEffect(() => {
+  React62.useEffect(() => {
     if (noWayToWrite) console.error("[rello-ui.help-unavailable] neither onMessageUs nor a valid supportEmail; only Try again shows", { supportEmail });
   }, [noWayToWrite, supportEmail]);
   const retry = () => {
@@ -15083,14 +15265,1029 @@ function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, cla
     }
   };
   return /* @__PURE__ */ jsxs81("div", { className: cn("rha-root rha-unavail", className), role: "status", children: [
-    /* @__PURE__ */ jsx102(HelpStyles, {}),
-    /* @__PURE__ */ jsx102("p", { children: copy.message }),
+    /* @__PURE__ */ jsx103(HelpStyles, {}),
+    /* @__PURE__ */ jsx103("p", { children: copy.message }),
     /* @__PURE__ */ jsxs81("div", { className: "rha-unavail-row", children: [
-      /* @__PURE__ */ jsx102("button", { type: "button", className: "rha-btn rha-btn--primary", onClick: retry, disabled: retrying, "aria-busy": retrying || void 0, children: retrying ? copy.retrying : copy.retry }),
-      typeof onMessageUs === "function" ? /* @__PURE__ */ jsx102("button", { type: "button", className: "rha-btn", onClick: messageUs, children: copy.messageUs }) : address ? /* @__PURE__ */ jsx102("a", { className: "rha-btn", href: `mailto:${address}`, children: address }) : null
+      /* @__PURE__ */ jsx103("button", { type: "button", className: "rha-btn rha-btn--primary", onClick: retry, disabled: retrying, "aria-busy": retrying || void 0, children: retrying ? copy.retrying : copy.retry }),
+      typeof onMessageUs === "function" ? /* @__PURE__ */ jsx103("button", { type: "button", className: "rha-btn", onClick: messageUs, children: copy.messageUs }) : address ? /* @__PURE__ */ jsx103("a", { className: "rha-btn", href: `mailto:${address}`, children: address }) : null
     ] })
   ] });
 }
+
+// src/components/help-search/HelpSearch.tsx
+import * as React64 from "react";
+
+// src/components/help-center-home/help-home-styles.tsx
+import * as React63 from "react";
+import { jsx as jsx104, jsxs as jsxs82 } from "react/jsx-runtime";
+var BRAND2 = "var(--brand-primary, #3B5998)";
+var ON_BRAND2 = "var(--brand-primary-foreground, #FFFFFF)";
+var TEXT2 = "var(--foreground, #111827)";
+var MUTED2 = "var(--secondary-text, var(--muted-foreground, #6B7280))";
+var CARD2 = "var(--card-background, #FFFFFF)";
+var BORDER2 = "var(--card-border, #E5E7EB)";
+var SOFT2 = "var(--row-background, #F9FAFB)";
+var HEAD2 = "var(--font-heading, Montserrat), system-ui, sans-serif";
+var TINT = "var(--help-tint, #EEF4FB)";
+var DONE = "var(--success, #16A34A)";
+var HELP_HOME_CSS = `
+/* search (M1 hero, M3 panel) */
+.rhs{position:relative}
+.rhs-box{position:relative}
+.rhs-box>.rha-ic{position:absolute;left:16px;top:22px;transform:translateY(-50%);font-size:20px;color:${MUTED2};pointer-events:none}
+.rhs-box input{display:block;width:100%;min-height:44px;height:56px;padding:0 16px 0 48px;border:1px solid ${BORDER2};border-radius:10px;background:${CARD2};color:${TEXT2};font:inherit;font-size:17px;-webkit-appearance:none;appearance:none}
+.rhs-box input::placeholder{color:${MUTED2}}
+.rhs-box input:focus-visible{outline:2px solid ${BRAND2};outline-offset:2px}
+.rhs-box input::-webkit-search-cancel-button{cursor:pointer}
+.rhs--popup .rhs-box>.rha-ic{top:28px}
+.rhs--inline .rhs-box input{height:44px;font-size:15px;padding-left:40px;border-radius:8px}
+.rhs--inline .rhs-box>.rha-ic{left:14px;top:22px;font-size:17px}
+.rhs-results--popup{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:var(--z-dropdown, 30);padding:6px;border:1px solid ${BORDER2};border-radius:10px;background:${CARD2};color:${TEXT2};box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));max-height:min(420px, 60vh);overflow:auto}
+.rhs-results[hidden]{display:none}
+.rhs-results--inline{margin-top:12px}
+.rhs-results-h{margin:0 0 4px;font-size:13px;font-weight:700;color:${TEXT2}}
+.rhs-list{margin:0;padding:0;list-style:none}
+.rhs-list[hidden]{display:none}
+.rhs-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:8px 10px;border-radius:8px;cursor:pointer}
+.rhs-results--inline .rhs-opt{border-radius:0;border-top:1px solid ${BORDER2};padding:8px 2px}
+.rhs-opt:hover,.rhs-opt[data-active]{background:${SOFT2}}
+.rhs-opt[data-active]{outline:2px solid ${BRAND2};outline-offset:-2px}
+.rhs-opt-text{display:flex;flex-direction:column;min-width:0}
+.rhs-opt-title{font-size:16px;font-weight:600;line-height:1.35;color:${TEXT2}}
+.rhs-results--inline .rhs-opt-title{font-size:14px;color:${BRAND2}}
+.rhs-opt-topic{font-size:13px;color:${MUTED2};line-height:1.3}
+.rhs-opt mark{background:var(--help-mark, #FDE68A);color:inherit;border-radius:3px;padding:0 1px}
+.rhs-opt>.rha-ic{color:${MUTED2};font-size:14px}
+.rhs-zero{margin:0;padding:10px;font-size:15px;line-height:1.5;color:${TEXT2}}
+.rhs-results--inline .rhs-zero{padding:8px 0}
+.rhs-try{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;font-size:15px}
+.rhs-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid ${BORDER2};border-radius:999px;background:${CARD2};color:${BRAND2};font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.rhs-chip:hover{background:${TINT}}
+/* home (M1) */
+.rhh{max-width:1040px;margin:0 auto;font-size:16px;line-height:1.5}
+.rhh-hero{padding:28px 28px 24px;border-radius:14px;background:${BRAND2};color:${ON_BRAND2}}
+.rhh-hero h1{margin:0;font:700 32px/1.2 ${HEAD2};color:${ON_BRAND2}}
+.rhh-hero>p{margin:6px 0 18px;font-size:17px;color:${ON_BRAND2};opacity:.9}
+.rhh-hero .rhs-try>span{color:${ON_BRAND2}}
+.rhh-hero .rhs-chip{border-color:transparent}
+.rhh-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:20px;align-items:start}
+.rhh-row--wide{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+.rhh-card{padding:20px;border:1px solid ${BORDER2};border-radius:14px;background:${CARD2};color:${TEXT2}}
+.rhh-card h2,.rhh-h2{margin:0;font:700 19px/1.3 ${HEAD2};color:${TEXT2}}
+.rhh-h2{margin:28px 0 12px}
+.rhh-sh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.rhh-pill{display:inline-flex;align-items:center;font-size:13px;font-weight:600;border-radius:999px;padding:3px 10px;background:${TINT};color:${BRAND2}}
+.rhh-intro{margin:8px 0 10px;font-size:15px;color:${MUTED2}}
+.rhh-bar{height:8px;border-radius:999px;background:var(--neutral-100, #E5E7EB);overflow:hidden;margin-bottom:8px}
+.rhh-bar>i{display:block;height:100%;border-radius:999px;background:${DONE}}
+.rhh-steps{margin:0;padding:0;list-style:none}
+.rhh-step a,.rhh-step>span{display:flex;align-items:center;gap:12px;min-height:48px;padding:4px 8px;border-radius:8px;color:${TEXT2};text-decoration:none;font-size:16px}
+.rhh-step a:hover{background:${SOFT2};text-decoration:underline}
+.rhh-dot{flex:none;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--neutral-200, #CBD5E1);font-size:12px;font-weight:700;color:${MUTED2}}
+.rhh-step[data-done] .rhh-dot{border-color:${DONE};background:${DONE};color:#FFFFFF}
+.rhh-dot svg{width:14px;height:14px;stroke-width:3}
+.rhh-guide{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:6px;color:${BRAND2};font-weight:600;text-decoration:none}
+.rhh-guide:hover{text-decoration:underline}
+.rhh-links{margin:8px 0 0;padding:0;list-style:none}
+.rhh-links li{border-top:1px solid ${BORDER2}}
+.rhh-links a{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:4px 0;color:${TEXT2};text-decoration:none;font-size:16px}
+.rhh-links a:hover{color:${BRAND2};text-decoration:underline}
+.rhh-links .rha-ic{color:${MUTED2};font-size:14px}
+.rhh-links small{flex:none;font-size:13px;color:${MUTED2}}
+.rhh-topics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.rhh-topic{display:flex;flex-direction:column;padding:18px}
+.rhh-topic h3{margin:0;font:700 18px/1.3 ${HEAD2};color:${TEXT2}}
+.rhh-topic>p{margin:2px 0 6px;font-size:14px;color:${MUTED2}}
+.rhh-topic .rhh-links{margin-bottom:8px}
+.rhh-topic .rhh-links a{font-size:15px;color:var(--neutral-800, #1F2937)}
+.rhh-all{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;min-height:44px;margin-top:auto;padding:0;border:0;background:none;color:${TEXT2};font:inherit;font-size:14px;font-weight:700;text-decoration:none;cursor:pointer}
+.rhh-all:hover{color:${BRAND2};text-decoration:underline}
+.rhh-words{margin:8px 0 0;display:grid;grid-template-columns:minmax(90px,auto) minmax(0,1fr);gap:0 16px}
+.rhh-words dt,.rhh-words dd{margin:0;padding:10px 0;border-top:1px solid ${BORDER2};font-size:15px}
+.rhh-words dd{color:${MUTED2};font-size:14px}
+.rhh-stuck{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:20px;padding:18px 20px;border-radius:14px;background:var(--help-soft, #EEF1F6)}
+.rhh-stuck h2{margin:0;font:700 19px/1.3 ${HEAD2};color:${TEXT2}}
+.rhh-stuck p{margin:4px 0 0;font-size:15px;color:${MUTED2}}
+.rhh-stuck a{color:${BRAND2}}
+.rhh-foot{margin:20px 0 0;font-size:13px;color:${MUTED2};text-align:center}
+@container rha (max-width: 860px){.rhh-topics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container rha (max-width: 639.98px){
+ .rhh-row,.rhh-row--wide,.rhh-topics{grid-template-columns:minmax(0,1fr)}
+ .rhh-hero{padding:20px 16px}
+ .rhh-hero h1{font-size:26px}
+ .rhh-words{grid-template-columns:minmax(0,1fr)}
+ .rhh-words dd{border-top:0;padding-top:0}
+}
+/* the bubble's Help tab (M3) */
+.rht{display:flex;flex-direction:column;min-height:100%;padding:12px 16px 0;font-size:14px;line-height:1.5}
+.rht-h{margin:16px 0 4px;font-size:13px;font-weight:700;color:${TEXT2}}
+.rht-list{margin:0;padding:0;list-style:none}
+.rht-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:52px;padding:8px 2px;border:0;border-top:1px solid ${BORDER2};background:none;color:${TEXT2};font:inherit;text-align:left;cursor:pointer}
+.rht-item:hover{background:${SOFT2}}
+.rht-item b{display:block;font-size:14px;font-weight:600;line-height:1.35;color:${BRAND2}}
+.rht-item small{display:block;font-size:12px;color:${MUTED2}}
+.rht-item .rha-ic{color:${MUTED2};font-size:14px}
+.rht-browse{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:12px 0;color:${TEXT2};font-weight:600;text-decoration:none}
+.rht-browse:hover{color:${BRAND2};text-decoration:underline}
+.rht-msg{position:sticky;bottom:0;margin:auto -16px 0;padding:10px 16px;background:${CARD2};border-top:1px solid ${BORDER2}}
+.rht-msg .rha-btn{width:100%}
+`;
+var HelpHomeStyleContext = React63.createContext(false);
+function HelpHomeStyles() {
+  const inside = React63.useContext(HelpHomeStyleContext);
+  if (inside) return null;
+  return /* @__PURE__ */ jsx104("style", { "data-rello-help-home-css": "", children: HELP_HOME_CSS });
+}
+function HelpHomeStyleScope({ children }) {
+  return /* @__PURE__ */ jsx104(HelpHomeStyleContext.Provider, { value: true, children });
+}
+var P2 = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false, className: "rha-ic" };
+var SearchIcon = () => /* @__PURE__ */ jsxs82("svg", { ...P2, children: [
+  /* @__PURE__ */ jsx104("circle", { cx: "11", cy: "11", r: "7" }),
+  /* @__PURE__ */ jsx104("path", { d: "M20 20l-3.5-3.5" })
+] });
+var CheckIcon3 = () => /* @__PURE__ */ jsx104("svg", { ...P2, children: /* @__PURE__ */ jsx104("path", { d: "M5 13l4 4L19 7" }) });
+
+// src/components/help-search/HelpSearch.tsx
+import { jsx as jsx105, jsxs as jsxs83 } from "react/jsx-runtime";
+function setRef(ref, value) {
+  if (typeof ref === "function") ref(value);
+  else if (ref && typeof ref === "object") ref.current = value;
+}
+function HelpSearch({
+  search,
+  onPick,
+  topicTitle,
+  onZeroResults,
+  suggestions,
+  layout = "popup",
+  onQueryChange,
+  copy: copyIn,
+  className,
+  inputRef
+}) {
+  const copy = resolveHelpCopy(HELP_SEARCH_DEFAULT_COPY, copyIn);
+  const id = React64.useId();
+  const listId = `${id}-list`;
+  const inline = layout === "inline";
+  const [query, setQuery] = React64.useState("");
+  const [open, setOpen] = React64.useState(false);
+  const [inlineClosed, setInlineClosed] = React64.useState(false);
+  const [active, setActive] = React64.useState(-1);
+  const rootRef = React64.useRef(null);
+  const boxRef = React64.useRef(null);
+  const reported = React64.useRef(/* @__PURE__ */ new Set());
+  const found = React64.useMemo(() => {
+    if (!helpSearchCanRun(query)) return { hits: [], reason: "too-short" };
+    if (typeof search !== "function") {
+      console.error("[rello-ui.help-search] no search function; nothing can be searched");
+      return { hits: [], reason: "unavailable" };
+    }
+    try {
+      const raw = search(query.trim());
+      return { hits: readHelpHits(raw), reason: helpSearchReason(raw) };
+    } catch (err) {
+      console.error("[rello-ui.help-search] search threw", { query, err });
+      return { hits: [], reason: "unavailable" };
+    }
+  }, [search, query]);
+  const canRun = helpSearchCanRun(query);
+  const hits = found.hits;
+  const showing = canRun && (inline ? !inlineClosed : open);
+  const expanded = showing && hits.length > 0;
+  const activeId = expanded && active >= 0 && active < hits.length ? `${id}-opt-${active}` : void 0;
+  const change = (q) => {
+    setQuery(q);
+    setActive(-1);
+    setOpen(true);
+    setInlineClosed(false);
+    try {
+      onQueryChange?.(q);
+    } catch (err) {
+      console.error("[rello-ui.help-search] onQueryChange threw", { err });
+    }
+  };
+  const reportMiss = () => {
+    if (typeof onZeroResults !== "function") return;
+    if (!(canRun && found.reason === "no-match")) return;
+    const key = helpSearchQueryKey(query);
+    if (key === "" || reported.current.has(key)) return;
+    reported.current.add(key);
+    try {
+      onZeroResults(key, { clientEventId: mintHelpClientEventId() });
+    } catch (err) {
+      console.error("[rello-ui.help-search] onZeroResults threw", { query: key, err });
+    }
+  };
+  const pick = (hit) => {
+    setOpen(false);
+    setActive(-1);
+    try {
+      onPick(hit.slug);
+    } catch (err) {
+      console.error("[rello-ui.help-search] onPick threw", { slug: hit.slug, err });
+    }
+  };
+  const onKeyDown = (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!canRun || hits.length === 0) return;
+      e.preventDefault();
+      setOpen(true);
+      setInlineClosed(false);
+      const n = hits.length;
+      setActive((a) => e.key === "ArrowDown" ? (a + 1 + n) % n : a <= 0 ? n - 1 : a - 1);
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (expanded && active >= 0 && hits[active]) {
+        pick(hits[active]);
+        return;
+      }
+      reportMiss();
+      return;
+    }
+    if (e.key === "Escape") {
+      if (showing) {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+        setInlineClosed(true);
+        setActive(-1);
+      } else if (query !== "") {
+        e.preventDefault();
+        e.stopPropagation();
+        change("");
+        setOpen(false);
+      }
+    }
+  };
+  const onBlur = (e) => {
+    reportMiss();
+    const next = e.relatedTarget;
+    if (!next || !rootRef.current?.contains(next)) {
+      setOpen(false);
+      setActive(-1);
+    }
+  };
+  const live = !canRun ? "" : found.reason === "unavailable" ? copy.unavailable : hits.length > 0 ? copy.resultsCount(hits.length) : copy.zeroResults(query.trim());
+  const list = /* @__PURE__ */ jsxs83("div", { className: cn("rhs-results", inline ? "rhs-results--inline" : "rhs-results--popup"), hidden: !showing, children: [
+    inline && hits.length > 0 ? /* @__PURE__ */ jsx105("p", { className: "rhs-results-h", id: `${id}-h`, children: copy.resultsHeading }) : null,
+    /* @__PURE__ */ jsx105("ul", { id: listId, role: "listbox", "aria-label": copy.resultsHeading, className: "rhs-list", hidden: !expanded, children: hits.map((h, i) => {
+      const topic = (() => {
+        try {
+          const t = topicTitle(h.topic);
+          return typeof t === "string" && t.trim() !== "" ? t : null;
+        } catch (err) {
+          console.error("[rello-ui.help-search] topicTitle threw", { topic: h.topic, err });
+          return null;
+        }
+      })();
+      return /* @__PURE__ */ jsxs83(
+        "li",
+        {
+          id: `${id}-opt-${i}`,
+          role: "option",
+          "aria-selected": i === active,
+          className: "rhs-opt",
+          "data-active": i === active ? "" : void 0,
+          onMouseDown: (e) => e.preventDefault(),
+          onClick: () => pick(h),
+          children: [
+            /* @__PURE__ */ jsxs83("span", { className: "rhs-opt-text", children: [
+              /* @__PURE__ */ jsx105("span", { className: "rhs-opt-title", children: helpHighlight(h.title, h.matchedTerms).map((piece, k) => piece.mark ? /* @__PURE__ */ jsx105("mark", { children: piece.text }, k) : /* @__PURE__ */ jsx105(React64.Fragment, { children: piece.text }, k)) }),
+              topic ? /* @__PURE__ */ jsx105("span", { className: "rhs-opt-topic", children: topic }) : null
+            ] }),
+            inline ? /* @__PURE__ */ jsx105(ChevronRight, {}) : null
+          ]
+        },
+        h.slug
+      );
+    }) }),
+    showing && hits.length === 0 ? /* @__PURE__ */ jsx105("p", { className: "rhs-zero", "data-reason": found.reason, children: found.reason === "unavailable" ? copy.unavailable : copy.zeroResults(query.trim()) }) : null
+  ] });
+  const chips = (Array.isArray(suggestions) ? suggestions : []).filter((s) => typeof s === "string" && s.trim() !== "");
+  return /* @__PURE__ */ jsxs83("div", { ref: rootRef, className: cn("rha-root rhs", inline ? "rhs--inline" : "rhs--popup", className), children: [
+    /* @__PURE__ */ jsx105(HelpStyles, {}),
+    /* @__PURE__ */ jsx105(HelpHomeStyles, {}),
+    /* @__PURE__ */ jsxs83("div", { className: "rhs-box", children: [
+      /* @__PURE__ */ jsx105("label", { className: "rha-sr", htmlFor: `${id}-q`, children: copy.label }),
+      /* @__PURE__ */ jsx105(SearchIcon, {}),
+      /* @__PURE__ */ jsx105(
+        "input",
+        {
+          ref: (el) => {
+            boxRef.current = el;
+            setRef(inputRef, el);
+          },
+          id: `${id}-q`,
+          type: "search",
+          role: "combobox",
+          "aria-expanded": expanded,
+          "aria-controls": listId,
+          "aria-autocomplete": "list",
+          "aria-activedescendant": activeId,
+          autoComplete: "off",
+          spellCheck: false,
+          placeholder: copy.placeholder,
+          value: query,
+          onChange: (e) => change(e.target.value),
+          onKeyDown,
+          onFocus: () => setOpen(true),
+          onBlur
+        }
+      ),
+      list
+    ] }),
+    chips.length > 0 ? /* @__PURE__ */ jsxs83("div", { className: "rhs-try", children: [
+      /* @__PURE__ */ jsx105("span", { children: copy.tryLabel }),
+      chips.map((s) => /* @__PURE__ */ jsx105(
+        "button",
+        {
+          type: "button",
+          className: "rhs-chip",
+          onClick: () => {
+            change(s);
+            boxRef.current?.focus();
+          },
+          children: s
+        },
+        s
+      ))
+    ] }) : null,
+    /* @__PURE__ */ jsx105("p", { className: "rha-sr", role: "status", "aria-live": "polite", children: live })
+  ] });
+}
+HelpSearch.displayName = "HelpSearch";
+
+// src/components/help-center-home/HelpCenterHome.tsx
+import * as React65 from "react";
+import { Fragment as Fragment25, jsx as jsx106, jsxs as jsxs84 } from "react/jsx-runtime";
+var isArticle2 = (a) => !!a && typeof a === "object" && typeof a.slug === "string" && typeof a.title === "string";
+function HelpCenterHome(props) {
+  const {
+    bundle,
+    search,
+    startHere,
+    popular,
+    articleHref,
+    onMessageUs,
+    footer,
+    onOpenArticle,
+    onZeroResults,
+    suggestions,
+    topicHref,
+    now,
+    copy: copyIn,
+    searchCopy,
+    className
+  } = props;
+  const copy = resolveHelpCopy(HELP_CENTER_HOME_DEFAULT_COPY, copyIn);
+  const uid = React65.useId();
+  const [openTopics, setOpenTopics] = React65.useState(() => /* @__PURE__ */ new Set());
+  const names = bundle && typeof bundle === "object" && bundle.names && typeof bundle.names === "object" ? bundle.names : null;
+  const articles = React65.useMemo(() => Array.isArray(bundle?.articles) ? bundle.articles.filter(isArticle2) : [], [bundle]);
+  const bySlug = React65.useMemo(() => new Map(articles.map((a) => [a.slug, a])), [articles]);
+  const topics = React65.useMemo(
+    () => (Array.isArray(bundle?.topics) ? bundle.topics : []).filter((t) => !!t && typeof t.key === "string" && typeof t.title === "string").sort((a, b) => (Number.isFinite(a.order) ? a.order : 0) - (Number.isFinite(b.order) ? b.order : 0)),
+    [bundle]
+  );
+  const topicTitle = React65.useCallback((key) => topics.find((t) => t.key === key)?.title ?? null, [topics]);
+  const href = (slug) => {
+    try {
+      return safeHelpHref(articleHref(slug));
+    } catch (err) {
+      console.error("[rello-ui.help-center-home] articleHref threw", { slug, err });
+      return null;
+    }
+  };
+  const open = (slug) => {
+    if (typeof onOpenArticle === "function") {
+      onOpenArticle(slug);
+      return;
+    }
+    const to = href(slug);
+    if (to && typeof window !== "undefined") window.location.assign(to);
+    else console.error("[rello-ui.help-center-home] no link for a chosen search result", { slug });
+  };
+  const messageUs = () => {
+    try {
+      onMessageUs();
+    } catch (err) {
+      console.error("[rello-ui.help-center-home] onMessageUs threw", { err });
+    }
+  };
+  const steps = startHere && Array.isArray(startHere.steps) ? startHere.steps.filter((s) => !!s && typeof s.label === "string" && s.label.trim() !== "") : [];
+  const doneCount = steps.filter((s) => s.done === true).length;
+  const guideHref = startHere && typeof startHere.guideSlug === "string" && startHere.guideSlug !== "" ? href(startHere.guideSlug) : null;
+  const startCard = startHere && steps.length > 0 ? /* @__PURE__ */ jsxs84("section", { className: "rhh-card", "aria-labelledby": `${uid}-start`, children: [
+    /* @__PURE__ */ jsxs84("div", { className: "rhh-sh", children: [
+      /* @__PURE__ */ jsx106("h2", { id: `${uid}-start`, children: copy.startHereTitle }),
+      typeof startHere.planName === "string" && startHere.planName.trim() !== "" ? /* @__PURE__ */ jsx106("span", { className: "rhh-pill", children: copy.yourPlan(startHere.planName) }) : null
+    ] }),
+    /* @__PURE__ */ jsxs84("p", { className: "rhh-intro", children: [
+      copy.startHereIntro,
+      " ",
+      copy.stepsDone(doneCount, steps.length)
+    ] }),
+    /* @__PURE__ */ jsx106("div", { className: "rhh-bar", role: "progressbar", "aria-label": copy.startHereTitle, "aria-valuemin": 0, "aria-valuemax": steps.length, "aria-valuenow": doneCount, "aria-valuetext": copy.stepsDone(doneCount, steps.length), children: /* @__PURE__ */ jsx106("i", { style: { width: `${steps.length ? Math.round(doneCount / steps.length * 100) : 0}%` } }) }),
+    /* @__PURE__ */ jsx106("ol", { className: "rhh-steps", children: steps.map((s, i) => {
+      const to = typeof s.articleSlug === "string" && s.articleSlug !== "" ? href(s.articleSlug) : null;
+      const inner = /* @__PURE__ */ jsxs84(Fragment25, { children: [
+        /* @__PURE__ */ jsx106("span", { className: "rhh-dot", "aria-hidden": "true", children: s.done === true ? /* @__PURE__ */ jsx106(CheckIcon3, {}) : i + 1 }),
+        /* @__PURE__ */ jsxs84("span", { children: [
+          s.label,
+          s.done === true ? /* @__PURE__ */ jsxs84("span", { className: "rha-sr", children: [
+            " ",
+            copy.stepDone
+          ] }) : null
+        ] })
+      ] });
+      return /* @__PURE__ */ jsx106("li", { className: "rhh-step", "data-done": s.done === true ? "" : void 0, children: to ? /* @__PURE__ */ jsx106("a", { href: to, children: inner }) : /* @__PURE__ */ jsx106("span", { children: inner }) }, `${i}-${s.label}`);
+    }) }),
+    guideHref ? /* @__PURE__ */ jsxs84("a", { className: "rhh-guide", href: guideHref, children: [
+      copy.readFullGuide,
+      /* @__PURE__ */ jsx106(ChevronRight, {})
+    ] }) : null
+  ] }) : null;
+  const popularList = helpPopularArticles(popular, articles, 5);
+  const popularCard = popularList && popularList.length > 0 ? /* @__PURE__ */ jsxs84("section", { className: "rhh-card", "aria-labelledby": `${uid}-pop`, children: [
+    /* @__PURE__ */ jsx106("h2", { id: `${uid}-pop`, children: copy.popularTitle }),
+    /* @__PURE__ */ jsx106("ul", { className: "rhh-links", children: popularList.map((a) => {
+      const to = href(a.slug);
+      return to ? /* @__PURE__ */ jsx106("li", { children: /* @__PURE__ */ jsxs84("a", { href: to, children: [
+        a.title,
+        /* @__PURE__ */ jsx106(ChevronRight, {})
+      ] }) }, a.slug) : null;
+    }) })
+  ] }) : null;
+  const topicCards = topics.map((t) => {
+    const inTopic = articles.filter((a) => a.topic === t.key);
+    const featured = (Array.isArray(t.featured) ? t.featured : []).map((s) => bySlug.get(s)).filter((a) => !!a && a.topic === t.key);
+    const shortList = (featured.length > 0 ? featured : inTopic).slice(0, 3);
+    const expanded = openTopics.has(t.key);
+    const shown = expanded ? [...shortList, ...inTopic.filter((a) => !shortList.includes(a))] : shortList;
+    if (shown.length === 0) return null;
+    let topicLink = null;
+    if (typeof topicHref === "function") {
+      try {
+        topicLink = safeHelpHref(topicHref(t.key));
+      } catch (err) {
+        console.error("[rello-ui.help-center-home] topicHref threw", { topic: t.key, err });
+      }
+    }
+    const listId = `${uid}-t-${t.key}`;
+    return /* @__PURE__ */ jsxs84("section", { className: "rhh-card rhh-topic", "aria-labelledby": `${listId}-h`, children: [
+      /* @__PURE__ */ jsx106("h3", { id: `${listId}-h`, children: t.title }),
+      typeof t.blurb === "string" && t.blurb.trim() !== "" ? /* @__PURE__ */ jsx106("p", { children: t.blurb }) : null,
+      /* @__PURE__ */ jsx106("ul", { className: "rhh-links", id: listId, children: shown.map((a) => {
+        const to = href(a.slug);
+        return to ? /* @__PURE__ */ jsx106("li", { children: /* @__PURE__ */ jsx106("a", { href: to, children: a.title }) }, a.slug) : null;
+      }) }),
+      topicLink ? /* @__PURE__ */ jsxs84("a", { className: "rhh-all", href: topicLink, children: [
+        copy.allArticles,
+        /* @__PURE__ */ jsx106(ChevronRight, {})
+      ] }) : inTopic.length > shortList.length ? /* @__PURE__ */ jsxs84(
+        "button",
+        {
+          type: "button",
+          className: "rhh-all",
+          "aria-expanded": expanded,
+          "aria-controls": listId,
+          onClick: () => setOpenTopics((prev) => {
+            const next = new Set(prev);
+            if (next.has(t.key)) next.delete(t.key);
+            else next.add(t.key);
+            return next;
+          }),
+          children: [
+            expanded ? copy.fewerArticles : copy.allArticles,
+            /* @__PURE__ */ jsx106(ChevronRight, {})
+          ]
+        }
+      ) : null
+    ] }, t.key);
+  });
+  const anyTopic = topicCards.some((c) => c !== null);
+  const recent = helpRecentArticles(articles, 5);
+  const words = (Array.isArray(bundle?.glossary) ? bundle.glossary : []).filter((g) => !!g && typeof g.term === "string" && typeof g.meaning === "string").slice(0, 4);
+  const supportName = names && typeof names.supportName === "string" && names.supportName.trim() !== "" ? names.supportName : null;
+  const supportEmail = helpSupportEmail(names?.supportEmail);
+  React65.useEffect(() => {
+    if (!supportEmail) console.error("[rello-ui.help-center-home] the bundle's names.supportEmail is not an address; it is left out", { supportEmail: names?.supportEmail });
+  }, [supportEmail, names?.supportEmail]);
+  const sha7 = helpSha7(footer?.commit);
+  let nowMs = Date.now();
+  try {
+    if (typeof now === "function") nowMs = now();
+  } catch (err) {
+    console.error("[rello-ui.help-center-home] now threw", { err });
+  }
+  const minutes = helpAgeMinutes(footer?.builtAt, nowMs);
+  const footerLine = sha7 ? copy.footer(sha7, minutes === null ? null : copy.age(minutes)) : null;
+  const appName = names && typeof names.app === "string" && names.app.trim() !== "" ? names.app : null;
+  return /* @__PURE__ */ jsxs84("div", { className: cn("rha-root rhh", className), children: [
+    /* @__PURE__ */ jsx106(HelpStyles, {}),
+    /* @__PURE__ */ jsx106(HelpHomeStyles, {}),
+    /* @__PURE__ */ jsx106(HelpStyleScope, { children: /* @__PURE__ */ jsxs84(HelpHomeStyleScope, { children: [
+      /* @__PURE__ */ jsxs84("header", { className: "rhh-hero", children: [
+        /* @__PURE__ */ jsx106("h1", { children: copy.title }),
+        appName ? /* @__PURE__ */ jsx106("p", { children: copy.subtitle(appName) }) : null,
+        /* @__PURE__ */ jsx106(HelpSearch, { search, onPick: open, topicTitle, onZeroResults, suggestions, copy: searchCopy })
+      ] }),
+      startCard || popularCard ? /* @__PURE__ */ jsxs84("div", { className: cn("rhh-row", startCard && popularCard ? "rhh-row--wide" : ""), children: [
+        startCard,
+        popularCard
+      ] }) : null,
+      anyTopic ? /* @__PURE__ */ jsxs84("section", { "aria-labelledby": `${uid}-topics`, children: [
+        /* @__PURE__ */ jsx106("h2", { className: "rhh-h2", id: `${uid}-topics`, children: copy.topicsTitle }),
+        /* @__PURE__ */ jsx106("div", { className: "rhh-topics", children: topicCards })
+      ] }) : null,
+      recent.length > 0 || words.length > 0 ? /* @__PURE__ */ jsxs84("div", { className: "rhh-row", children: [
+        recent.length > 0 ? /* @__PURE__ */ jsxs84("section", { className: "rhh-card", "aria-labelledby": `${uid}-recent`, children: [
+          /* @__PURE__ */ jsx106("h2", { id: `${uid}-recent`, children: copy.recentTitle }),
+          /* @__PURE__ */ jsx106("ul", { className: "rhh-links", children: recent.map((a) => {
+            const to = href(a.slug);
+            const date = formatHelpShortDate(a.updatedAt);
+            return to ? /* @__PURE__ */ jsx106("li", { children: /* @__PURE__ */ jsxs84("a", { href: to, children: [
+              /* @__PURE__ */ jsx106("span", { children: a.title }),
+              date ? /* @__PURE__ */ jsx106("small", { children: copy.updated(date) }) : null
+            ] }) }, a.slug) : null;
+          }) })
+        ] }) : null,
+        words.length > 0 ? /* @__PURE__ */ jsxs84("section", { className: "rhh-card", "aria-labelledby": `${uid}-words`, children: [
+          /* @__PURE__ */ jsx106("h2", { id: `${uid}-words`, children: copy.wordsTitle }),
+          /* @__PURE__ */ jsx106("dl", { className: "rhh-words", children: words.map((g) => /* @__PURE__ */ jsxs84(React65.Fragment, { children: [
+            /* @__PURE__ */ jsx106("dt", { children: g.term }),
+            /* @__PURE__ */ jsx106("dd", { children: g.meaning })
+          ] }, g.term)) })
+        ] }) : null
+      ] }) : null,
+      /* @__PURE__ */ jsxs84("section", { className: "rhh-stuck", "aria-labelledby": `${uid}-stuck`, children: [
+        /* @__PURE__ */ jsxs84("div", { children: [
+          /* @__PURE__ */ jsx106("h2", { id: `${uid}-stuck`, children: copy.stuckTitle }),
+          /* @__PURE__ */ jsxs84("p", { children: [
+            supportName ? copy.stuckText(supportName) : null,
+            supportEmail ? /* @__PURE__ */ jsxs84(Fragment25, { children: [
+              supportName ? " " : null,
+              copy.writeTo,
+              " ",
+              /* @__PURE__ */ jsx106("a", { href: `mailto:${supportEmail}`, children: supportEmail }),
+              "."
+            ] }) : null
+          ] })
+        ] }),
+        /* @__PURE__ */ jsx106("button", { type: "button", className: "rha-btn rha-btn--primary", onClick: messageUs, children: copy.messageUs })
+      ] }),
+      footerLine ? /* @__PURE__ */ jsxs84("p", { className: "rhh-foot", "data-stale": footer?.stale === true ? "" : void 0, children: [
+        footerLine,
+        footer?.stale === true ? ` ${copy.footerStale}` : null
+      ] }) : null
+    ] }) })
+  ] });
+}
+HelpCenterHome.displayName = "HelpCenterHome";
+
+// src/components/help-tab/HelpTab.tsx
+import * as React66 from "react";
+import { jsx as jsx107, jsxs as jsxs85 } from "react/jsx-runtime";
+var isArticle3 = (a) => !!a && typeof a === "object" && typeof a.slug === "string" && typeof a.title === "string";
+function HelpTab(props) {
+  const {
+    api,
+    articles,
+    allArticles,
+    images,
+    glossary,
+    plans,
+    userPlanKeys,
+    seePlansHref,
+    search,
+    fullPageHref,
+    centerHref,
+    topics,
+    onArticleOpen,
+    onHandoff,
+    openSlug,
+    onOpenSlugChange,
+    onGoTo,
+    onZeroResults,
+    copy: copyIn,
+    searchCopy,
+    articleCopy,
+    quickAnswerCopy,
+    planBadgeCopy,
+    stepCopy,
+    videoCopy,
+    glossaryCopy,
+    className
+  } = props;
+  const copy = resolveHelpCopy(HELP_TAB_DEFAULT_COPY, copyIn);
+  const uid = React66.useId();
+  const controlled = openSlug !== void 0;
+  const [ownSlug, setOwnSlug] = React66.useState(null);
+  const [searching, setSearching] = React66.useState(false);
+  const rootRef = React66.useRef(null);
+  const searchRef = React66.useRef(null);
+  const pressed = React66.useRef(null);
+  const openedFrom = React66.useRef(null);
+  const settledView = React66.useRef(void 0);
+  const warned = React66.useRef(/* @__PURE__ */ new Set());
+  const pageList = React66.useMemo(() => Array.isArray(articles) ? articles.filter(isArticle3) : [], [articles]);
+  const all = React66.useMemo(() => {
+    const m = /* @__PURE__ */ new Map();
+    for (const a of Array.isArray(allArticles) ? allArticles : []) if (isArticle3(a)) m.set(a.slug, a);
+    for (const a of pageList) if (!m.has(a.slug)) m.set(a.slug, a);
+    return m;
+  }, [allArticles, pageList]);
+  const topicTitle = React66.useCallback(
+    (key) => Array.isArray(topics) ? topics.find((t) => t && t.key === key)?.title ?? null : null,
+    [topics]
+  );
+  const wanted = controlled ? typeof openSlug === "string" && openSlug !== "" ? openSlug : null : ownSlug;
+  const shown = wanted ? all.get(wanted) ?? null : null;
+  React66.useEffect(() => {
+    if (wanted && !shown && !warned.current.has(wanted)) {
+      warned.current.add(wanted);
+      console.warn("[rello-ui.help-tab] no article has this slug; showing the list", { slug: wanted });
+    }
+  }, [wanted, shown]);
+  const setOpen = (slug) => {
+    if (controlled) {
+      if (typeof onOpenSlugChange !== "function") {
+        console.warn("[rello-ui.help-tab] openSlug is set but onOpenSlugChange is missing; nothing changes", { slug });
+        return;
+      }
+      try {
+        onOpenSlugChange(slug);
+      } catch (err) {
+        console.error("[rello-ui.help-tab] onOpenSlugChange threw", { slug, err });
+      }
+      return;
+    }
+    setOwnSlug(slug);
+  };
+  const open = (slug, from) => {
+    pressed.current = { view: slug };
+    openedFrom.current = { slug, from };
+    setSearching(false);
+    setOpen(slug);
+    try {
+      onArticleOpen?.(slug);
+    } catch (err) {
+      console.error("[rello-ui.help-tab] onArticleOpen threw", { slug, err });
+    }
+  };
+  const back = () => {
+    pressed.current = { view: null };
+    setOpen(null);
+  };
+  const handoff = (a) => {
+    try {
+      onHandoff({ slug: a.slug, title: a.title });
+    } catch (err) {
+      console.error("[rello-ui.help-tab] onHandoff threw", { slug: a.slug, err });
+    }
+    try {
+      api.openComposer(copy.handoff(a.title));
+    } catch (err) {
+      console.error("[rello-ui.help-tab] openComposer threw", { slug: a.slug, err });
+    }
+  };
+  const messageUs = () => {
+    try {
+      api.openComposer();
+    } catch (err) {
+      console.error("[rello-ui.help-tab] openComposer threw", { err });
+    }
+  };
+  const view = shown ? shown.slug : null;
+  React66.useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const before = settledView.current;
+    settledView.current = view;
+    if (before === void 0 ? view === null : before === view) return;
+    const ours = pressed.current !== null && pressed.current.view === view;
+    pressed.current = null;
+    const from = view === null && openedFrom.current && openedFrom.current.slug === before ? openedFrom.current.from : null;
+    if (view !== null) {
+      if (!openedFrom.current || openedFrom.current.slug !== view) openedFrom.current = null;
+    } else {
+      openedFrom.current = null;
+    }
+    if (typeof document === "undefined") return;
+    const at = document.activeElement;
+    const lost = !at || at === document.body || !at.isConnected;
+    if (!ours && !lost && !root.contains(at)) return;
+    if (view !== null) {
+      root.querySelector(".rha-title")?.focus();
+      return;
+    }
+    const item = from !== "search" && typeof before === "string" ? root.querySelector(`[data-help-tab-slug="${before.replace(/["\\]/g, "\\$&")}"]`) : null;
+    if (item) item.focus();
+    else searchRef.current?.focus();
+  });
+  const fullPage = (slug) => {
+    try {
+      return fullPageHref(slug);
+    } catch (err) {
+      console.error("[rello-ui.help-tab] fullPageHref threw", { slug, err });
+      return "";
+    }
+  };
+  if (shown) {
+    return /* @__PURE__ */ jsx107("div", { ref: rootRef, className: cn("rht-open", className), "data-help-tab": "article", children: /* @__PURE__ */ jsx107(
+      HelpArticle,
+      {
+        article: shown,
+        images,
+        glossary,
+        plans,
+        userPlanKeys,
+        seePlansHref,
+        articleHref: fullPage,
+        onFeedback: () => void 0,
+        onMessageUs: () => handoff(shown),
+        variant: "panel",
+        onBack: back,
+        onGoTo,
+        copy: articleCopy,
+        quickAnswerCopy,
+        planBadgeCopy,
+        stepCopy,
+        videoCopy,
+        glossaryCopy
+      }
+    ) });
+  }
+  const browse = safeHelpHref(centerHref);
+  return /* @__PURE__ */ jsxs85("div", { ref: rootRef, className: cn("rha-root rht", className), "data-help-tab": "list", children: [
+    /* @__PURE__ */ jsx107(HelpStyles, {}),
+    /* @__PURE__ */ jsx107(HelpHomeStyles, {}),
+    !searching && pageList.length > 0 ? /* @__PURE__ */ jsxs85("section", { "aria-labelledby": `${uid}-h`, children: [
+      /* @__PURE__ */ jsx107("h3", { className: "rht-h", id: `${uid}-h`, children: copy.listHeading }),
+      /* @__PURE__ */ jsx107("ul", { className: "rht-list", children: pageList.map((a) => {
+        const topic = topicTitle(a.topic);
+        return /* @__PURE__ */ jsx107("li", { children: /* @__PURE__ */ jsxs85("button", { type: "button", className: "rht-item", "data-help-tab-slug": a.slug, onClick: () => open(a.slug, "item"), children: [
+          /* @__PURE__ */ jsxs85("span", { children: [
+            /* @__PURE__ */ jsx107("b", { children: a.title }),
+            topic ? /* @__PURE__ */ jsx107("small", { children: topic }) : null
+          ] }),
+          /* @__PURE__ */ jsx107(ChevronRight, {})
+        ] }) }, a.slug);
+      }) })
+    ] }) : null,
+    /* @__PURE__ */ jsx107(
+      HelpSearch,
+      {
+        search,
+        onPick: (slug) => open(slug, "search"),
+        topicTitle,
+        onZeroResults,
+        layout: "inline",
+        onQueryChange: (q) => setSearching(q.trim() !== ""),
+        inputRef: searchRef,
+        copy: { label: copy.searchLabel, placeholder: copy.searchPlaceholder, ...searchCopy }
+      }
+    ),
+    browse ? /* @__PURE__ */ jsxs85("a", { className: "rht-browse", href: browse, target: "_blank", rel: "noopener", children: [
+      copy.browse,
+      /* @__PURE__ */ jsx107(ExternalIcon, {}),
+      /* @__PURE__ */ jsxs85("span", { className: "rha-sr", children: [
+        " ",
+        copy.opensInNewTab
+      ] })
+    ] }) : null,
+    /* @__PURE__ */ jsx107("div", { className: "rht-msg", children: /* @__PURE__ */ jsx107("button", { type: "button", className: "rha-btn", onClick: messageUs, children: copy.messageUs }) })
+  ] });
+}
+HelpTab.displayName = "HelpTab";
+
+// src/components/way-there/WayThere.tsx
+import * as React67 from "react";
+import { createPortal as createPortal4 } from "react-dom";
+import { jsx as jsx108, jsxs as jsxs86 } from "react/jsx-runtime";
+var OWN = "data-way-there-own";
+var MARK2 = "way-there";
+var TAG = "[rello-ui.way-there]";
+var REDUCED_QUERY2 = "(prefers-reduced-motion: reduce)";
+var WAY_THERE_CSS = `${WAY_THERE_OVERLAY_CSS}
+${WAY_THERE_CUE_CSS}
+.sg-where.wt-cue{position:fixed;left:50%;transform:translateX(-50%);z-index:calc(var(--z-overlay, 40) + 3);width:auto;max-width:calc(100vw - 32px);margin:0;padding:0 18px;background:var(--card-background, #FFFFFF);box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1))}
+.sg-where.wt-cue[data-dir="up"]{top:calc(env(safe-area-inset-top, 0px) + 12px)}
+.sg-where.wt-cue[data-dir="down"]{bottom:calc(env(safe-area-inset-bottom, 0px) + 12px)}
+.sg-where.wt-cue:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px}
+.sg-ring[data-pulse="settle"]{animation:way-there-settle 1.4s ease-in-out 3}
+@keyframes way-there-settle{0%,100%{box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}50%{box-shadow:0 0 0 12px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}}
+@media (prefers-reduced-motion: reduce){.sg-ring[data-pulse]{animation:none}}`;
+var EMPTY = { box: null, dir: null, bandTop: 0, bandBottom: 0, vw: 0, vh: 0 };
+var r2 = (n) => Math.round(n * 2) / 2;
+function same(a, b) {
+  const bx = (x, y) => x === null || y === null ? x === y : r2(x.top) === r2(y.top) && r2(x.left) === r2(y.left) && r2(x.width) === r2(y.width) && r2(x.height) === r2(y.height);
+  return a.dir === b.dir && a.vw === b.vw && a.vh === b.vh && r2(a.bandTop) === r2(b.bandTop) && r2(a.bandBottom) === r2(b.bandBottom) && bx(a.box, b.box);
+}
+function readReduced() {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  try {
+    return window.matchMedia(REDUCED_QUERY2).matches;
+  } catch (err) {
+    console.error(`${TAG} matchMedia failed`, { err });
+    return false;
+  }
+}
+function useReducedMotion() {
+  const [reduced, setReduced] = React67.useState(readReduced);
+  React67.useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return void 0;
+    let mql;
+    try {
+      mql = window.matchMedia(REDUCED_QUERY2);
+    } catch (err) {
+      console.error(`${TAG} matchMedia failed`, { err });
+      return void 0;
+    }
+    const on = () => setReduced(mql.matches);
+    on();
+    if (typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", on);
+      return () => mql.removeEventListener("change", on);
+    }
+    mql.addListener?.(on);
+    return () => mql.removeListener?.(on);
+  }, []);
+  return reduced;
+}
+function isOwnRecord2(r) {
+  const node = r.target instanceof Element ? r.target : r.target.parentElement;
+  return !!node && !!node.closest(`[${OWN}]`);
+}
+function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, copy: copyIn }) {
+  const copy = resolveHelpCopy(WAY_THERE_DEFAULT_COPY, copyIn);
+  const key = typeof guide === "string" && guide.trim() !== "" ? guide : null;
+  const reduced = useReducedMotion();
+  const [mounted, setMounted] = React67.useState(false);
+  const [view, setView] = React67.useState(EMPTY);
+  const noteRef = React67.useRef(null);
+  const targetRef = React67.useRef(null);
+  const scrolledFor = React67.useRef(null);
+  const frame = React67.useRef(null);
+  const alive = React67.useRef(false);
+  const latest = React67.useRef({ key, reduced, onDismiss, onMissing });
+  latest.current = { key, reduced, onDismiss, onMissing };
+  const scrollTo = React67.useCallback((el) => {
+    if (typeof el.scrollIntoView !== "function") return;
+    try {
+      el.scrollIntoView({ block: "center", behavior: latest.current.reduced ? "auto" : "smooth" });
+    } catch (err) {
+      console.error(`${TAG} scrollIntoView failed`, { guide: latest.current.key, err });
+    }
+  }, []);
+  const measure = React67.useCallback(() => {
+    if (!alive.current) return;
+    const k = latest.current.key;
+    const el = k ? findGuideEl(k, `[${OWN}]`, TAG) : null;
+    targetRef.current = el;
+    if (!el) {
+      setView((prev) => same(prev, EMPTY) ? prev : EMPTY);
+      return;
+    }
+    const band = visibleBand(el, null);
+    const next = {
+      box: boxOf(el),
+      dir: directionFor(el, band),
+      bandTop: band.top,
+      bandBottom: band.bottom,
+      vw: window.innerWidth || 0,
+      vh: window.innerHeight || 0
+    };
+    setView((prev) => same(prev, next) ? prev : next);
+    if (scrolledFor.current !== k) {
+      scrolledFor.current = k;
+      const noteH = noteRef.current?.offsetHeight ?? 0;
+      el.style.setProperty("scroll-margin-top", px(Math.max(noteH, 96) + NOTE_GAP * 2));
+      scrollTo(el);
+    }
+  }, [scrollTo]);
+  const schedule = React67.useRef(() => void 0);
+  schedule.current = () => {
+    if (!alive.current || frame.current) return;
+    const run = () => {
+      frame.current = null;
+      measure();
+    };
+    if (typeof window.requestAnimationFrame === "function") frame.current = { id: window.requestAnimationFrame(run), raf: true };
+    else frame.current = { id: window.setTimeout(run, 16), raf: false };
+  };
+  React67.useEffect(() => setMounted(true), []);
+  React67.useEffect(() => {
+    if (!mounted || !key) return void 0;
+    alive.current = true;
+    scrolledFor.current = null;
+    const onChange = () => schedule.current();
+    let observer = null;
+    if (typeof MutationObserver === "function") {
+      observer = new MutationObserver((records) => {
+        if (records.every(isOwnRecord2)) return;
+        onChange();
+      });
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["data-guide", "hidden", "class", "style", "open", "aria-expanded", "aria-hidden"]
+      });
+    }
+    window.addEventListener("scroll", onChange, { passive: true });
+    document.addEventListener("scroll", onChange, { passive: true, capture: true });
+    window.addEventListener("resize", onChange);
+    const onKey = (e) => {
+      if (e.key !== "Escape" || !latest.current.key) return;
+      try {
+        latest.current.onDismiss?.();
+      } catch (err) {
+        console.error(`${TAG} onDismiss threw`, { guide: latest.current.key, err });
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    const missingTimer = window.setTimeout(() => {
+      if (!alive.current || targetRef.current) return;
+      console.warn(`${TAG} no [data-guide] on the page for this key; nothing is shown`, { guide: key });
+      try {
+        latest.current.onMissing?.(key);
+      } catch (err) {
+        console.error(`${TAG} onMissing threw`, { guide: key, err });
+      }
+    }, Math.max(0, Number.isFinite(findForMs) ? findForMs : 4e3));
+    onChange();
+    return () => {
+      alive.current = false;
+      observer?.disconnect();
+      window.removeEventListener("scroll", onChange);
+      document.removeEventListener("scroll", onChange, { capture: true });
+      window.removeEventListener("resize", onChange);
+      document.removeEventListener("keydown", onKey);
+      window.clearTimeout(missingTimer);
+      const f = frame.current;
+      if (f) {
+        if (f.raf) window.cancelAnimationFrame(f.id);
+        else window.clearTimeout(f.id);
+        frame.current = null;
+      }
+      const el = targetRef.current;
+      if (el) el.style.removeProperty("scroll-margin-top");
+      targetRef.current = null;
+      setView(EMPTY);
+    };
+  }, [mounted, key, findForMs]);
+  React67.useEffect(() => {
+    if (mounted && key) schedule.current();
+  });
+  if (!mounted || !key || typeof document === "undefined") return null;
+  const parts = [];
+  if (view.box) {
+    const ring = ringAround(view.box);
+    const phone = view.vw > 0 && view.vw <= 640;
+    const noteH = noteRef.current?.offsetHeight || 96;
+    const place = placeNote(ring, noteH, view.bandTop, view.bandBottom);
+    const width = phone ? Math.max(0, view.vw - 24) : Math.max(220, Math.min(440, view.box.width, view.vw - 16));
+    const left = phone ? 12 : Math.max(8, Math.min(view.box.left, view.vw - width - 8));
+    parts.push(
+      /* @__PURE__ */ jsx108(WayThereFade, { mark: MARK2, vw: view.vw, vh: view.vh, holes: [ring] }, "fade"),
+      // Keyed by the guide so a new target starts its pulse again.
+      /* @__PURE__ */ jsx108(WayThereRing, { mark: MARK2, ring, pulse: !reduced }, `ring:${key}`),
+      /* @__PURE__ */ jsxs86(WayThereNote, { ref: noteRef, label: copy.noteLabel(title), arrow: place.arrow, top: place.top, left, width, children: [
+        /* @__PURE__ */ jsx108("b", { children: title }),
+        tip ? /* @__PURE__ */ jsx108("p", { children: tip }) : null
+      ] }, "note")
+    );
+    if (view.dir) {
+      parts.push(
+        /* @__PURE__ */ jsx108(
+          WayThereCue,
+          {
+            dir: view.dir,
+            className: "wt-cue",
+            copy,
+            onClick: () => {
+              const el = targetRef.current;
+              if (el) scrollTo(el);
+            }
+          },
+          "cue"
+        )
+      );
+    }
+  }
+  return createPortal4(
+    /* @__PURE__ */ jsxs86("div", { "data-way-there-root": "", ...{ [OWN]: "" }, children: [
+      /* @__PURE__ */ jsx108("style", { children: WAY_THERE_CSS }),
+      parts
+    ] }),
+    document.body
+  );
+}
+WayThere.displayName = "WayThere";
 export {
   APP_ICONS,
   APP_ILLUSTRATIONS,
@@ -15188,6 +16385,9 @@ export {
   HearthIcon,
   HelpArticle,
   HelpBubble,
+  HelpCenterHome,
+  HelpSearch,
+  HelpTab,
   HelpUnavailable,
   HeroActionCard,
   HomeReadyIcon,
@@ -15306,6 +16506,7 @@ export {
   VideoSlot,
   VoiceCorpusInput,
   WasThisHelpful,
+  WayThere,
   WeeklyChallengeIcon,
   WelcomeMatIcon,
   WizardShell,

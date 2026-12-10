@@ -5,6 +5,31 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.66.0 — 2026-12-10
+
+**Help Center home, search, the bubble's Help tab, and the shared way there** (HELP PAGES P-7; SPEC-HELP-CENTER-PLATFORM §4.5; KA rulings R-3, R-5, R-6, R-10, R-13, R-14 D-6/D-10, R-15, R-19, R-34, R-38)
+
+Built to the approved mockups M1 (the Help Center home) and M3 (the bubble's Help tab). Everything comes in as props, typed from `@rello-platform/help-content` (pin raised v0.2.0 → v0.4.0 for `HelpSearchResult` and its `reason`; `import type` only). No component fetches, reads env or decides plans (R-5).
+
+New in `/client`:
+- **`HelpSearch`**: a `role="combobox"` box with a `listbox` of results (`aria-expanded`, `aria-controls`, `aria-activedescendant`); ↓/↑ move (wrapping), Enter opens, Esc closes the list and a second Esc clears, in both layouts (HA-322); while the box holds words no Esc reaches a bubble around it, and an empty box lets Esc through. The inline list stays when focus leaves; typing or an arrow key brings it back after an Esc. Matched words in `<mark>`; the count in one `aria-live="polite"` line; M3's zero-result words; "Search isn't working right now…" when help-content says `unavailable` or the search throws. `layout: "popup" | "inline"`; optional "Try:" chips.
+  - **`onZeroResults(query, { clientEventId })`** fires once per distinct query (trimmed, lowercased, ≤ 100 characters), on Enter or blur only, and only when help-content's result says `reason: "no-match"` for 2 or more characters. Never per keystroke; never for too-short, unavailable, or a result with no reason.
+- **`HelpCenterHome`** (M1's order): the hero with the search; **Start here** (R-14 D-10: steps with an `articleSlug` are links, "(done)" in words beside the tick, "Read the full guide" only when `guideSlug` is set, the whole card left out when `startHere` is absent); **Popular this week** from `popular` only (R-13: left out when null, absent, or naming no article; never an invented list); **Browse by topic** (featured or first 3, then "All articles" as a link with `topicHref` or a disclosure); **Recently updated** (5); **Words to know** (4); **Still stuck?** with `names.supportName` and `names.supportEmail` (R-15); the footer "Help content <sha7> · updated <age>", plus "· couldn't refresh" when `footer.stale` (R-3).
+- **`HelpTab`**, the body of the bubble's Help tab (M3), in this order (§4.5, HA-323): "Help for this page", then the inline search, "Browse the Help Center ↗" and "Message us". An article opens in the panel (`HelpArticle variant="panel"`).
+  - Focus (HA-320, HA-321) follows every switch between the list and an article, whether it was pressed here, the app changed `openSlug`, the shown article stopped existing, or the tab remounted on an open article: an article → its heading; back at the list → where it was opened from (the search box when opened from the search, even when the page list has it too), else its list item, else the search box. Focus never lands on the page body. Focus the person put outside the tab (the page link that opened an article) stays there.
+  - Controlled with `openSlug` + `onOpenSlugChange` (R-14 D-6): presses and Back only call `onOpenSlugChange`; the tab never switches on its own. An unknown slug shows the list and warns once. Omit `openSlug` for uncontrolled.
+  - Hand-off: "Still need help? Message us" calls `onHandoff(article)`, then `api.openComposer("I read '<title>' and still need help: ")`.
+  - Every new-tab link is `target="_blank" rel="noopener"` with an sr-only "(opens in a new tab)" (R-6).
+- **`WayThere`** (R-19): the Setup Guide's outline, fade, note, gentle pulse and "↑/↓" scroll cue, for help. Pass the `data-guide` key from `HelpArticle`'s `onGoTo(goTo, step)` after navigating; it finds the target (waiting up to `findForMs` for it to render), scrolls it into view once, and outlines it with a "Help: <step title>" note. `pointer-events: none` on the overlay; no pulse under `prefers-reduced-motion`. Esc calls `onDismiss`; a key with no target warns and calls `onMissing` once.
+
+New in the root entry (pure): the default words (`HELP_SEARCH_DEFAULT_COPY`, `HELP_CENTER_HOME_DEFAULT_COPY`, `HELP_TAB_DEFAULT_COPY`, `WAY_THERE_DEFAULT_COPY`), `HELP_CLIENT_EVENT_ID_PATTERN`, `mintHelpClientEventId`, `HELP_SEARCH_MIN_CHARS`, and the helpers `helpSearchCanRun`, `helpSearchQueryKey`, `helpSearchReason`, `helpHighlight`, `readHelpHits`, `helpSha7`, `helpAgeMinutes`, `formatHelpShortDate`, `helpRecentArticles`, `helpPopularArticles`; types `HelpEventMeta`, `HelpGoToStep`.
+
+Changed, additively:
+- **Event ids (R-34):** every help event a component reports carries `{ clientEventId }` matching `^[A-Za-z0-9_-]{8,100}$`, as a new last argument: `HelpArticle`'s `onFeedback(helpful, meta)` and `onNote(note, meta)`, `WasThisHelpful`'s `onFeedback` and `onNote` when `onNote` is passed, and `HelpSearch`/`HelpCenterHome`/`HelpTab`'s `onZeroResults(query, meta)`. The answer and the note are two events with two ids; a Retry of the same note words reuses its id, edited words get a new one. `WasThisHelpful` without `onNote` is unchanged (no meta).
+- **`HelpArticle`'s `onGoTo(goTo, step)`** now also gets `{ title, stepNumber }`, for `WayThere`'s note.
+- **`SetupGuide`** draws with the shared way-there pieces (one copy, R-19). Its behaviour, words and CSS are unchanged: its tests and snapshots are untouched and green.
+- **Wording (HA-220, R-38):** `GlossaryTerm`'s comment and the v2.65.0 line below now say focus returns "if focus was lost". The rule itself is unchanged.
+
 ## v2.65.0 — 2026-12-10
 
 **Help article components, `WasThisHelpful` + `onNote`, and HelpBubble's once-per-id warning** (HELP PAGES P-6; SPEC-HELP-CENTER-PLATFORM §4.5; KA rulings R-2, R-4, R-5, R-6, R-10, R-15, R-19, R-20, R-25)
@@ -30,7 +55,7 @@ New in `/client`:
     - Esc, the close button or the backdrop close it. Its keys are stopped, so a HelpBubble around it stays open.
     - Page scroll is locked while it is open, and released on close and on unmount.
 - **`VideoSlot`**: the "Video coming soon" card; or `<video controls preload="none">` with captions on by default and a "Read the transcript" fold; or nothing.
-- **`GlossaryTerm`**: a dotted-underline `<button aria-expanded>` that opens a popover (`role="dialog"`, named by the term). Esc or a press outside closes it, and Esc returns focus to the word. A press outside on something that takes focus (a link, a button, a field) leaves focus there; a press on plain prose returns focus to the word, never leaving it on the page body (HA-104). "Takes focus" is judged by the element's effective state: a control that is `:disabled` (its fieldset's `disabled` included), inside `[inert]` or `[hidden]`, not rendered, or `tabindex="-1"` on a non-native element counts as not focusable, so focus returns to the word (HA-200). The word keeps its line, with a 44 px press area around it.
+- **`GlossaryTerm`**: a dotted-underline `<button aria-expanded>` that opens a popover (`role="dialog"`, named by the term). Esc or a press outside closes it, and Esc returns focus to the word. A press outside on something that takes focus (a link, a button, a field) leaves focus there; a press on plain prose returns focus to the word, never leaving it on the page body (HA-104). "Takes focus" is judged by the element's effective state: a control that is `:disabled` (its fieldset's `disabled` included), inside `[inert]` or `[hidden]`, not rendered, or `tabindex="-1"` on a non-native element counts as not focusable, so focus returns to the word if focus was lost (HA-200; wording HA-220, v2.66.0). The word keeps its line, with a 44 px press area around it.
 - **`HelpUnavailable`**, as R-20 item 3 words it:
   - "Help couldn't load right now." with "Try again" (`onRetry`) and "Message us" (`onMessageUs`).
   - With no `onMessageUs`, the `supportEmail` the app passes shows as a mail link.

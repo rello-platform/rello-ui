@@ -20,6 +20,7 @@ import {
   type VideoSlotCopy,
   type WasThisHelpfulNoteCopy,
 } from "../../lib/help-article";
+import type { HelpEventMeta, HelpGoToStep } from "../../lib/help-home";
 import { cn } from "../../lib/cn";
 import { PlanBadge } from "../plan-badge/PlanBadge";
 import { QuickAnswer } from "../quick-answer/QuickAnswer";
@@ -58,13 +59,18 @@ export interface HelpArticleProps {
   seePlansHref: string;
   /** The app's link for an article (the full page). Also the target of the panel's two new-tab links. */
   articleHref: (slug: string) => string;
-  onFeedback: (helpful: boolean) => void;
-  /** After "No": send "What were you looking for?". Omitted: "No" just thanks the person. */
-  onNote?: (note: string) => Promise<HelpNoteResult>;
+  /** v2.66.0 (R-34): the second argument carries the answer's `clientEventId`, minted here. */
+  onFeedback: (helpful: boolean, meta: HelpEventMeta) => void;
+  /** After "No": send "What were you looking for?". Omitted: "No" just thanks the person. v2.66.0: `meta` as above. */
+  onNote?: (note: string, meta: HelpEventMeta) => Promise<HelpNoteResult>;
   onMessageUs: () => void;
   variant: "page" | "panel";
-  /** R-19: "Take me there" on a step with `goTo`. Omitted: no such button anywhere. */
-  onGoTo?: (goTo: HelpGoTo) => void;
+  /**
+   * R-19: "Take me there" on a step with `goTo`. Omitted: no such button anywhere. v2.66.0: the second argument is the
+   * step (`{ title, stepNumber }`). After navigating, the app hands `goTo.guide` and the step's title to `<WayThere>`,
+   * which outlines `[data-guide="<key>"]` as the Setup Guide does.
+   */
+  onGoTo?: (goTo: HelpGoTo, step: HelpGoToStep) => void;
   /** Panel: "‹ Back" (to the list). Omitted: no Back button. */
   onBack?: () => void;
   /** Page: titles for `article.related` (slug → title). A related article with no title is left out. */
@@ -160,9 +166,9 @@ export function HelpArticle(props: HelpArticleProps) {
       console.error("[rello-ui.help-article] onMessageUs threw", { slug: article.slug, err });
     }
   };
-  const feedback = (helpful: boolean) => {
+  const feedback = (helpful: boolean, meta: HelpEventMeta) => {
     try {
-      onFeedback(helpful);
+      onFeedback(helpful, meta);
     } catch (err) {
       console.error("[rello-ui.help-article] onFeedback threw", { slug: article.slug, helpful, err });
     }

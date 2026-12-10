@@ -96,12 +96,14 @@ describe("HelpArticle, page (M2)", () => {
     render(<HelpArticle {...props({ onFeedback, onNote })} />);
     const fb = screen.getByRole("region", { name: "Was this helpful?" });
     fireEvent.click(within(fb).getByRole("button", { name: "No" }));
-    expect(onFeedback).toHaveBeenCalledWith(false);
+    // v2.66.0 (R-34): each report carries its own clientEventId, minted here.
+    expect(onFeedback).toHaveBeenCalledWith(false, { clientEventId: expect.stringMatching(/^[A-Za-z0-9_-]{8,100}$/) });
     fireEvent.change(within(fb).getByRole("textbox", { name: "What were you looking for?" }), { target: { value: "wix" } });
     await act(async () => {
       fireEvent.click(within(fb).getByRole("button", { name: "Send" }));
     });
-    expect(onNote).toHaveBeenCalledWith("wix");
+    expect(onNote).toHaveBeenCalledWith("wix", { clientEventId: expect.stringMatching(/^[A-Za-z0-9_-]{8,100}$/) });
+    expect(onNote.mock.calls[0]![1].clientEventId).not.toBe(onFeedback.mock.calls[0]![1].clientEventId);
   });
 
   it("'Still need help? Message us' calls onMessageUs; Copy link copies the article's address", async () => {
@@ -185,7 +187,7 @@ describe("HelpArticle, R-19: Take me there", () => {
     expect(screen.queryByRole("button", { name: "Take me there" })).toBeNull();
   });
 
-  it("with both: a real button on exactly the steps with goTo, calling onGoTo(goTo)", () => {
+  it("with both: a real button on exactly the steps with goTo, calling onGoTo(goTo, step) (v2.66.0: the step for the way-there note)", () => {
     const onGoTo = vi.fn();
     const { container } = render(<HelpArticle {...props({ article: articleWithGoTo(), onGoTo })} />);
     const buttons = screen.getAllByRole("button", { name: "Take me there" });
@@ -194,14 +196,14 @@ describe("HelpArticle, R-19: Take me there", () => {
     expect(buttons[0]!.closest("li")).toBe(container.querySelector("#help-step-1"));
     expect(buttons[1]!.closest("li")).toBe(container.querySelector("#help-step-6"));
     fireEvent.click(buttons[1]!);
-    expect(onGoTo).toHaveBeenCalledWith({ path: "/dashboard/rate-widget", guide: "rate-widget-copy-code" });
+    expect(onGoTo).toHaveBeenCalledWith({ path: "/dashboard/rate-widget", guide: "rate-widget-copy-code" }, { title: "Copy the code", stepNumber: 6 });
   });
 
   it("in the panel too", () => {
     const onGoTo = vi.fn();
     render(<HelpArticle {...props({ article: articleWithGoTo(), onGoTo, variant: "panel" })} />);
     fireEvent.click(screen.getAllByRole("button", { name: "Take me there" })[0]!);
-    expect(onGoTo).toHaveBeenCalledWith({ path: "/dashboard/account", guide: "account-menu" });
+    expect(onGoTo).toHaveBeenCalledWith({ path: "/dashboard/account", guide: "account-menu" }, { title: "Open the Rate Widget page", stepNumber: 1 });
   });
 });
 

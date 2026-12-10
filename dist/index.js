@@ -804,6 +804,158 @@ function helpMarkerBox(m) {
   return null;
 }
 
+// src/lib/help-home.ts
+var HELP_CLIENT_EVENT_ID_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
+function hex(bytes) {
+  let out = "";
+  for (const b of bytes) out += b.toString(16).padStart(2, "0");
+  return out;
+}
+function mintHelpClientEventId() {
+  const c = globalThis.crypto;
+  try {
+    if (c && typeof c.randomUUID === "function") {
+      const id2 = c.randomUUID();
+      if (HELP_CLIENT_EVENT_ID_PATTERN.test(id2)) return id2;
+    }
+  } catch (err) {
+    console.warn("[rello-ui.help] crypto.randomUUID failed; using getRandomValues", { err });
+  }
+  try {
+    if (c && typeof c.getRandomValues === "function") return hex(c.getRandomValues(new Uint8Array(16)));
+  } catch (err) {
+    console.warn("[rello-ui.help] crypto.getRandomValues failed; using the time and Math.random", { err });
+  }
+  let id = Date.now().toString(36);
+  while (id.length < 24) id += Math.random().toString(36).slice(2);
+  return id.replace(/[^A-Za-z0-9]/g, "").slice(0, 40);
+}
+var HELP_SEARCH_DEFAULT_COPY = {
+  label: "Search the Help Center",
+  placeholder: "What do you need help with?",
+  tryLabel: "Try:",
+  resultsHeading: "Results",
+  resultsCount: (n) => n === 1 ? "1 result" : `${n} results`,
+  zeroResults: (q) => `Nothing matches "${q}" yet. Try other words, or message us and we'll answer.`,
+  unavailable: "Search isn't working right now. Browse the topics, or message us and we'll answer."
+};
+function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+var HELP_CENTER_HOME_DEFAULT_COPY = {
+  title: "Help Center",
+  subtitle: (app) => `Step-by-step guides and quick answers for ${app}.`,
+  startHereTitle: "Start here: Get set up",
+  yourPlan: (plan) => `Your plan: ${plan}`,
+  startHereIntro: "A few steps to get set up. You can do them in any order.",
+  stepsDone: (done, total) => `${done} of ${total} steps done.`,
+  stepDone: "(done)",
+  readFullGuide: "Read the full guide",
+  popularTitle: "Popular this week",
+  topicsTitle: "Browse by topic",
+  allArticles: "All articles",
+  fewerArticles: "Show fewer",
+  recentTitle: "Recently updated",
+  updated: (date) => `Updated ${date}`,
+  wordsTitle: "Words to know",
+  stuckTitle: "Still stuck?",
+  stuckText: (name) => `Send us a message and ${name} will answer by email.`,
+  writeTo: "Or write to",
+  messageUs: "Message us",
+  footer: (sha7, age) => age === null ? `Help content ${sha7}` : `Help content ${sha7} \xB7 updated ${age}`,
+  footerStale: "\xB7 couldn't refresh",
+  age: (m) => m < 1 ? "just now" : m < 60 ? `${plural(m, "minute", "minutes")} ago` : m < 48 * 60 ? `${plural(Math.floor(m / 60), "hour", "hours")} ago` : `${plural(Math.floor(m / 1440), "day", "days")} ago`
+};
+var HELP_TAB_DEFAULT_COPY = {
+  listHeading: "Help for this page",
+  browse: "Browse the Help Center",
+  opensInNewTab: "(opens in a new tab)",
+  messageUs: "Message us",
+  handoff: (title) => `I read '${title}' and still need help: `,
+  searchLabel: "Search help",
+  searchPlaceholder: "Search help"
+};
+var WAY_THERE_DEFAULT_COPY = {
+  scrollUp: "\u2191 Scroll up to see it",
+  scrollDown: "\u2193 Scroll down to see it",
+  noteLabel: (title) => `Help: ${title}`
+};
+var HELP_SEARCH_MIN_CHARS = 2;
+var QUERY_MAX_CHARS = 100;
+function helpSearchCanRun(query) {
+  return typeof query === "string" && [...query.trim()].length >= HELP_SEARCH_MIN_CHARS;
+}
+function helpSearchQueryKey(query) {
+  if (typeof query !== "string") return "";
+  return [...query.trim().toLowerCase()].slice(0, QUERY_MAX_CHARS).join("").trim();
+}
+function helpSearchReason(result) {
+  const r = result?.reason;
+  return r === "ok" || r === "no-match" || r === "too-short" || r === "unavailable" ? r : "unknown";
+}
+function helpHighlight(text, terms) {
+  if (typeof text !== "string" || text === "") return [];
+  const wanted = new Set((Array.isArray(terms) ? terms : []).filter((t) => typeof t === "string" && t.trim() !== "").map((t) => t.toLowerCase()));
+  if (wanted.size === 0) return [{ text, mark: false }];
+  const out = [];
+  const push = (piece, mark) => {
+    if (piece === "") return;
+    const last = out[out.length - 1];
+    if (last && last.mark === mark) last.text += piece;
+    else out.push({ text: piece, mark });
+  };
+  let at = 0;
+  for (const m of text.matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)) {
+    const i = m.index ?? 0;
+    push(text.slice(at, i), false);
+    push(m[0], wanted.has(m[0].toLowerCase()));
+    at = i + m[0].length;
+  }
+  push(text.slice(at), false);
+  return out;
+}
+function readHelpHits(result) {
+  if (!Array.isArray(result)) return [];
+  return result.filter((h) => !!h && typeof h === "object" && typeof h.slug === "string" && typeof h.title === "string").slice(0, 8);
+}
+function helpSha7(commit) {
+  return typeof commit === "string" && /^[0-9a-f]{7,64}$/i.test(commit.trim()) ? commit.trim().slice(0, 7).toLowerCase() : null;
+}
+function helpAgeMinutes(iso, now) {
+  if (typeof iso !== "string" || iso.trim() === "" || !Number.isFinite(now)) return null;
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  return Math.max(0, Math.floor((now - t) / 6e4));
+}
+function formatHelpShortDate(iso) {
+  if (typeof iso !== "string" || iso.trim() === "") return null;
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(t));
+}
+function isArticle(a) {
+  return !!a && typeof a === "object" && typeof a.slug === "string" && typeof a.title === "string";
+}
+function helpRecentArticles(articles, n = 5) {
+  const list = (Array.isArray(articles) ? articles : []).filter(isArticle);
+  const time = (a) => {
+    const t = Date.parse(typeof a.updatedAt === "string" ? a.updatedAt : "");
+    return Number.isFinite(t) ? t : -Infinity;
+  };
+  return [...list].sort((a, b) => time(b) - time(a) || a.title.localeCompare(b.title)).slice(0, Math.max(0, n));
+}
+function helpPopularArticles(popular, articles, n = 5) {
+  if (!Array.isArray(popular)) return null;
+  const bySlug = new Map((Array.isArray(articles) ? articles : []).filter(isArticle).map((a) => [a.slug, a]));
+  const out = [];
+  for (const slug of popular) {
+    const a = typeof slug === "string" ? bySlug.get(slug) : void 0;
+    if (a && !out.includes(a)) out.push(a);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
 // src/lib/split-handle.ts
 var SPLIT_HANDLE_DEFAULTS = Object.freeze({ min: 35, max: 75, step: 2, defaultValue: 58 });
 var finite = (v) => typeof v === "number" && Number.isFinite(v);
@@ -831,7 +983,12 @@ export {
   HELP_BUBBLE_SCREENSHOT_ACCEPT,
   HELP_BUBBLE_SCREENSHOT_MAX_BYTES,
   HELP_BUBBLE_SEND_TIMEOUT_MS,
+  HELP_CENTER_HOME_DEFAULT_COPY,
+  HELP_CLIENT_EVENT_ID_PATTERN,
   HELP_NOTE_MAX_CHARS,
+  HELP_SEARCH_DEFAULT_COPY,
+  HELP_SEARCH_MIN_CHARS,
+  HELP_TAB_DEFAULT_COPY,
   HELP_UNAVAILABLE_DEFAULT_COPY,
   PLAN_BADGE_DEFAULT_COPY,
   QUICK_ANSWER_DEFAULT_COPY,
@@ -846,6 +1003,7 @@ export {
   UPSELL_EVENTS,
   VIDEO_SLOT_DEFAULT_COPY,
   WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY,
+  WAY_THERE_DEFAULT_COPY,
   agentRoleToTeamRole,
   alphaTint,
   badgeVariants,
@@ -860,24 +1018,34 @@ export {
   formatCopy,
   formatCurrencyDisplay,
   formatDateDigits,
+  formatHelpShortDate,
   formatHelpUpdated,
   formatTrialTimeRemaining,
   formatUsPhone,
   getTeamCopy,
   getTrialTimeRemaining,
+  helpAgeMinutes,
   helpAndList,
   helpArticlePlans,
   helpBubbleCornerPlacement,
   helpBubbleFailure,
   helpBubbleScreenshotProblem,
+  helpHighlight,
   helpInlineText,
   helpMarkerBox,
   helpOrList,
+  helpPopularArticles,
   helpReadMinutes,
+  helpRecentArticles,
+  helpSearchCanRun,
+  helpSearchQueryKey,
+  helpSearchReason,
+  helpSha7,
   helpStepAnchorId,
   helpSupportEmail,
   hexAlphaToPercent,
   isoDateToUs,
+  mintHelpClientEventId,
   nextSetupStep,
   normalizeEmail,
   normalizeUrl,
@@ -886,6 +1054,7 @@ export {
   parseTrialEndsAt,
   parseUsDate,
   readHelpGoTo,
+  readHelpHits,
   readHelpPlans,
   renderUpsellCopy,
   resolveHelpBubbleCopy,
