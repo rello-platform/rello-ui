@@ -19,13 +19,31 @@ import { cn } from "../../lib/cn";
  *   - Touch target: the word keeps its line height; an invisible 44 px area around it takes the press.
  */
 
-// What a press can move focus to: the press's target or an ancestor of it that takes focus.
-const FOCUSABLE =
-  'a[href],area[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,iframe,audio[controls],video[controls],[contenteditable]:not([contenteditable="false"]),[tabindex]';
+// What a press can move focus to: the nearest element at or above the press's target that could take focus, judged by
+// its effective state (HA-200, R-37), not its own attributes. Not focusable: `:disabled` (which also covers a button
+// disabled by its <fieldset disabled>), anything inside [inert] or [hidden] or not rendered, input type="hidden", and
+// tabindex="-1" on an element that is not a native control. Those presses return focus to the word.
+const FOCUS_CANDIDATE =
+  'a[href],area[href],button,input,select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable]:not([contenteditable="false"]),[tabindex]';
+const NATIVE_CONTROL = "a[href],area[href],button,input,select,textarea,summary,iframe,audio[controls],video[controls]";
+
+function canTakeFocus(el: Element): boolean {
+  if (el.matches(":disabled")) return false;
+  if (el.closest("[inert],[hidden]") !== null) return false;
+  if (el.matches('input[type="hidden" i]')) return false;
+  if (el.getAttribute("tabindex")?.trim() === "-1" && !el.matches(NATIVE_CONTROL)) return false;
+  if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+    const cs = window.getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden") return false;
+  }
+  return true;
+}
 
 function pressTakesFocus(t: Node | null): boolean {
-  const el = t && t.nodeType === 1 ? (t as Element) : (t?.parentElement ?? null);
-  return !!el && typeof el.closest === "function" && el.closest(FOCUSABLE) !== null;
+  const el: Element | null = t && t.nodeType === 1 ? (t as Element) : (t?.parentElement ?? null);
+  if (!el || typeof el.closest !== "function") return false;
+  const c = el.closest(FOCUS_CANDIDATE);
+  return c !== null && canTakeFocus(c);
 }
 
 export interface GlossaryTermProps {

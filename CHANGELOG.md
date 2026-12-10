@@ -30,7 +30,7 @@ New in `/client`:
     - Esc, the close button or the backdrop close it. Its keys are stopped, so a HelpBubble around it stays open.
     - Page scroll is locked while it is open, and released on close and on unmount.
 - **`VideoSlot`**: the "Video coming soon" card; or `<video controls preload="none">` with captions on by default and a "Read the transcript" fold; or nothing.
-- **`GlossaryTerm`**: a dotted-underline `<button aria-expanded>` that opens a popover (`role="dialog"`, named by the term). Esc or a press outside closes it, and Esc returns focus to the word. A press outside on something that takes focus (a link, a button, a field) leaves focus there; a press on plain prose returns focus to the word, never leaving it on the page body (HA-104). The word keeps its line, with a 44 px press area around it.
+- **`GlossaryTerm`**: a dotted-underline `<button aria-expanded>` that opens a popover (`role="dialog"`, named by the term). Esc or a press outside closes it, and Esc returns focus to the word. A press outside on something that takes focus (a link, a button, a field) leaves focus there; a press on plain prose returns focus to the word, never leaving it on the page body (HA-104). "Takes focus" is judged by the element's effective state: a control that is `:disabled` (its fieldset's `disabled` included), inside `[inert]` or `[hidden]`, not rendered, or `tabindex="-1"` on a non-native element counts as not focusable, so focus returns to the word (HA-200). The word keeps its line, with a 44 px press area around it.
 - **`HelpUnavailable`**, as R-20 item 3 words it:
   - "Help couldn't load right now." with "Try again" (`onRetry`) and "Message us" (`onMessageUs`).
   - With no `onMessageUs`, the `supportEmail` the app passes shows as a mail link.

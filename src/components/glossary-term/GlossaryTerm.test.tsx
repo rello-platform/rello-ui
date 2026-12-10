@@ -157,3 +157,70 @@ describe("GlossaryTerm, where focus goes after a press outside (HA-104)", () => 
     expect(focus).not.toHaveBeenCalled();
   });
 });
+
+/*
+ * HA-200 (audit 8, R-37): "press takes focus" judges the pressed element's effective state. A button disabled by its
+ * <fieldset disabled>, or one inside [inert], cannot take focus, so focus goes back to the word.
+ */
+describe("GlossaryTerm, a press outside on a control that cannot take focus (HA-200)", () => {
+  it("a button disabled by its fieldset: the popover closes and focus goes back to the word", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Sentence />
+        <fieldset disabled>
+          <button type="button">Disabled by fieldset</button>
+        </fieldset>
+      </>,
+    );
+    await user.click(word());
+    const btn = screen.getByRole("button", { name: "Disabled by fieldset" });
+    expect(btn).not.toHaveAttribute("disabled");
+    expect(btn).toBeDisabled();
+    await user.click(btn);
+    expect(pop()).toBeNull();
+    expect(document.activeElement).toBe(word());
+  });
+
+  it("a link inside [inert]: the popover closes and focus goes back to the word", () => {
+    vi.useFakeTimers();
+    render(
+      <>
+        <Sentence />
+        <div inert data-testid="inert-box">
+          <a href="#x">Inert link</a>
+        </div>
+      </>,
+    );
+    fireEvent.click(word());
+    const link = screen.getByText("Inert link");
+    expect(screen.getByTestId("inert-box")).toHaveAttribute("inert");
+    // jsdom does not apply inert to focus, so the press is driven by hand: the browser would leave focus on the body.
+    fireEvent.pointerDown(link);
+    fireEvent.mouseDown(link);
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEvent.click(link);
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(pop()).toBeNull();
+    expect(document.activeElement).toBe(word());
+  });
+
+  it("an enabled button inside an enabled fieldset still keeps focus (control)", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Sentence />
+        <fieldset>
+          <button type="button">In a fieldset</button>
+        </fieldset>
+      </>,
+    );
+    await user.click(word());
+    await user.click(screen.getByRole("button", { name: "In a fieldset" }));
+    expect(pop()).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "In a fieldset" }));
+  });
+});
+

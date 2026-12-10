@@ -14172,10 +14172,24 @@ import * as React54 from "react";
 // src/components/glossary-term/GlossaryTerm.tsx
 import * as React53 from "react";
 import { Fragment as Fragment17, jsx as jsx92, jsxs as jsxs71 } from "react/jsx-runtime";
-var FOCUSABLE5 = 'a[href],area[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,iframe,audio[controls],video[controls],[contenteditable]:not([contenteditable="false"]),[tabindex]';
+var FOCUS_CANDIDATE = 'a[href],area[href],button,input,select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable]:not([contenteditable="false"]),[tabindex]';
+var NATIVE_CONTROL = "a[href],area[href],button,input,select,textarea,summary,iframe,audio[controls],video[controls]";
+function canTakeFocus(el) {
+  if (el.matches(":disabled")) return false;
+  if (el.closest("[inert],[hidden]") !== null) return false;
+  if (el.matches('input[type="hidden" i]')) return false;
+  if (el.getAttribute("tabindex")?.trim() === "-1" && !el.matches(NATIVE_CONTROL)) return false;
+  if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+    const cs = window.getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden") return false;
+  }
+  return true;
+}
 function pressTakesFocus(t) {
   const el = t && t.nodeType === 1 ? t : t?.parentElement ?? null;
-  return !!el && typeof el.closest === "function" && el.closest(FOCUSABLE5) !== null;
+  if (!el || typeof el.closest !== "function") return false;
+  const c = el.closest(FOCUS_CANDIDATE);
+  return c !== null && canTakeFocus(c);
 }
 function GlossaryTerm({ term, children, copy: copyIn, className }) {
   const copy = resolveHelpCopy(GLOSSARY_TERM_DEFAULT_COPY, copyIn);
