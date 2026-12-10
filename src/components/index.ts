@@ -130,3 +130,12 @@ export * from "./video-slot";
 export * from "./glossary-term";
 export * from "./help-article";
 export * from "./help-unavailable";
+
+// v2.66.0 — HELP PAGES P-7: the Help Center home (approved M1), the help search, the bubble's Help tab (approved M3) and
+// the way there (R-19: the Setup Guide's outline, fade, note and scroll cue, shared with SetupGuide, one copy). Data in
+// as props; they fetch nothing, read no env, decide no plan (R-5). Their words, the event-id minting and the search
+// helpers live in the root entry.
+export * from "./help-search";
+export * from "./help-center-home";
+export * from "./help-tab";
+export * from "./way-there";

@@ -12,6 +12,25 @@ import {
   type SetupGuideState,
   type SetupGuideStep,
 } from "../../lib/setup-guide";
+import { WAY_THERE_DEFAULT_COPY } from "../../lib/help-home";
+import {
+  NOTE_GAP,
+  WAY_THERE_CUE_CSS,
+  WAY_THERE_OVERLAY_CSS,
+  WayThereCue,
+  WayThereFade,
+  WayThereNote,
+  WayThereRing,
+  boxOf,
+  directionFor,
+  findGuideEl as findGuideElIn,
+  placeNote,
+  px,
+  ringAround,
+  visibleBand,
+  type Box,
+  type Direction,
+} from "../way-there/way-there-parts";
 
 /**
  * The Setup Guide (v2.48.0, PFP GATEWAY K-1622 + K-1623). One welcome / setup guide for every app:
@@ -67,10 +86,8 @@ const ACTIVE_ATTR = "data-setup-guide-active";
 /** Marks the guide's own nodes, so its own renders are not mistaken for the app's page changing. */
 const OWN_ATTR = "data-setup-guide-own";
 const NOTE_SPACE_VAR = "--setup-guide-note-space";
-const NOTE_GAP = 12;
 /** 2686: the way-there button's words when the app passes no `wayThereLabel`. */
 const DEFAULT_WAY_THERE_LABEL = "Take me there";
-const RING_PAD = 6;
 
 /* ─── Types ─── */
 
@@ -171,14 +188,6 @@ export interface SetupGuideProps {
   closeEarly?: SetupGuideCloseEarly;
 }
 
-interface Box {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-}
-
-type Direction = "up" | "down";
 
 interface TargetView {
   phase: "find" | "fill" | null;
@@ -300,37 +309,6 @@ function useMedia(query: string): boolean {
   return matches;
 }
 
-const warnedKeys = new Set<string>();
-
-type CheckVisibility = (options?: { visibilityProperty?: boolean; checkVisibilityCSS?: boolean }) => boolean;
-
-/**
- * Shown = rendered AND not `visibility: hidden` (A4-2: a Tailwind `invisible` copy of a key must not take the pulse
- * from the visible one). Uses `checkVisibility({ visibilityProperty: true })` where the browser has it; elsewhere
- * (Safari before 17.4, jsdom) it reads the computed styles: `visibility` is inherited, `display: none` is checked
- * on the element and each ancestor.
- */
-function isShown(el: Element): boolean {
-  const check = (el as Element & { checkVisibility?: CheckVisibility }).checkVisibility;
-  if (typeof check === "function") {
-    try {
-      return check.call(el, { visibilityProperty: true, checkVisibilityCSS: true });
-    } catch (err) {
-      console.warn("[SetupGuide] checkVisibility failed; reading computed styles instead", { err });
-    }
-  }
-  try {
-    const visibility = window.getComputedStyle(el).visibility;
-    if (visibility === "hidden" || visibility === "collapse") return false;
-    for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
-      if (window.getComputedStyle(n).display === "none") return false;
-    }
-  } catch (err) {
-    console.warn("[SetupGuide] could not read computed styles; treating the element as shown", { err });
-  }
-  return true;
-}
-
 /** True while `el` sits in the dock column and the column is still hidden (it shows on the layout's next render). */
 function inHiddenDock(el: HTMLElement): boolean {
   const dock = el.closest<HTMLElement>("[data-setup-guide-dock]");
@@ -345,82 +323,9 @@ const FOCUS_ATTEMPTS = 30;
 const FOCUSABLE =
   'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), iframe, a[href], [tabindex]:not([tabindex="-1"])';
 
+/** The guide's own lookup: its own nodes are skipped, its log lines say "[SetupGuide]". */
 function findGuideEl(key: unknown): HTMLElement | null {
-  if (typeof key !== "string" || key.trim() === "") return null;
-  let nodes: HTMLElement[];
-  try {
-    nodes = Array.from(document.querySelectorAll<HTMLElement>(`[data-guide="${key.replace(/["\\]/g, "\\$&")}"]`));
-  } catch (err) {
-    if (!warnedKeys.has(key)) {
-      warnedKeys.add(key);
-      console.error("[SetupGuide] could not look up a data-guide key", { key, err });
-    }
-    return null;
-  }
-  for (const el of nodes) {
-    if (el.closest(`[${OWN_ATTR}]`)) continue;
-    if (isShown(el)) return el;
-  }
-  return null;
-}
-
-function boxOf(el: Element): Box {
-  const r = el.getBoundingClientRect();
-  return { top: r.top, left: r.left, width: r.width, height: r.height };
-}
-
-/**
- * Where on screen `el` could be seen: the window, narrowed by any clipping ancestor (a scrolling panel) and, on a
- * phone, ending at the top of the bottom card. On a computer the guide sits beside the page, so only the edges count.
- */
-function visibleBand(el: Element, phoneCardTop: number | null): { top: number; bottom: number } {
-  let top = 0;
-  let bottom = window.innerHeight || document.documentElement.clientHeight || 0;
-  for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
-    let overflowY = "";
-    try {
-      overflowY = window.getComputedStyle(p).overflowY;
-    } catch {
-      overflowY = "";
-    }
-    if (overflowY === "auto" || overflowY === "scroll" || overflowY === "hidden" || overflowY === "clip") {
-      const r = p.getBoundingClientRect();
-      if (r.height > 0) {
-        top = Math.max(top, r.top);
-        bottom = Math.min(bottom, r.bottom);
-      }
-    }
-  }
-  if (phoneCardTop !== null && phoneCardTop < bottom) bottom = Math.max(top, phoneCardTop);
-  return { top, bottom };
-}
-
-/** "up" / "down" only when `el` is ENTIRELY out of the visible band (K-1623). Partly visible → null. */
-function directionFor(el: Element, band: { top: number; bottom: number }): Direction | null {
-  const r = el.getBoundingClientRect();
-  if (r.width === 0 && r.height === 0) return null;
-  if (r.bottom <= band.top + 1) return "up";
-  if (r.top >= band.bottom - 1) return "down";
-  return null;
-}
-
-type NotePlace = { top: number; arrow: "down" | "up" | "none" };
-
-/**
- * The coach note goes above the section. With no room above: below it, if that fits in what is visible; otherwise
- * (a section at the top of the page on a phone) pinned to the top of the visible area while the section's top is on
- * screen, so the tip is never hidden behind the bottom card or off the top of the screen.
- */
-function placeNote(ring: Box, noteH: number, bandTop: number, bandBottom: number): NotePlace {
-  const above = ring.top - NOTE_GAP - noteH;
-  if (above >= bandTop + 8) return { top: above, arrow: "down" };
-  const below = ring.top + ring.height + NOTE_GAP;
-  if (below + noteH <= bandBottom - 8) return { top: below, arrow: "up" };
-  if (ring.top >= bandTop && ring.top < bandBottom) {
-    const top = bandTop + 8;
-    return { top, arrow: top + noteH + NOTE_GAP <= ring.top ? "down" : "none" };
-  }
-  return { top: above, arrow: "down" };
+  return findGuideElIn(key, `[${OWN_ATTR}]`, "[SetupGuide]");
 }
 
 /** The widest "Click here" label (12px bold + padding), used only to decide where it fits. */
@@ -472,23 +377,6 @@ function isOwnRecord(r: MutationRecord): boolean {
   return !!node && !!node.closest(`[${OWN_ATTR}]`);
 }
 
-function px(n: number): string {
-  return `${Math.round(n)}px`;
-}
-
-/** The fade over the page, with holes for the section being filled in and the docked guide. */
-function fadeClipPath(vw: number, vh: number, holes: Box[]): string {
-  const pts: string[] = ["0px 0px", `${px(vw)} 0px`, `${px(vw)} ${px(vh)}`, `0px ${px(vh)}`, "0px 0px"];
-  for (const h of holes) {
-    const x1 = px(h.left);
-    const y1 = px(h.top);
-    const x2 = px(h.left + h.width);
-    const y2 = px(h.top + h.height);
-    pts.push(`${x1} ${y1}`, `${x1} ${y2}`, `${x2} ${y2}`, `${x2} ${y1}`, `${x1} ${y1}`, "0px 0px");
-  }
-  return `polygon(evenodd, ${pts.join(", ")})`;
-}
-
 /* ─── Styles (tokens only, every var() with a fallback) ─── */
 
 const CSS = `
@@ -524,7 +412,7 @@ const CSS = `
 .sg-btn:disabled{opacity:.5;cursor:not-allowed}
 .sg-btn--small{padding:0 12px;font-size:13px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-btn:focus-visible,.sg-step:focus-visible,.sg-pill:focus-visible,.sg-where:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px}
-.sg-where{width:100%;min-height:44px;margin-top:8px;border:1px dashed var(--brand-primary, #3B5998);background:var(--brand-primary-light, rgba(59, 89, 152, 0.15));color:var(--brand-primary, #3B5998);font:inherit;font-size:14px;font-weight:700;border-radius:8px;cursor:pointer}
+${WAY_THERE_CUE_CSS}
 .sg-steps{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .sg-step{display:flex;gap:10px;align-items:center;width:100%;min-height:44px;padding:4px 8px;border:0;background:none;border-radius:8px;text-align:left;font:inherit;font-size:13px;color:var(--secondary-text, var(--neutral-600, #525B62));cursor:pointer}
 .sg-step:hover{background:var(--neutral-50, #FAFBFC)}
@@ -536,15 +424,7 @@ const CSS = `
 .sg-tag--req{color:var(--warning-text, #92400E)}
 .sg-tag--soft{font-weight:600;color:var(--tertiary-text, var(--neutral-500, #646F77))}
 .sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
-.sg-fade{position:fixed;inset:0;z-index:calc(var(--z-overlay, 40) - 1);background:var(--background, #FAFBFC);opacity:.6;pointer-events:none}
-.sg-ring{position:fixed;z-index:calc(var(--z-overlay, 40) + 1);border:3px solid var(--brand-primary, #3B5998);border-radius:12px;box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15));pointer-events:none}
-.sg-note{position:fixed;z-index:calc(var(--z-overlay, 40) + 2);box-sizing:border-box;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.45;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1));pointer-events:none;text-align:left}
-.sg-note b{display:block}
-.sg-note p{margin:2px 0 0}
-.sg-note ol{margin:4px 0 0;padding-left:20px;list-style:decimal}
-.sg-note::after{content:"";position:absolute;left:24px;border:7px solid transparent}
-.sg-note[data-arrow="down"]::after{bottom:-7px;border-bottom:0;border-top-color:var(--brand-primary, #3B5998)}
-.sg-note[data-arrow="up"]::after{top:-7px;border-top:0;border-bottom-color:var(--brand-primary, #3B5998)}
+${WAY_THERE_OVERLAY_CSS}
 .sg-label{position:fixed;z-index:var(--z-tooltip, 70);padding:4px 10px;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1))}
 .sg-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0}
 @media (prefers-reduced-motion: reduce){[${ACTIVE_ATTR}="find"]{animation:none}.sg-bar > i{transition:none}}
@@ -1432,11 +1312,7 @@ function SetupGuide({
             )}
           </p>
         ) : null}
-        {view.dir ? (
-          <button type="button" className="sg-where" onClick={seeIt}>
-            {view.dir === "up" ? "↑ Scroll up to see it" : "↓ Scroll down to see it"}
-          </button>
-        ) : null}
+        {view.dir ? <WayThereCue dir={view.dir} onClick={seeIt} copy={WAY_THERE_DEFAULT_COPY} /> : null}
       </div>
     );
   }
@@ -1578,11 +1454,11 @@ function SetupGuide({
     }
     if (view.phase === "fill" && view.section) {
       const s = view.section;
-      const ring: Box = { top: s.top - RING_PAD, left: s.left - RING_PAD, width: s.width + RING_PAD * 2, height: s.height + RING_PAD * 2 };
+      const ring: Box = ringAround(s);
       const holes = view.dock ? [ring, view.dock] : [ring];
       overlays.push(
-        <div key="fade" className="sg-fade" aria-hidden="true" data-setup-guide-fade="" style={{ clipPath: fadeClipPath(view.vw, view.vh, holes) }} />,
-        <div key="ring" className="sg-ring" aria-hidden="true" data-setup-guide-ring="" style={{ top: ring.top, left: ring.left, width: ring.width, height: ring.height }} />,
+        <WayThereFade key="fade" mark="setup-guide" vw={view.vw} vh={view.vh} holes={holes} />,
+        <WayThereRing key="ring" mark="setup-guide" ring={ring} />,
       );
       const noteH = noteRef.current?.offsetHeight || 140;
       const place = placeNote(ring, noteH, view.bandTop, view.bandBottom);
@@ -1590,15 +1466,7 @@ function SetupGuide({
       const left = isPhone ? 12 : Math.max(8, Math.min(s.left, view.vw - width - 8));
       const todo = Array.isArray(current.coach?.todo) ? current.coach.todo : [];
       overlays.push(
-        <div
-          key="note"
-          ref={noteRef}
-          className="sg-note"
-          role="note"
-          aria-label={`Setup guide: ${current.title}`}
-          data-arrow={place.arrow}
-          style={{ top: place.top, left, width }}
-        >
+        <WayThereNote key="note" ref={noteRef} label={`Setup guide: ${current.title}`} arrow={place.arrow} top={place.top} left={left} width={width}>
           <b>{current.title}</b>
           {current.coach?.tip ? <p>{current.coach.tip}</p> : null}
           {todo.length > 0 ? (
@@ -1608,7 +1476,7 @@ function SetupGuide({
               ))}
             </ol>
           ) : null}
-        </div>,
+        </WayThereNote>,
       );
     }
   }

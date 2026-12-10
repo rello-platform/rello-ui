@@ -8,6 +8,7 @@ import {
   type HelpNoteResult,
   type WasThisHelpfulNoteCopy,
 } from "../../lib/help-article";
+import { mintHelpClientEventId, type HelpEventMeta } from "../../lib/help-home";
 import { HelpStyles } from "../help-article/help-styles";
 
 /*
@@ -22,6 +23,10 @@ import { HelpStyles } from "../help-article/help-styles";
  *     (tabIndex -1), but only when focus was inside the widget when they were replaced (HA-105). It never leaves
  *     something the reader moved to during the send. A Send button the browser blurred when it was disabled counts as
  *     still inside: focus was in the widget when the send began and is now on the page body.
+ *   - Event ids (v2.66.0, R-34): the answer and the note each carry a `clientEventId` minted here, as a second argument
+ *     (`onFeedback(helpful, { clientEventId })`, `onNote(note, { clientEventId })`). They are two events (PFP U-6
+ *     writes one row per id), so they get two ids. A Retry of the same words re-sends the same id (written once);
+ *     edited words get a new one.
  */
 
 function onBody(): boolean {
@@ -37,8 +42,8 @@ function focusInside(root: HTMLElement | null): boolean {
 }
 
 export interface HelpFeedbackProps {
-  onFeedback: (helpful: boolean) => void;
-  onNote?: (note: string) => Promise<HelpNoteResult>;
+  onFeedback: (helpful: boolean, meta: HelpEventMeta) => void;
+  onNote?: (note: string, meta: HelpEventMeta) => Promise<HelpNoteResult>;
   copy?: Partial<WasThisHelpfulNoteCopy>;
   /** Rendered above the buttons (a heading in HelpArticle, the label text in WasThisHelpful). */
   heading?: React.ReactNode;
@@ -58,6 +63,8 @@ export function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, classN
   const statusRef = React.useRef<HTMLParagraphElement>(null);
   const focusStatus = React.useRef(false);
   const inFlight = React.useRef(false);
+  /** The note's event id, kept for a Retry of the same words. */
+  const noteEvent = React.useRef<{ text: string; id: string } | null>(null);
   const mounted = React.useRef(true);
   React.useEffect(() => {
     mounted.current = true;
@@ -79,7 +86,7 @@ export function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, classN
   const answer = (helpful: boolean) => {
     if (phase !== "idle") return;
     try {
-      onFeedback(helpful);
+      onFeedback(helpful, { clientEventId: mintHelpClientEventId() });
     } catch (err) {
       console.error("[rello-ui.was-this-helpful] onFeedback threw", { helpful, err });
     }
@@ -95,9 +102,10 @@ export function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, classN
     const startedInside = focusInside(rootRef.current);
     setPhase("sending");
     setError("");
+    if (!noteEvent.current || noteEvent.current.text !== text) noteEvent.current = { text, id: mintHelpClientEventId() };
     let result: HelpNoteResult | null = null;
     try {
-      result = await onNote(text);
+      result = await onNote(text, { clientEventId: noteEvent.current.id });
     } catch (err) {
       console.error("[rello-ui.was-this-helpful] onNote threw", { err });
     }

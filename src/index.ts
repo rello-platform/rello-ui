@@ -213,6 +213,34 @@ export {
   type HelpNoteResult,
 } from "./lib/help-article";
 
+/* ─── Help Center home, search, Help tab, way there (pure; v2.66.0, HELP PAGES P-7). The components live in /client ─── */
+
+export {
+  HELP_SEARCH_DEFAULT_COPY,
+  HELP_CENTER_HOME_DEFAULT_COPY,
+  HELP_TAB_DEFAULT_COPY,
+  WAY_THERE_DEFAULT_COPY,
+  HELP_CLIENT_EVENT_ID_PATTERN,
+  HELP_SEARCH_MIN_CHARS,
+  mintHelpClientEventId,
+  helpSearchCanRun,
+  helpSearchQueryKey,
+  helpSearchReason,
+  helpHighlight,
+  readHelpHits,
+  helpSha7,
+  helpAgeMinutes,
+  formatHelpShortDate,
+  helpRecentArticles,
+  helpPopularArticles,
+  type HelpEventMeta,
+  type HelpGoToStep,
+  type HelpSearchCopy,
+  type HelpCenterHomeCopy,
+  type HelpTabCopy,
+  type WayThereCopy,
+} from "./lib/help-home";
+
 /* ─── Split handle bounds (pure; S-33, 2701). <SplitHandle> lives in /client ─── */
 
 export {

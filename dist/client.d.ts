@@ -15,7 +15,7 @@ export { reactTooltip as Tooltip };
 import { BillingUsageSummary } from '@rello-platform/billing-client';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
-import { HelpArticle as HelpArticle$1, HelpPlan, HelpImage, HelpVideo, HelpGlossaryTerm, HelpBundle, HelpGoTo } from '@rello-platform/help-content';
+import { HelpArticle as HelpArticle$1, HelpPlan, HelpImage, HelpVideo, HelpGlossaryTerm, HelpBundle, HelpGoTo, HelpSearchHit, HelpStartHere, HelpFooterInfo, HelpTopic, HelpArticleRef } from '@rello-platform/help-content';
 
 declare const buttonVariants: (props?: ({
     variant?: "primary" | "secondary" | "accent" | "ghost" | "danger" | "outline" | "link" | null | undefined;
@@ -1106,15 +1106,106 @@ type HelpNoteResult = {
     error: string;
 };
 
+/**
+ * Help Center home, search, the bubble's Help tab and the way there: the pure contract (v2.66.0, HELP PAGES P-7;
+ * SPEC-HELP-CENTER-PLATFORM-261209 §4.5, KA rulings R-13, R-14 D-6/D-10, R-15, R-19, R-34).
+ *
+ * Root entry (server-safe): no React, no DOM, no env. The components that use these live in `/client` (HelpSearch,
+ * HelpCenterHome, HelpTab, WayThere). The help types come from `@rello-platform/help-content` with `import type`
+ * (never redeclared).
+ *
+ * Every word a person reads is a copy key with a default below, so each app can set its own words. No brand word is
+ * typed here (R-15): the app name and the support name and address come in through the bundle's `names`.
+ */
+
+/**
+ * What every help callback that reports something to the app carries (a "Was this helpful?" answer, a note, a search
+ * that found nothing): an id this package minted for that one tap. The app sends it as the event's `clientEventId`, so
+ * a re-send of the same tap is written once (PFP U-6: one row per id; a replay writes nothing new).
+ */
+interface HelpEventMeta {
+    clientEventId: string;
+}
+/** The step a "Take me there" press came from (HelpArticle `onGoTo`'s second argument, v2.66.0): for the way-there note. */
+interface HelpGoToStep {
+    title: string;
+    stepNumber: number;
+}
+interface HelpSearchCopy {
+    /** The search box's label (read by screen readers). */
+    label: string;
+    placeholder: string;
+    /** Before the suggestion chips (M1 "Try:"). */
+    tryLabel: string;
+    /** Above the results when they show in place (the bubble, M3 "Results"). */
+    resultsHeading: string;
+    /** How many results, for the live region. */
+    resultsCount: (n: number) => string;
+    /** A search that found nothing (M3). */
+    zeroResults: (query: string) => string;
+    /** The search index couldn't be read: not the same as finding nothing (R-4). */
+    unavailable: string;
+}
+interface HelpCenterHomeCopy {
+    title: string;
+    subtitle: (appName: string) => string;
+    startHereTitle: string;
+    yourPlan: (planName: string) => string;
+    /** Before "N of M steps done." The approved M1 sentence is PathfinderPro's own; the default is any app's. */
+    startHereIntro: string;
+    stepsDone: (done: number, total: number) => string;
+    /** Read after a finished step's words (screen readers). */
+    stepDone: string;
+    readFullGuide: string;
+    popularTitle: string;
+    topicsTitle: string;
+    allArticles: string;
+    fewerArticles: string;
+    recentTitle: string;
+    updated: (date: string) => string;
+    wordsTitle: string;
+    stuckTitle: string;
+    stuckText: (supportName: string) => string;
+    writeTo: string;
+    messageUs: string;
+    /** R-3: "Help content <sha7> · updated <age>". */
+    footer: (sha7: string, age: string | null) => string;
+    /** R-3: added when the last refresh failed and an older copy is showing. */
+    footerStale: string;
+    /** "updated <age>": the age words. */
+    age: (minutes: number) => string;
+}
+interface HelpTabCopy {
+    listHeading: string;
+    browse: string;
+    opensInNewTab: string;
+    messageUs: string;
+    /** The line put in the composer on a hand-off (M3). */
+    handoff: (title: string) => string;
+    searchLabel: string;
+    searchPlaceholder: string;
+}
+interface WayThereCopy {
+    scrollUp: string;
+    scrollDown: string;
+    /** The note's name for screen readers. */
+    noteLabel: (title: string) => string;
+}
+
 interface WasThisHelpfulProps extends React.HTMLAttributes<HTMLDivElement> {
-    onFeedback: (helpful: boolean) => void;
+    /**
+     * The answer. v2.66.0 (R-34): with `onNote` (the help version) the second argument carries the answer's
+     * `clientEventId`, minted here; without `onNote` it is never passed (that version is unchanged).
+     */
+    onFeedback: (helpful: boolean, meta?: HelpEventMeta) => void;
     label?: string;
     variant?: "default" | "compact" | "inline";
     /**
-     * v2.65.0: after "No", ask "What were you looking for?" and send the note with this. Resolve `{ ok: true }` when it
+     * v2.65.0: after "No", ask "What were you looking for?" and send the note with this. v2.66.0: `meta.clientEventId` is
+     * the note's own event id (a Retry of the same words keeps it). Resolve `{ ok: true }` when it
      * is saved, `{ ok: false, error }` (words the person can read) when it isn't. Omitted: behaves exactly as v2.64.0.
      */
-    onNote?: (note: string) => Promise<HelpNoteResult>;
+    onNote?: (note: string, meta: HelpEventMeta) => Promise<HelpNoteResult>;
     /** v2.65.0: the words of the `onNote` version. */
     noteCopy?: Partial<WasThisHelpfulNoteCopy>;
 }
@@ -2917,13 +3008,18 @@ interface HelpArticleProps {
     seePlansHref: string;
     /** The app's link for an article (the full page). Also the target of the panel's two new-tab links. */
     articleHref: (slug: string) => string;
-    onFeedback: (helpful: boolean) => void;
-    /** After "No": send "What were you looking for?". Omitted: "No" just thanks the person. */
-    onNote?: (note: string) => Promise<HelpNoteResult>;
+    /** v2.66.0 (R-34): the second argument carries the answer's `clientEventId`, minted here. */
+    onFeedback: (helpful: boolean, meta: HelpEventMeta) => void;
+    /** After "No": send "What were you looking for?". Omitted: "No" just thanks the person. v2.66.0: `meta` as above. */
+    onNote?: (note: string, meta: HelpEventMeta) => Promise<HelpNoteResult>;
     onMessageUs: () => void;
     variant: "page" | "panel";
-    /** R-19: "Take me there" on a step with `goTo`. Omitted: no such button anywhere. */
-    onGoTo?: (goTo: HelpGoTo) => void;
+    /**
+     * R-19: "Take me there" on a step with `goTo`. Omitted: no such button anywhere. v2.66.0: the second argument is the
+     * step (`{ title, stepNumber }`). After navigating, the app hands `goTo.guide` and the step's title to `<WayThere>`,
+     * which outlines `[data-guide="<key>"]` as the Setup Guide does.
+     */
+    onGoTo?: (goTo: HelpGoTo, step: HelpGoToStep) => void;
     /** Panel: "‹ Back" (to the list). Omitted: no Back button. */
     onBack?: () => void;
     /** Page: titles for `article.related` (slug → title). A related article with no title is left out. */
@@ -2956,4 +3052,126 @@ interface HelpUnavailableProps {
 }
 declare function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, className }: HelpUnavailableProps): react_jsx_runtime.JSX.Element;
 
-export { APP_ICONS, APP_ILLUSTRATIONS, AccountabilityTrackerIcon, ActionsIcon, AddressAutocomplete, type AddressAutocompleteProps, type AgentRole, AppCard, AppCardIllustration, type AppCardIllustrationProps, type AppCardProps, AppGridIcon, AppHeader, AppHeaderAction, type AppHeaderActionProps, AppHeaderDivider, type AppHeaderProps, type AppIllustrationDef, AppShell, type AppShellProps, AtlasIcon, AudioPlayerCard, type AudioPlayerCardProps, Avatar, AvatarFallback, AvatarImage, Badge, type BadgeProps, type BadgeVariant, BehavioralTag, type BehavioralTagProps, BrainIcon, BrandColorPicker, type BrandColorPickerProps, type BrandColors, BroadcastIcon, BudgetIcon, type BuilderSaveStatus, BuilderTopCard, type BuilderTopCardItem, type BuilderTopCardLabels, type BuilderTopCardProps, Button, type ButtonProps, ButtonSpinner, Card, CardContent, CardDescription, CardFooter, CardHeader, CardIllustration, type CardIllustrationProps, CardLoader, type CardProps, CardTitle, CardTooltip, CardTooltipIcon, type CardTooltipIconProps, type CardTooltipProps, type CategoryApp, CategorySection, type CategorySectionProps, CelebrationIcon, Checkbox, ClosingIcon, type Column, CompassIcon, ConcentricCircles, ConversionScore, type ConversionScoreProps, CreditScoreIcon, CrossHatch, CurrencyInput, type CurrencyInputProps, DASHBOARD_ICONS, DASHBOARD_ILLUSTRATIONS, DailyExerciseIcon, DashboardCardIllustration, type DashboardCardIllustrationProps, type DashboardIllustrationDef, type DashboardNavGroup, type DashboardNavItem, DashboardShell, type DashboardShellProps, DateInput, type DateInputProps, DawnIcon, DecisionExplanationCard, type DecisionExplanationCardProps, type DecisionFactor, DialButton, type DialButtonProps, type DialPath, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, DialogTrigger, DiamondGrid, DocsIcon, DotGrid, DownPaymentIcon, DragHint, type DragHintProps, DreamHomeIcon, DropdownMenu, DropdownMenuContent, type DropdownMenuContentProps, DropdownMenuGroup, DropdownMenuItem, type DropdownMenuItemProps, DropdownMenuLabel, type DropdownMenuLabelProps, DropdownMenuPortal, DropdownMenuSeparator, type DropdownMenuSeparatorProps, DropdownMenuTrigger, type DropdownMenuTriggerProps, DrumbeatIcon, DtiIcon, EmailInput, type EmailInputProps, EmptyState, type EmptyStateAction, type EmptyStateLinkProps, type EmptyStateProps, ErrorBanner, type ErrorBannerProps, type FactorVariant, type FeatureIllustrationKey, FinishLineIcon, FlowIcon, FollowupIcon, FunnelIcon, GlossaryTerm, type GlossaryTermProps, HRAssessmentsIcon, HSProgressIcon, HarvestHomeIcon, HarvestIcon, HearthIcon, HelpArticle, type HelpArticleProps, HelpBubble, type HelpBubbleInitialDraft, type HelpBubbleProps, type HelpBubbleSent, type HelpBubbleTab, type HelpBubbleTabApi, HelpUnavailable, type HelpUnavailableProps, HeroActionCard, type HeroActionCardProps, type HeroActionTask, HomeReadyIcon, HomeScoutIcon, HomeStretchIcon, type IllustrationKey, type ImageCropFacts, type ImageCropNormalise, type ImageCropOutput, type ImageCropType, ImageCropUpload, type ImageCropUploadLabels, type ImageCropUploadMessages, type ImageCropUploadProps, type ImageCropUploadResult, InlineLoading, Input, type InputProps, InsightCard, type InsightCardProps, Label, LeadCaptureFormsIcon, LeadPoolIcon, LoadingOverlay, LoanVolumeIcon, LockedBadge, type LockedBadgeProps, type LockedBadgeSize, LockedFeatureBanner, type LockedFeatureBannerProps, type LockedFeatureBannerVariant, LockedFeatureDialog, type LockedFeatureDialogProps, type LockedLearnMore, type LockedOnEvent, type LockedPrimaryAction, MailboxIcon, MarketIntelIcon, MiniKanban, type MiniKanbanColumn, type MiniKanbanItem, type MiniKanbanProps, MortgageTermsIcon, type MultiFeedbackOption, type MultiFeedbackVariant, MultiFeedbackWidget, type MultiFeedbackWidgetProps, MyPipelineIcon, NeighborhoodIcon, type NewsItem, NewsRow, type NewsRowProps, type NewsTagType, NewsletterStudioIcon, OpenHouseHubIcon, OpenHouseIcon, OrbitalRings, OvenIcon, PATTERNS, PREVIEW_BLOCKED_HINT_MS, PageContainer, type PageContainerProps, PageLoader, Pagination, type PaginationProps, PathfinderIcon, PercentInput, type PercentInputProps, PhoneInput, type PhoneInputProps, type PipelineData, PipelineThermometer, type PipelineThermometerProps, PlanBadge, type PlanBadgeProps, type PlatformIllustrationKey, Popover, PopoverAnchor, PopoverClose, PopoverContent, type PopoverContentProps, PopoverTrigger, type PopoverTriggerProps, PreApprovalIcon, PreQualIcon, PreviewFrame, type PreviewFrameMode, type PreviewFrameProps, Progress, type ProgressProps, type ProgressSegment, PulseIcon, QuickAnswer, type QuickAnswerProps, type QuickStat, RadialBurst, RateAlertIcon, RelloUpsellNudge, type RelloUpsellNudgeProps, RoutingIcon, SavingsIcon, type ScheduleItem, ScreenshotLightbox, type ScreenshotLightboxProps, SegmentedProgress, type SegmentedProgressProps, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectScrollDownButton, SelectScrollUpButton, SelectSeparator, SelectTrigger, SelectValue, SelfPacedIcon, SessionRetryBanner, type SessionRetryBannerProps, SetupGuide, type SetupGuideCloseEarly, type SetupGuideCloseEarlyInfo, type SetupGuideCloseInfo, SetupGuideLayout, type SetupGuideLayoutProps, type SetupGuideProps, type SetupGuideReopenedExit, type SetupGuideWayThere, SetupProgressCard, type SetupProgressCardProps, type SetupProgressStep, SignalIcon, Skeleton, SkeletonCircle, type SkeletonCircleProps, type SkeletonProps, SkeletonStyles, SkeletonText, type SkeletonTextProps, SlidePanel, SlidePanelBody, SlidePanelClose, SlidePanelFooter, SlidePanelHeader, type SlidePanelProps, type SocialLinks, SocialLinksInput, type SocialLinksInputProps, SpendPanel, type SpendPanelProps, Spinner, type SpinnerProps, SplitHandle, type SplitHandleProps, StatCard, type StatCardProps, StepScreenshot, type StepScreenshotProps, StreakIcon, type StructuredAddress, type SurveyInputType, type SurveyQuestion, SurveyStepCard, type SurveyStepCardProps, Switch, TRACK_ICONS, TRACK_ILLUSTRATIONS, Table, type TableProps, type TagItem, TagSelector, type TagSelectorProps, type TaskActionType, type TaskTemperature, TeamActivityIcon, type TeamCopy, type TeamCopyOverride, TeamDawnIcon, type TeamMember, TeamMemberCard, type TeamMemberCardProps, TeamPipelineIcon, type TeamRole, TeamRoster, type TeamRosterProps, type TeamRosterVariant, TendingIcon, Textarea, type TextareaProps, TimelineIcon, Toast, type ToastData, type ToastPosition, type ToastProps, ToastProvider, type ToastVariant, type ToasterProps, TodaySchedule, type TodayScheduleProps, TrackCardIllustration, type TrackCardIllustrationProps, type TrackIconProps, type TrackIllustrationDef, TrialCountdownBanner, type TrialCountdownBannerProps, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, TrialStartModal, type TrialStartModalProps, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, TrophyIcon, type UnderlineTab, UnderlineTabBar, type UnderlineTabBarProps, UpgradeMenuItem, type UpgradeMenuItemProps, UrlInput, type UrlInputProps, VideoSlot, type VideoSlotProps, VoiceCorpusInput, type VoiceCorpusInputProps, type VoiceCorpusSample, WasThisHelpful, type WasThisHelpfulProps, WeeklyChallengeIcon, WelcomeMatIcon, type WizardAutosaveStatus, WizardShell, type WizardShellProps, type WizardStep, countWords, useToast };
+interface HelpSearchProps {
+    /** help-content's `createHelpSearch(bundle)`. Its result carries why it is empty (`reason`). */
+    search: (query: string) => HelpSearchHit[];
+    /** The person chose a result. */
+    onPick: (slug: string) => void;
+    /** The topic's name under each result. Unknown → no topic line. */
+    topicTitle: (key: string) => string | null | undefined;
+    /** A search that found nothing (see above). */
+    onZeroResults?: (query: string, meta: HelpEventMeta) => void;
+    /** "Try:" chips under the box (M1). */
+    suggestions?: string[];
+    /** "popup" (default, M1) or "inline" (M3). */
+    layout?: "popup" | "inline";
+    /** Called as the words in the box change (HelpTab hides its list while a search shows). */
+    onQueryChange?: (query: string) => void;
+    /** Where the results heading/listbox are labelled (inline layout). */
+    copy?: Partial<HelpSearchCopy>;
+    className?: string;
+    /** The search box, for an app (or HelpTab) that moves focus to it. */
+    inputRef?: React.Ref<HTMLInputElement>;
+}
+declare function HelpSearch({ search, onPick, topicTitle, onZeroResults, suggestions, layout, onQueryChange, copy: copyIn, className, inputRef, }: HelpSearchProps): react_jsx_runtime.JSX.Element;
+declare namespace HelpSearch {
+    var displayName: string;
+}
+
+interface HelpCenterHomeProps {
+    bundle: Pick<HelpBundle, "names" | "topics" | "articles" | "glossary">;
+    /** help-content's `createHelpSearch(bundle)`. */
+    search: (query: string) => HelpSearchHit[];
+    /** The app's Setup Guide steps for the reader's plan (R-14 D-10). Absent: no "Start here". */
+    startHere?: HelpStartHere;
+    /** Slugs from the help Worker's stats (R-13), most viewed first. null/absent (or unreadable): no "Popular this week". */
+    popular?: string[] | null;
+    articleHref: (slug: string) => string;
+    /** "Message us" under "Still stuck?": the app opens its bubble's composer. */
+    onMessageUs: () => void;
+    footer: HelpFooterInfo;
+    /** A search result was chosen. Omitted: the browser goes to `articleHref(slug)`. */
+    onOpenArticle?: (slug: string) => void;
+    /** The zero-result event (HelpSearch). */
+    onZeroResults?: (query: string, meta: HelpEventMeta) => void;
+    /** "Try:" chips under the search (M1: "website rates", "signature", "change my plan"). */
+    suggestions?: string[];
+    /** A topic's own page, for "All articles". Omitted: "All articles" opens the full list in the card. */
+    topicHref?: (topicKey: string) => string;
+    /** For the footer's age; default `Date.now`. */
+    now?: () => number;
+    copy?: Partial<HelpCenterHomeCopy>;
+    searchCopy?: Partial<HelpSearchCopy>;
+    className?: string;
+}
+declare function HelpCenterHome(props: HelpCenterHomeProps): react_jsx_runtime.JSX.Element;
+declare namespace HelpCenterHome {
+    var displayName: string;
+}
+
+interface HelpTabProps {
+    api: HelpBubbleTabApi;
+    /** "Help for this page": `articlesForPath(bundle, pathname)`. */
+    articles: HelpArticle$1[];
+    /** Every article (search results and `openSlug` open from here). */
+    allArticles: HelpArticle$1[];
+    images: HelpBundle["images"];
+    glossary: HelpGlossaryTerm[];
+    plans: HelpPlan[];
+    userPlanKeys: string[] | null;
+    /** HelpArticle's plan line link. */
+    seePlansHref: string;
+    search: (query: string) => HelpSearchHit[];
+    /** The full article page (the panel's two ↗ links). */
+    fullPageHref: (slug: string) => string;
+    /** "Browse the Help Center ↗". */
+    centerHref: string;
+    /** Topic names under the list items and results. */
+    topics?: HelpTopic[];
+    /** The person opened an article here (a list item or a search result). */
+    onArticleOpen?: (slug: string) => void;
+    /** "Still need help? Message us" on an open article: called before the composer opens (R-6). */
+    onHandoff: (article: HelpArticleRef) => void;
+    /** Controlled open article (R-14 D-6). Omitted: uncontrolled. */
+    openSlug?: string | null;
+    onOpenSlugChange?: (slug: string | null) => void;
+    /** R-19: "Take me there" on a step with `goTo`. */
+    onGoTo?: (goTo: HelpGoTo, step: HelpGoToStep) => void;
+    /** The zero-result event (HelpSearch, surface "bubble"). */
+    onZeroResults?: (query: string, meta: HelpEventMeta) => void;
+    copy?: Partial<HelpTabCopy>;
+    searchCopy?: Partial<HelpSearchCopy>;
+    articleCopy?: Partial<HelpArticleCopy>;
+    quickAnswerCopy?: Partial<QuickAnswerCopy>;
+    planBadgeCopy?: Partial<PlanBadgeCopy>;
+    stepCopy?: Partial<StepScreenshotCopy>;
+    videoCopy?: Partial<VideoSlotCopy>;
+    glossaryCopy?: Partial<GlossaryTermCopy>;
+    className?: string;
+}
+declare function HelpTab(props: HelpTabProps): react_jsx_runtime.JSX.Element;
+declare namespace HelpTab {
+    var displayName: string;
+}
+
+interface WayThereProps {
+    /** The app's `data-guide` key to point at (HelpGoTo.guide). null or empty: nothing is shown. */
+    guide: string | null;
+    /** The note's first line, e.g. the step's title (HelpArticle `onGoTo`'s second argument). */
+    title: string;
+    /** More words under the title. */
+    tip?: string;
+    /** The reader pressed Escape. The app clears `guide`. */
+    onDismiss?: () => void;
+    /** The key wasn't on the page within `findForMs`. Called once per key. */
+    onMissing?: (guide: string) => void;
+    /** Default 4000. */
+    findForMs?: number;
+    copy?: Partial<WayThereCopy>;
+}
+declare function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs, copy: copyIn }: WayThereProps): React.ReactPortal | null;
+declare namespace WayThere {
+    var displayName: string;
+}
+
+export { APP_ICONS, APP_ILLUSTRATIONS, AccountabilityTrackerIcon, ActionsIcon, AddressAutocomplete, type AddressAutocompleteProps, type AgentRole, AppCard, AppCardIllustration, type AppCardIllustrationProps, type AppCardProps, AppGridIcon, AppHeader, AppHeaderAction, type AppHeaderActionProps, AppHeaderDivider, type AppHeaderProps, type AppIllustrationDef, AppShell, type AppShellProps, AtlasIcon, AudioPlayerCard, type AudioPlayerCardProps, Avatar, AvatarFallback, AvatarImage, Badge, type BadgeProps, type BadgeVariant, BehavioralTag, type BehavioralTagProps, BrainIcon, BrandColorPicker, type BrandColorPickerProps, type BrandColors, BroadcastIcon, BudgetIcon, type BuilderSaveStatus, BuilderTopCard, type BuilderTopCardItem, type BuilderTopCardLabels, type BuilderTopCardProps, Button, type ButtonProps, ButtonSpinner, Card, CardContent, CardDescription, CardFooter, CardHeader, CardIllustration, type CardIllustrationProps, CardLoader, type CardProps, CardTitle, CardTooltip, CardTooltipIcon, type CardTooltipIconProps, type CardTooltipProps, type CategoryApp, CategorySection, type CategorySectionProps, CelebrationIcon, Checkbox, ClosingIcon, type Column, CompassIcon, ConcentricCircles, ConversionScore, type ConversionScoreProps, CreditScoreIcon, CrossHatch, CurrencyInput, type CurrencyInputProps, DASHBOARD_ICONS, DASHBOARD_ILLUSTRATIONS, DailyExerciseIcon, DashboardCardIllustration, type DashboardCardIllustrationProps, type DashboardIllustrationDef, type DashboardNavGroup, type DashboardNavItem, DashboardShell, type DashboardShellProps, DateInput, type DateInputProps, DawnIcon, DecisionExplanationCard, type DecisionExplanationCardProps, type DecisionFactor, DialButton, type DialButtonProps, type DialPath, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, DialogTrigger, DiamondGrid, DocsIcon, DotGrid, DownPaymentIcon, DragHint, type DragHintProps, DreamHomeIcon, DropdownMenu, DropdownMenuContent, type DropdownMenuContentProps, DropdownMenuGroup, DropdownMenuItem, type DropdownMenuItemProps, DropdownMenuLabel, type DropdownMenuLabelProps, DropdownMenuPortal, DropdownMenuSeparator, type DropdownMenuSeparatorProps, DropdownMenuTrigger, type DropdownMenuTriggerProps, DrumbeatIcon, DtiIcon, EmailInput, type EmailInputProps, EmptyState, type EmptyStateAction, type EmptyStateLinkProps, type EmptyStateProps, ErrorBanner, type ErrorBannerProps, type FactorVariant, type FeatureIllustrationKey, FinishLineIcon, FlowIcon, FollowupIcon, FunnelIcon, GlossaryTerm, type GlossaryTermProps, HRAssessmentsIcon, HSProgressIcon, HarvestHomeIcon, HarvestIcon, HearthIcon, HelpArticle, type HelpArticleProps, HelpBubble, type HelpBubbleInitialDraft, type HelpBubbleProps, type HelpBubbleSent, type HelpBubbleTab, type HelpBubbleTabApi, HelpCenterHome, type HelpCenterHomeProps, HelpSearch, type HelpSearchProps, HelpTab, type HelpTabProps, HelpUnavailable, type HelpUnavailableProps, HeroActionCard, type HeroActionCardProps, type HeroActionTask, HomeReadyIcon, HomeScoutIcon, HomeStretchIcon, type IllustrationKey, type ImageCropFacts, type ImageCropNormalise, type ImageCropOutput, type ImageCropType, ImageCropUpload, type ImageCropUploadLabels, type ImageCropUploadMessages, type ImageCropUploadProps, type ImageCropUploadResult, InlineLoading, Input, type InputProps, InsightCard, type InsightCardProps, Label, LeadCaptureFormsIcon, LeadPoolIcon, LoadingOverlay, LoanVolumeIcon, LockedBadge, type LockedBadgeProps, type LockedBadgeSize, LockedFeatureBanner, type LockedFeatureBannerProps, type LockedFeatureBannerVariant, LockedFeatureDialog, type LockedFeatureDialogProps, type LockedLearnMore, type LockedOnEvent, type LockedPrimaryAction, MailboxIcon, MarketIntelIcon, MiniKanban, type MiniKanbanColumn, type MiniKanbanItem, type MiniKanbanProps, MortgageTermsIcon, type MultiFeedbackOption, type MultiFeedbackVariant, MultiFeedbackWidget, type MultiFeedbackWidgetProps, MyPipelineIcon, NeighborhoodIcon, type NewsItem, NewsRow, type NewsRowProps, type NewsTagType, NewsletterStudioIcon, OpenHouseHubIcon, OpenHouseIcon, OrbitalRings, OvenIcon, PATTERNS, PREVIEW_BLOCKED_HINT_MS, PageContainer, type PageContainerProps, PageLoader, Pagination, type PaginationProps, PathfinderIcon, PercentInput, type PercentInputProps, PhoneInput, type PhoneInputProps, type PipelineData, PipelineThermometer, type PipelineThermometerProps, PlanBadge, type PlanBadgeProps, type PlatformIllustrationKey, Popover, PopoverAnchor, PopoverClose, PopoverContent, type PopoverContentProps, PopoverTrigger, type PopoverTriggerProps, PreApprovalIcon, PreQualIcon, PreviewFrame, type PreviewFrameMode, type PreviewFrameProps, Progress, type ProgressProps, type ProgressSegment, PulseIcon, QuickAnswer, type QuickAnswerProps, type QuickStat, RadialBurst, RateAlertIcon, RelloUpsellNudge, type RelloUpsellNudgeProps, RoutingIcon, SavingsIcon, type ScheduleItem, ScreenshotLightbox, type ScreenshotLightboxProps, SegmentedProgress, type SegmentedProgressProps, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectScrollDownButton, SelectScrollUpButton, SelectSeparator, SelectTrigger, SelectValue, SelfPacedIcon, SessionRetryBanner, type SessionRetryBannerProps, SetupGuide, type SetupGuideCloseEarly, type SetupGuideCloseEarlyInfo, type SetupGuideCloseInfo, SetupGuideLayout, type SetupGuideLayoutProps, type SetupGuideProps, type SetupGuideReopenedExit, type SetupGuideWayThere, SetupProgressCard, type SetupProgressCardProps, type SetupProgressStep, SignalIcon, Skeleton, SkeletonCircle, type SkeletonCircleProps, type SkeletonProps, SkeletonStyles, SkeletonText, type SkeletonTextProps, SlidePanel, SlidePanelBody, SlidePanelClose, SlidePanelFooter, SlidePanelHeader, type SlidePanelProps, type SocialLinks, SocialLinksInput, type SocialLinksInputProps, SpendPanel, type SpendPanelProps, Spinner, type SpinnerProps, SplitHandle, type SplitHandleProps, StatCard, type StatCardProps, StepScreenshot, type StepScreenshotProps, StreakIcon, type StructuredAddress, type SurveyInputType, type SurveyQuestion, SurveyStepCard, type SurveyStepCardProps, Switch, TRACK_ICONS, TRACK_ILLUSTRATIONS, Table, type TableProps, type TagItem, TagSelector, type TagSelectorProps, type TaskActionType, type TaskTemperature, TeamActivityIcon, type TeamCopy, type TeamCopyOverride, TeamDawnIcon, type TeamMember, TeamMemberCard, type TeamMemberCardProps, TeamPipelineIcon, type TeamRole, TeamRoster, type TeamRosterProps, type TeamRosterVariant, TendingIcon, Textarea, type TextareaProps, TimelineIcon, Toast, type ToastData, type ToastPosition, type ToastProps, ToastProvider, type ToastVariant, type ToasterProps, TodaySchedule, type TodayScheduleProps, TrackCardIllustration, type TrackCardIllustrationProps, type TrackIconProps, type TrackIllustrationDef, TrialCountdownBanner, type TrialCountdownBannerProps, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, TrialStartModal, type TrialStartModalProps, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, TrophyIcon, type UnderlineTab, UnderlineTabBar, type UnderlineTabBarProps, UpgradeMenuItem, type UpgradeMenuItemProps, UrlInput, type UrlInputProps, VideoSlot, type VideoSlotProps, VoiceCorpusInput, type VoiceCorpusInputProps, type VoiceCorpusSample, WasThisHelpful, type WasThisHelpfulProps, WayThere, type WayThereProps, WeeklyChallengeIcon, WelcomeMatIcon, type WizardAutosaveStatus, WizardShell, type WizardShellProps, type WizardStep, countWords, useToast };

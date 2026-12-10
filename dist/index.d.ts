@@ -2,7 +2,7 @@ import { ClassValue } from 'clsx';
 import * as class_variance_authority_types from 'class-variance-authority/types';
 import { VariantProps } from 'class-variance-authority';
 import { AppSlug } from '@rello-platform/slugs';
-import { HelpGoTo, HelpBlock, HelpGlossaryTerm, HelpPlan, HelpInline, HelpMarker } from '@rello-platform/help-content';
+import { HelpGoTo, HelpBlock, HelpGlossaryTerm, HelpPlan, HelpInline, HelpMarker, HelpArticle, HelpSearchHit } from '@rello-platform/help-content';
 
 declare function cn(...inputs: ClassValue[]): string;
 
@@ -852,6 +852,136 @@ interface HelpMarkerBox {
 declare function helpMarkerBox(m: HelpMarker | null | undefined): HelpMarkerBox | null;
 
 /**
+ * Help Center home, search, the bubble's Help tab and the way there: the pure contract (v2.66.0, HELP PAGES P-7;
+ * SPEC-HELP-CENTER-PLATFORM-261209 §4.5, KA rulings R-13, R-14 D-6/D-10, R-15, R-19, R-34).
+ *
+ * Root entry (server-safe): no React, no DOM, no env. The components that use these live in `/client` (HelpSearch,
+ * HelpCenterHome, HelpTab, WayThere). The help types come from `@rello-platform/help-content` with `import type`
+ * (never redeclared).
+ *
+ * Every word a person reads is a copy key with a default below, so each app can set its own words. No brand word is
+ * typed here (R-15): the app name and the support name and address come in through the bundle's `names`.
+ */
+
+/**
+ * What every help callback that reports something to the app carries (a "Was this helpful?" answer, a note, a search
+ * that found nothing): an id this package minted for that one tap. The app sends it as the event's `clientEventId`, so
+ * a re-send of the same tap is written once (PFP U-6: one row per id; a replay writes nothing new).
+ */
+interface HelpEventMeta {
+    clientEventId: string;
+}
+/** The shape every app's help event store accepts (R-34; PFP `HELP_EVENT_CLIENT_ID`). */
+declare const HELP_CLIENT_EVENT_ID_PATTERN: RegExp;
+/**
+ * A new event id: `crypto.randomUUID()` (36 characters, dashes kept) where the browser has it, else 32 hex characters
+ * from `crypto.getRandomValues`, else (no Web Crypto at all) the time and `Math.random` in base 36. Every branch
+ * matches `HELP_CLIENT_EVENT_ID_PATTERN`. It is a once-only key for one tap, not a secret.
+ */
+declare function mintHelpClientEventId(): string;
+/** The step a "Take me there" press came from (HelpArticle `onGoTo`'s second argument, v2.66.0): for the way-there note. */
+interface HelpGoToStep {
+    title: string;
+    stepNumber: number;
+}
+interface HelpSearchCopy {
+    /** The search box's label (read by screen readers). */
+    label: string;
+    placeholder: string;
+    /** Before the suggestion chips (M1 "Try:"). */
+    tryLabel: string;
+    /** Above the results when they show in place (the bubble, M3 "Results"). */
+    resultsHeading: string;
+    /** How many results, for the live region. */
+    resultsCount: (n: number) => string;
+    /** A search that found nothing (M3). */
+    zeroResults: (query: string) => string;
+    /** The search index couldn't be read: not the same as finding nothing (R-4). */
+    unavailable: string;
+}
+interface HelpCenterHomeCopy {
+    title: string;
+    subtitle: (appName: string) => string;
+    startHereTitle: string;
+    yourPlan: (planName: string) => string;
+    /** Before "N of M steps done." The approved M1 sentence is PathfinderPro's own; the default is any app's. */
+    startHereIntro: string;
+    stepsDone: (done: number, total: number) => string;
+    /** Read after a finished step's words (screen readers). */
+    stepDone: string;
+    readFullGuide: string;
+    popularTitle: string;
+    topicsTitle: string;
+    allArticles: string;
+    fewerArticles: string;
+    recentTitle: string;
+    updated: (date: string) => string;
+    wordsTitle: string;
+    stuckTitle: string;
+    stuckText: (supportName: string) => string;
+    writeTo: string;
+    messageUs: string;
+    /** R-3: "Help content <sha7> · updated <age>". */
+    footer: (sha7: string, age: string | null) => string;
+    /** R-3: added when the last refresh failed and an older copy is showing. */
+    footerStale: string;
+    /** "updated <age>": the age words. */
+    age: (minutes: number) => string;
+}
+interface HelpTabCopy {
+    listHeading: string;
+    browse: string;
+    opensInNewTab: string;
+    messageUs: string;
+    /** The line put in the composer on a hand-off (M3). */
+    handoff: (title: string) => string;
+    searchLabel: string;
+    searchPlaceholder: string;
+}
+interface WayThereCopy {
+    scrollUp: string;
+    scrollDown: string;
+    /** The note's name for screen readers. */
+    noteLabel: (title: string) => string;
+}
+declare const HELP_SEARCH_DEFAULT_COPY: HelpSearchCopy;
+declare const HELP_CENTER_HOME_DEFAULT_COPY: HelpCenterHomeCopy;
+declare const HELP_TAB_DEFAULT_COPY: HelpTabCopy;
+/** The Setup Guide's own cue (R-19 amended: reused, never a second copy). SetupGuide and WayThere both read it here. */
+declare const WAY_THERE_DEFAULT_COPY: WayThereCopy;
+/** The shortest query help-content searches (counted in characters, so one emoji is one). */
+declare const HELP_SEARCH_MIN_CHARS = 2;
+/** Whether a query is long enough to be searched at all (help-content's "too-short" rule). */
+declare function helpSearchCanRun(query: unknown): boolean;
+/**
+ * The query as a zero-result event records it (HelpSearchMissEvent.query): trimmed, lowercased, at most 100
+ * characters. Also what makes two queries "the same" for the once-per-distinct-query rule.
+ */
+declare function helpSearchQueryKey(query: unknown): string;
+/** Why a search returned what it did, read from help-content's result. A plain array (no reason) is "unknown". */
+declare function helpSearchReason(result: unknown): "ok" | "no-match" | "too-short" | "unavailable" | "unknown";
+/** A title split into plain and matched pieces, for wrapping the matched words in `<mark>`. */
+declare function helpHighlight(text: unknown, terms: readonly unknown[] | null | undefined): {
+    text: string;
+    mark: boolean;
+}[];
+/** Keeps only well-formed hits (a slug and a title), at most 8. */
+declare function readHelpHits(result: unknown): HelpSearchHit[];
+/** The first 7 characters of a commit, or null when it isn't one. */
+declare function helpSha7(commit: unknown): string | null;
+/** Whole minutes from `iso` to `now` (never negative), or null when `iso` isn't a date. */
+declare function helpAgeMinutes(iso: unknown, now: number): number | null;
+/** "Dec 9" (UTC), as M1's "Updated Dec 9"; null when not a date. */
+declare function formatHelpShortDate(iso: unknown): string | null;
+/** The `n` most recently updated articles, newest first (an unreadable date sorts last). */
+declare function helpRecentArticles(articles: readonly unknown[] | null | undefined, n?: number): HelpArticle[];
+/**
+ * "Popular this week" (R-13): the stats' slugs that are in the bundle, in their order, at most `n`. `null`, absent or
+ * not a list → null (the section is left out). Never filled with anything the stats didn't name.
+ */
+declare function helpPopularArticles(popular: unknown, articles: readonly unknown[] | null | undefined, n?: number): HelpArticle[] | null;
+
+/**
  * S-33 (2701) — the pure rules behind `<SplitHandle>` (client entry): the bounds of a two-column split and the clamp.
  * Server-safe: an app can clamp a remembered split (localStorage, a saved preference) before its first render.
  *
@@ -883,4 +1013,4 @@ declare function resolveSplitBounds(input?: SplitBoundsInput): SplitBounds;
 /** `value` held inside the bounds; a non-finite value (NaN, a missing saved split) → the default. */
 declare function clampSplitValue(value: unknown, input?: SplitBoundsInput): number;
 
-export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, GLOSSARY_TERM_DEFAULT_COPY, type GlossaryTermCopy, HELP_ARTICLE_DEFAULT_COPY, HELP_BUBBLE_CODES, HELP_BUBBLE_COMPOSER_TAB_ID, HELP_BUBBLE_DEFAULT_COPY, HELP_BUBBLE_SCREENSHOT_ACCEPT, HELP_BUBBLE_SCREENSHOT_MAX_BYTES, HELP_BUBBLE_SEND_TIMEOUT_MS, HELP_NOTE_MAX_CHARS, HELP_UNAVAILABLE_DEFAULT_COPY, type HelpArticleCopy, type HelpBubbleCategory, type HelpBubbleCode, type HelpBubbleComposerTabPosition, type HelpBubbleContext, type HelpBubbleCopy, type HelpBubbleCornerInput, type HelpBubbleCornerOccupant, type HelpBubbleCornerPlacement, type HelpBubbleDraft, type HelpBubbleFailure, type HelpBubbleInitialDraft, type HelpBubbleScreenshotResult, type HelpBubbleSendOptions, type HelpBubbleSendResult, type HelpBubbleSent, type HelpBubbleSentWords, type HelpMarkerBox, type HelpNoteResult, type HelpPlanReading, type HelpPlanStatus, type HelpStepEntry, type HelpUnavailableCopy, type IllustrationKey, PLAN_BADGE_DEFAULT_COPY, type PipelineData, type PlanBadgeCopy, type PlatformIllustrationKey, QUICK_ANSWER_DEFAULT_COPY, type QuickAnswerCopy, SETUP_GUIDE_STATE_INITIAL, SPLIT_HANDLE_DEFAULTS, STAGES, STAGE_COLORS, STAGE_LABELS, STEP_SCREENSHOT_DEFAULT_COPY, type SetupDone, type SetupGuideMissing, type SetupGuideState, type SetupGuideStep, type SplitBounds, type SplitBoundsInput, type StepScreenshotCopy, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, VIDEO_SLOT_DEFAULT_COPY, type VideoSlotCopy, WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY, type WasThisHelpfulNoteCopy, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, clampSplitValue, cn, collectHelpSteps, digitsOnly, findHelpGlossaryTerm, formatCopy, formatCurrencyDisplay, formatDateDigits, formatHelpUpdated, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, helpAndList, helpArticlePlans, helpBubbleCornerPlacement, helpBubbleFailure, helpBubbleScreenshotProblem, helpInlineText, helpMarkerBox, helpOrList, helpReadMinutes, helpStepAnchorId, helpSupportEmail, hexAlphaToPercent, isoDateToUs, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, readHelpGoTo, readHelpPlans, renderUpsellCopy, resolveHelpBubbleCopy, resolveHelpCopy, resolveSplitBounds, safeHelpHref, sanitizeDecimal, setupMissingItems, usPhoneToE164 };
+export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, GLOSSARY_TERM_DEFAULT_COPY, type GlossaryTermCopy, HELP_ARTICLE_DEFAULT_COPY, HELP_BUBBLE_CODES, HELP_BUBBLE_COMPOSER_TAB_ID, HELP_BUBBLE_DEFAULT_COPY, HELP_BUBBLE_SCREENSHOT_ACCEPT, HELP_BUBBLE_SCREENSHOT_MAX_BYTES, HELP_BUBBLE_SEND_TIMEOUT_MS, HELP_CENTER_HOME_DEFAULT_COPY, HELP_CLIENT_EVENT_ID_PATTERN, HELP_NOTE_MAX_CHARS, HELP_SEARCH_DEFAULT_COPY, HELP_SEARCH_MIN_CHARS, HELP_TAB_DEFAULT_COPY, HELP_UNAVAILABLE_DEFAULT_COPY, type HelpArticleCopy, type HelpBubbleCategory, type HelpBubbleCode, type HelpBubbleComposerTabPosition, type HelpBubbleContext, type HelpBubbleCopy, type HelpBubbleCornerInput, type HelpBubbleCornerOccupant, type HelpBubbleCornerPlacement, type HelpBubbleDraft, type HelpBubbleFailure, type HelpBubbleInitialDraft, type HelpBubbleScreenshotResult, type HelpBubbleSendOptions, type HelpBubbleSendResult, type HelpBubbleSent, type HelpBubbleSentWords, type HelpCenterHomeCopy, type HelpEventMeta, type HelpGoToStep, type HelpMarkerBox, type HelpNoteResult, type HelpPlanReading, type HelpPlanStatus, type HelpSearchCopy, type HelpStepEntry, type HelpTabCopy, type HelpUnavailableCopy, type IllustrationKey, PLAN_BADGE_DEFAULT_COPY, type PipelineData, type PlanBadgeCopy, type PlatformIllustrationKey, QUICK_ANSWER_DEFAULT_COPY, type QuickAnswerCopy, SETUP_GUIDE_STATE_INITIAL, SPLIT_HANDLE_DEFAULTS, STAGES, STAGE_COLORS, STAGE_LABELS, STEP_SCREENSHOT_DEFAULT_COPY, type SetupDone, type SetupGuideMissing, type SetupGuideState, type SetupGuideStep, type SplitBounds, type SplitBoundsInput, type StepScreenshotCopy, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, VIDEO_SLOT_DEFAULT_COPY, type VideoSlotCopy, WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY, WAY_THERE_DEFAULT_COPY, type WasThisHelpfulNoteCopy, type WayThereCopy, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, clampSplitValue, cn, collectHelpSteps, digitsOnly, findHelpGlossaryTerm, formatCopy, formatCurrencyDisplay, formatDateDigits, formatHelpShortDate, formatHelpUpdated, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, helpAgeMinutes, helpAndList, helpArticlePlans, helpBubbleCornerPlacement, helpBubbleFailure, helpBubbleScreenshotProblem, helpHighlight, helpInlineText, helpMarkerBox, helpOrList, helpPopularArticles, helpReadMinutes, helpRecentArticles, helpSearchCanRun, helpSearchQueryKey, helpSearchReason, helpSha7, helpStepAnchorId, helpSupportEmail, hexAlphaToPercent, isoDateToUs, mintHelpClientEventId, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, readHelpGoTo, readHelpHits, readHelpPlans, renderUpsellCopy, resolveHelpBubbleCopy, resolveHelpCopy, resolveSplitBounds, safeHelpHref, sanitizeDecimal, setupMissingItems, usPhoneToE164 };

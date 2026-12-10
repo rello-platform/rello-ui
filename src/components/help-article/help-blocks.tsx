@@ -3,6 +3,7 @@
 import * as React from "react";
 import type { HelpBlock, HelpBundle, HelpCalloutKind, HelpGoTo, HelpStep } from "@rello-platform/help-content";
 import { helpStepAnchorId, readHelpGoTo, type HelpArticleCopy, type StepScreenshotCopy } from "../../lib/help-article";
+import type { HelpGoToStep } from "../../lib/help-home";
 import { StepScreenshot } from "../step-screenshot/StepScreenshot";
 import { HelpPicture, usableHelpPicture } from "../step-screenshot/help-picture";
 import { HelpHeading } from "./help-heading";
@@ -29,7 +30,8 @@ export interface HelpBlocksSettings {
   idPrefix: string;
   copy: Pick<HelpArticleCopy, "takeMeThere" | "calloutBeforeYouStart" | "calloutGoodToKnow" | "calloutTip" | "calloutTroubleshooting">;
   stepCopy?: Partial<StepScreenshotCopy>;
-  onGoTo?: (goTo: HelpGoTo) => void;
+  /** v2.66.0: the second argument names the step, for the way-there note (WayThere). */
+  onGoTo?: (goTo: HelpGoTo, step: HelpGoToStep) => void;
   /** Each step's number in reading order (`numberHelpSteps`), so several steps blocks count on. */
   stepNumbers: ReadonlyMap<HelpStep, number>;
 }
@@ -240,7 +242,7 @@ function HelpSteps({ items, settings: s }: { items: readonly HelpStep[]; setting
                 className="rha-btn rha-btn--primary rha-go"
                 onClick={() => {
                   try {
-                    s.onGoTo?.(goTo);
+                    s.onGoTo?.(goTo, { title: st.title, stepNumber: n });
                   } catch (err) {
                     console.error("[rello-ui.help-article] onGoTo threw", { goTo, err });
                   }

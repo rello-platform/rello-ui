@@ -3,6 +3,7 @@
 import * as React from "react";
 import { cn } from "../../lib/cn";
 import type { HelpNoteResult, WasThisHelpfulNoteCopy } from "../../lib/help-article";
+import type { HelpEventMeta } from "../../lib/help-home";
 import { HelpFeedback } from "./help-feedback";
 
 /*
@@ -14,14 +15,19 @@ import { HelpFeedback } from "./help-feedback";
  */
 
 export interface WasThisHelpfulProps extends React.HTMLAttributes<HTMLDivElement> {
-  onFeedback: (helpful: boolean) => void;
+  /**
+   * The answer. v2.66.0 (R-34): with `onNote` (the help version) the second argument carries the answer's
+   * `clientEventId`, minted here; without `onNote` it is never passed (that version is unchanged).
+   */
+  onFeedback: (helpful: boolean, meta?: HelpEventMeta) => void;
   label?: string;
   variant?: "default" | "compact" | "inline";
   /**
-   * v2.65.0: after "No", ask "What were you looking for?" and send the note with this. Resolve `{ ok: true }` when it
+   * v2.65.0: after "No", ask "What were you looking for?" and send the note with this. v2.66.0: `meta.clientEventId` is
+   * the note's own event id (a Retry of the same words keeps it). Resolve `{ ok: true }` when it
    * is saved, `{ ok: false, error }` (words the person can read) when it isn't. Omitted: behaves exactly as v2.64.0.
    */
-  onNote?: (note: string) => Promise<HelpNoteResult>;
+  onNote?: (note: string, meta: HelpEventMeta) => Promise<HelpNoteResult>;
   /** v2.65.0: the words of the `onNote` version. */
   noteCopy?: Partial<WasThisHelpfulNoteCopy>;
 }
