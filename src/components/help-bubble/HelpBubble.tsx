@@ -124,7 +124,8 @@ export interface HelpBubbleProps {
    * v2.64.0: controlled tab (an app tab's id, or `HELP_BUBBLE_COMPOSER_TAB_ID`). Given (a string): the bubble shows this
    * tab and `initialTab` is not used. A tab click, an arrow press, the tab API's `selectTab` and `openComposer` each call
    * `onActiveTabChange(id)` and switch nothing on their own (`openComposer` still fills an empty composer). An id no tab
-   * has (an empty one included) shows the composer's tab, and a console.warn names it once. Omitted (or not a string):
+   * has (an empty one included) shows the composer's tab, and a console.warn names it once per mounted bubble (v2.65.0:
+   * an id coming back after a known one, or StrictMode's replay, doesn't warn again). Omitted (or not a string):
    * the bubble keeps its own tab, as before.
    */
   activeTab?: string;
@@ -339,8 +340,12 @@ function HelpBubbleSession({
   const requestedTab = tabControlled ? activeTabProp : activeTabSelf;
   const requestedKnown = requestedTab === COMPOSER_TAB || extraTabs.some((t) => t.id === requestedTab);
   const shownTab = requestedKnown ? requestedTab : COMPOSER_TAB;
+  /* v2.65.0 (HA-01): each unknown id is named once per mounted bubble. The ids already named live in a ref, so the id
+     coming back after a known one, or StrictMode replaying the effect, doesn't name it again. */
+  const warnedTabIds = React.useRef<Set<string>>(new Set());
   React.useEffect(() => {
-    if (tabControlled && !requestedKnown) {
+    if (tabControlled && !requestedKnown && !warnedTabIds.current.has(activeTabProp)) {
+      warnedTabIds.current.add(activeTabProp);
       console.warn("[rello-ui.help-bubble] activeTab: no tab has this id; showing the composer's tab", { id: activeTabProp });
     }
   }, [tabControlled, requestedKnown, activeTabProp]);

@@ -1,6 +1,6 @@
 {
   "name": "@rello-platform/ui",
-  "version": "2.64.0",
+  "version": "2.65.0",
   "description": "Shared UI component library for Rello applications",
   "type": "module",
   "main": "./dist/index.js",
@@ -71,6 +71,7 @@
     "@radix-ui/react-switch": "^1.2.6",
     "@radix-ui/react-tooltip": "^1.2.8",
     "@rello-platform/billing-client": "github:rello-platform/billing-client#v0.3.0",
+    "@rello-platform/help-content": "github:rello-platform/help-content#v0.2.0",
     "@rello-platform/slugs": "github:rello-platform/slugs#v0.14.0",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.0",

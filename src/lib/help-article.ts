@@ -1,0 +1,452 @@
+/**
+ * Help article components: the pure contract (v2.65.0, HELP PAGES P-6; SPEC-HELP-CENTER-PLATFORM-261209 §4.5).
+ *
+ * Root entry (server-safe): no React, no DOM, no env. The components that use these live in `/client`
+ * (QuickAnswer, PlanBadge, StepScreenshot + ScreenshotLightbox, VideoSlot, GlossaryTerm, WasThisHelpful's `onNote`,
+ * HelpArticle, HelpUnavailable).
+ *
+ * The help types themselves (HelpArticle, HelpImage, HelpPlan, …) are never redeclared here: they come from
+ * `@rello-platform/help-content` with `import type` (one source of truth, platform CLAUDE.md "Type discipline").
+ *
+ * Every word a person reads is a copy key with a default below, so each app can set its own words (R-15: no brand
+ * word is typed into any component; the support address and app name come in as props).
+ */
+import type { HelpBlock, HelpGlossaryTerm, HelpGoTo, HelpInline, HelpMarker, HelpPlan } from "@rello-platform/help-content";
+
+/* ─── Copy ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+export interface QuickAnswerCopy {
+  heading: string;
+  /** The screen-reader name of the click path list. */
+  pathLabel: string;
+}
+
+export interface PlanBadgeCopy {
+  /** The pill, always shown when the article names a plan (R-20 item 2): "Included in: Rates". */
+  includedIn: (planNames: string[]) => string;
+  /** R-20 item 2, the reader doesn't have the plan: "Part of the Rates plan." */
+  partOf: (planNames: string[]) => string;
+  /** R-20 item 2: "You're on Signature." Empty list (the reader has no plan): an empty string leaves it out. */
+  youreOn: (readerPlanNames: string[]) => string;
+  seePlans: string;
+}
+
+export interface StepScreenshotCopy {
+  /** The picture's button (M2): "Open the picture for step 1 full screen". */
+  openLabel: (stepNumber: number) => string;
+  zoomHint: string;
+  standIn: string;
+  dialogLabel: string;
+  close: string;
+}
+
+export interface VideoSlotCopy {
+  comingSoonTitle: string;
+  comingSoonBody: string;
+  /** The video's screen-reader name. */
+  videoLabel: (title: string) => string;
+  captionsLabel: string;
+  transcript: string;
+}
+
+export interface GlossaryTermCopy {
+  /** The popover's screen-reader name. */
+  dialogLabel: (term: string) => string;
+}
+
+/** WasThisHelpful's words when the app passes `onNote` (and HelpArticle's "Was this helpful?"). */
+export interface WasThisHelpfulNoteCopy {
+  yes: string;
+  no: string;
+  thanksYes: string;
+  /** After "No" when there is no note box (HelpArticle without `onNote`). */
+  thanksNo: string;
+  noteLabel: string;
+  notePlaceholder: string;
+  send: string;
+  sending: string;
+  thanksNote: string;
+  /** Shown when the app's `onNote` failed and gave no words of its own. */
+  sendFailed: string;
+  retry: string;
+}
+
+export interface HelpArticleCopy {
+  /** "4-minute read · Updated Dec 9, 2026"; `updated` is null when the date can't be read (that part is left out). */
+  meta: (readMinutes: number | null, updated: string | null) => string;
+  breadcrumbLabel: string;
+  toolsLabel: string;
+  onThisPage: string;
+  copyLink: string;
+  linkCopied: string;
+  /** Followed by the link itself, so the person can copy it by hand. */
+  copyFailed: string;
+  messageUs: string;
+  back: string;
+  openFullPage: string;
+  seeFullArticle: string;
+  opensInNewTab: string;
+  takeMeThere: string;
+  related: string;
+  feedbackHeading: string;
+  calloutBeforeYouStart: string;
+  calloutGoodToKnow: string;
+  calloutTip: string;
+  calloutTroubleshooting: string;
+}
+
+export interface HelpUnavailableCopy {
+  message: string;
+  retry: string;
+  retrying: string;
+  messageUs: string;
+}
+
+/** "A", "A or B", "A, B or C". */
+export function helpOrList(names: readonly string[]): string {
+  return joinList(names, "or");
+}
+
+/** "A", "A and B", "A, B and C". */
+export function helpAndList(names: readonly string[]): string {
+  return joinList(names, "and");
+}
+
+function joinList(names: readonly string[], word: string): string {
+  const list = names.filter((n) => typeof n === "string" && n.trim() !== "");
+  if (list.length <= 1) return list[0] ?? "";
+  return `${list.slice(0, -1).join(", ")} ${word} ${list[list.length - 1]}`;
+}
+
+export const QUICK_ANSWER_DEFAULT_COPY: QuickAnswerCopy = {
+  heading: "Quick answer",
+  pathLabel: "Path",
+};
+
+export const PLAN_BADGE_DEFAULT_COPY: PlanBadgeCopy = {
+  includedIn: (names) => `Included in: ${names.join(" · ")}`,
+  partOf: (names) => `Part of the ${helpOrList(names)} plan.`,
+  youreOn: (names) => (names.length === 0 ? "" : `You're on ${helpAndList(names)}.`),
+  seePlans: "See plans",
+};
+
+export const STEP_SCREENSHOT_DEFAULT_COPY: StepScreenshotCopy = {
+  openLabel: (n) => `Open the picture for step ${n} full screen`,
+  zoomHint: "Tap to enlarge",
+  standIn: "Stand-in",
+  dialogLabel: "Picture, full screen",
+  close: "Close picture",
+};
+
+export const VIDEO_SLOT_DEFAULT_COPY: VideoSlotCopy = {
+  comingSoonTitle: "Video coming soon",
+  comingSoonBody: "A short walk-through of these steps, with captions and a written transcript.",
+  videoLabel: (title) => `Video: ${title}`,
+  captionsLabel: "Captions",
+  transcript: "Read the transcript",
+};
+
+export const GLOSSARY_TERM_DEFAULT_COPY: GlossaryTermCopy = {
+  dialogLabel: (term) => term,
+};
+
+export const WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY: WasThisHelpfulNoteCopy = {
+  yes: "Yes",
+  no: "No",
+  thanksYes: "Thanks. Glad it helped.",
+  thanksNo: "Thanks for telling us.",
+  noteLabel: "What were you looking for?",
+  notePlaceholder: "",
+  send: "Send",
+  sending: "Sending…",
+  thanksNote: "Thanks. Your note goes to the team that writes these guides.",
+  sendFailed: "Your note didn't send.",
+  retry: "Retry",
+};
+
+export const HELP_ARTICLE_DEFAULT_COPY: HelpArticleCopy = {
+  meta: (minutes, updated) => {
+    const read = minutes === null ? "" : `${minutes}-minute read`;
+    const upd = updated === null ? "" : `Updated ${updated}`;
+    return [read, upd].filter(Boolean).join(" · ");
+  },
+  breadcrumbLabel: "Breadcrumb",
+  toolsLabel: "Article tools",
+  onThisPage: "On this page",
+  copyLink: "Copy link",
+  linkCopied: "Link copied.",
+  copyFailed: "Couldn't copy the link. Here it is:",
+  messageUs: "Still need help? Message us",
+  back: "Back",
+  openFullPage: "Open full page",
+  seeFullArticle: "See the full article, with large pictures",
+  opensInNewTab: "(opens in a new tab)",
+  takeMeThere: "Take me there",
+  related: "Related",
+  feedbackHeading: "Was this helpful?",
+  calloutBeforeYouStart: "Before you start",
+  calloutGoodToKnow: "Good to know",
+  calloutTip: "Pro tips",
+  calloutTroubleshooting: "Troubleshooting",
+};
+
+export const HELP_UNAVAILABLE_DEFAULT_COPY: HelpUnavailableCopy = {
+  message: "Help couldn't load right now.",
+  retry: "Try again",
+  retrying: "Trying again…",
+  messageUs: "Message us",
+};
+
+/**
+ * Merges an app's words over the defaults, key by key. A string override counts only when it has visible text; a
+ * function override only when it is a function. Anything else keeps the default, so a bad override never blanks a
+ * label. The same rule as `resolveHelpBubbleCopy`.
+ */
+export function resolveHelpCopy<T extends object>(defaults: T, overrides?: Partial<T> | null): T {
+  if (!overrides || typeof overrides !== "object") return defaults;
+  const out: Record<string, unknown> = { ...(defaults as Record<string, unknown>) };
+  for (const key of Object.keys(defaults)) {
+    const value: unknown = (overrides as Record<string, unknown>)[key];
+    const fallback: unknown = (defaults as Record<string, unknown>)[key];
+    if (typeof fallback === "function") {
+      if (typeof value === "function") out[key] = value;
+    } else if (typeof fallback === "string") {
+      // An empty default (a placeholder) may be set to any string; a non-empty one only to visible text.
+      if (typeof value === "string" && (fallback === "" || value.trim() !== "")) out[key] = value;
+    }
+  }
+  return out as T;
+}
+
+/* ─── "Was this helpful?" note ──────────────────────────────────────────────────────────────────────────────────── */
+
+/** The longest "What were you looking for?" note (HelpFeedbackEvent.note, ≤ 1000 characters). */
+export const HELP_NOTE_MAX_CHARS = 1000;
+
+/** What the app's `onNote` resolves: saved, or not saved with words the person can read. */
+export type HelpNoteResult = { ok: true } | { ok: false; error: string };
+
+/* ─── Plans (R-10, R-20 item 2) ────────────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * "included": the reader has one of the article's plans. "not-included": the reader's plans are known and none is
+ * the article's. "unknown": the app doesn't know the reader's plan (`null`), so nothing about it is said.
+ */
+export type HelpPlanStatus = "included" | "not-included" | "unknown";
+
+export interface HelpPlanReading {
+  status: HelpPlanStatus;
+  /** The article's plan names, in the order given; entries without a key and a name are left out. */
+  articlePlanNames: string[];
+  /**
+   * The reader's plan names, only when every one of the reader's keys has a name in the plan list; otherwise null
+   * (a plan we can't name is never guessed: R-20 item 2 leaves the line out). `[]` = the reader has no plan.
+   */
+  readerPlanNames: string[] | null;
+  /** Whether the "Part of the Rates plan. You're on Signature. See plans" line shows. */
+  showPlanLine: boolean;
+}
+
+function isPlan(p: unknown): p is HelpPlan {
+  return (
+    typeof p === "object" &&
+    p !== null &&
+    typeof (p as HelpPlan).key === "string" &&
+    (p as HelpPlan).key.trim() !== "" &&
+    typeof (p as HelpPlan).name === "string" &&
+    (p as HelpPlan).name.trim() !== ""
+  );
+}
+
+/**
+ * Reads the article's plans against the reader's. Decides nothing about access (R-5, R-10): the article always shows
+ * in full; this only picks the words. `allPlans` names the reader's plans (the bundle's `plans`); it defaults to the
+ * article's own plans.
+ */
+export function readHelpPlans(
+  articlePlans: readonly HelpPlan[] | null | undefined,
+  userPlanKeys: readonly string[] | null | undefined,
+  allPlans?: readonly HelpPlan[] | null,
+): HelpPlanReading {
+  const mine = Array.isArray(articlePlans) ? articlePlans.filter(isPlan) : [];
+  const articlePlanNames = mine.map((p) => p.name.trim());
+  if (!Array.isArray(userPlanKeys)) {
+    return { status: "unknown", articlePlanNames, readerPlanNames: null, showPlanLine: false };
+  }
+  const keys = userPlanKeys.filter((k): k is string => typeof k === "string" && k.trim() !== "");
+  if (keys.length !== userPlanKeys.length) {
+    // Something in the list we can't read: we don't know the reader's plan.
+    return { status: "unknown", articlePlanNames, readerPlanNames: null, showPlanLine: false };
+  }
+  const articleKeys = new Set(mine.map((p) => p.key));
+  if (keys.some((k) => articleKeys.has(k))) {
+    return { status: "included", articlePlanNames, readerPlanNames: namesFor(keys, allPlans, mine), showPlanLine: false };
+  }
+  const readerPlanNames = namesFor(keys, allPlans, mine);
+  return {
+    status: "not-included",
+    articlePlanNames,
+    readerPlanNames,
+    showPlanLine: articlePlanNames.length > 0 && readerPlanNames !== null,
+  };
+}
+
+function namesFor(keys: string[], allPlans: readonly HelpPlan[] | null | undefined, fallback: HelpPlan[]): string[] | null {
+  const list = (Array.isArray(allPlans) ? allPlans : fallback).filter(isPlan);
+  const byKey = new Map(list.map((p) => [p.key, p.name.trim()]));
+  const names: string[] = [];
+  for (const k of keys) {
+    const n = byKey.get(k);
+    if (n === undefined) return null;
+    if (!names.includes(n)) names.push(n);
+  }
+  return names;
+}
+
+/** The article's plan keys as plan entries, in the article's order; keys the plan list doesn't have are dropped. */
+export function helpArticlePlans(articlePlanKeys: readonly string[] | null | undefined, allPlans: readonly HelpPlan[] | null | undefined): HelpPlan[] {
+  if (!Array.isArray(articlePlanKeys) || !Array.isArray(allPlans)) return [];
+  const byKey = new Map(allPlans.filter(isPlan).map((p) => [p.key, p]));
+  const out: HelpPlan[] = [];
+  for (const k of articlePlanKeys) {
+    const p = typeof k === "string" ? byKey.get(k) : undefined;
+    if (p && !out.includes(p)) out.push(p);
+  }
+  return out;
+}
+
+/* ─── Steps, links, terms, markers ─────────────────────────────────────────────────────────────────────────────── */
+
+/** The anchor of step N on the full page ("On this page" links to it). */
+export function helpStepAnchorId(stepNumber: number): string {
+  return `help-step-${stepNumber}`;
+}
+
+export interface HelpStepEntry {
+  n: number;
+  title: string;
+  goTo: HelpGoTo | null;
+}
+
+/** Every step of the article's body, numbered in reading order (steps inside callouts and Q&A answers included). */
+export function collectHelpSteps(body: readonly HelpBlock[] | null | undefined): HelpStepEntry[] {
+  const out: HelpStepEntry[] = [];
+  const walk = (blocks: readonly HelpBlock[]) => {
+    for (const b of blocks) {
+      if (!b || typeof b !== "object") continue;
+      if (b.t === "steps" && Array.isArray(b.items)) {
+        for (const s of b.items) {
+          if (!s || typeof s.title !== "string") continue;
+          out.push({ n: out.length + 1, title: s.title, goTo: readHelpGoTo(s.goTo) });
+        }
+      } else if (b.t === "callout" && Array.isArray(b.c)) {
+        walk(b.c);
+      } else if (b.t === "qa" && Array.isArray(b.a)) {
+        walk(b.a);
+      }
+    }
+  };
+  if (Array.isArray(body)) walk(body);
+  return out;
+}
+
+/** A step's "Take me there" target, or null when it isn't a `{ path, guide }` of non-empty strings. */
+export function readHelpGoTo(goTo: unknown): HelpGoTo | null {
+  if (typeof goTo !== "object" || goTo === null) return null;
+  const { path, guide } = goTo as Partial<HelpGoTo>;
+  if (typeof path !== "string" || path.trim() === "" || typeof guide !== "string" || guide.trim() === "") return null;
+  return { path, guide };
+}
+
+/** The glossary entry for a term (its name or an alias), ignoring case and outer spaces; null when there is none. */
+export function findHelpGlossaryTerm(glossary: readonly HelpGlossaryTerm[] | null | undefined, name: string): HelpGlossaryTerm | null {
+  if (!Array.isArray(glossary) || typeof name !== "string") return null;
+  const want = name.trim().toLowerCase();
+  if (want === "") return null;
+  for (const g of glossary) {
+    if (!g || typeof g.term !== "string" || typeof g.meaning !== "string") continue;
+    if (g.term.trim().toLowerCase() === want) return g;
+  }
+  for (const g of glossary) {
+    if (!g || typeof g.term !== "string" || typeof g.meaning !== "string" || !Array.isArray(g.aliases)) continue;
+    if ((g.aliases as unknown[]).some((a) => typeof a === "string" && a.trim().toLowerCase() === want)) return g;
+  }
+  return null;
+}
+
+/** The plain words of inline content (for labels and hand-off lines). */
+export function helpInlineText(inlines: readonly HelpInline[] | null | undefined): string {
+  if (!Array.isArray(inlines)) return "";
+  return inlines
+    .map((n) => {
+      if (!n || typeof n !== "object") return "";
+      if (n.t === "text" || n.t === "code" || n.t === "ui") return typeof n.v === "string" ? n.v : "";
+      return "c" in n ? helpInlineText(n.c) : "";
+    })
+    .join("");
+}
+
+/**
+ * A link we will render: http(s), mailto, an in-app path ("/…", never "//…") or an in-page anchor ("#…"). Anything
+ * else (javascript:, data:, a protocol-relative URL, a non-string) → null, and the words show without a link.
+ */
+export function safeHelpHref(href: unknown): string | null {
+  if (typeof href !== "string") return null;
+  const h = href.trim();
+  if (h === "") return null;
+  if (h.startsWith("#")) return h;
+  if (h.startsWith("/")) return h.startsWith("//") || h.startsWith("/\\") ? null : h;
+  if (/[\u0000-\u001f]/.test(h)) return null;
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(h);
+  if (!scheme) return null;
+  return ["http", "https", "mailto"].includes(scheme[1]!.toLowerCase()) ? h : null;
+}
+
+/** "Dec 9, 2026" from an ISO time (read in UTC, so every reader sees the same day); null when it isn't a time. */
+export function formatHelpUpdated(iso: unknown): string | null {
+  if (typeof iso !== "string" || iso.trim() === "") return null;
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(t));
+}
+
+/** A whole number of minutes ≥ 1, or null. */
+export function helpReadMinutes(n: unknown): number | null {
+  return typeof n === "number" && Number.isInteger(n) && n >= 1 ? n : null;
+}
+
+/** A plain email address (one @, a dot after it, no spaces), or null. */
+export function helpSupportEmail(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  return /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(s) ? s : null;
+}
+
+export interface HelpMarkerBox {
+  kind: "circle" | "box";
+  n: number | null;
+  /** Percent of the picture's width/height. A circle's left/top is its centre; a box's is its top-left corner. */
+  left: number;
+  top: number;
+  width: number | null;
+  height: number | null;
+}
+
+const isFraction = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
+
+/**
+ * Where a marker sits on its picture, in percent (R-7: markings sit on top of the picture, never inside it). A marker
+ * the content checks would refuse (outside 0–1, a box with no size or past the edge) → null, and it is not drawn.
+ */
+export function helpMarkerBox(m: HelpMarker | null | undefined): HelpMarkerBox | null {
+  if (!m || typeof m !== "object" || !isFraction(m.x) || !isFraction(m.y)) return null;
+  const n = typeof m.n === "number" && Number.isInteger(m.n) && m.n >= 1 ? m.n : null;
+  const pct = (v: number) => Math.round(v * 100000) / 1000;
+  if (m.kind === "circle") return { kind: "circle", n, left: pct(m.x), top: pct(m.y), width: null, height: null };
+  if (m.kind === "box") {
+    if (!isFraction(m.w) || !isFraction(m.h) || m.w === 0 || m.h === 0) return null;
+    if (m.x + m.w > 1 + 1e-9 || m.y + m.h > 1 + 1e-9) return null;
+    return { kind: "box", n, left: pct(m.x), top: pct(m.y), width: pct(m.w), height: pct(m.h) };
+  }
+  return null;
+}

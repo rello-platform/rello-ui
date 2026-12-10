@@ -2,11 +2,28 @@
 
 import * as React from "react";
 import { cn } from "../../lib/cn";
+import type { HelpNoteResult, WasThisHelpfulNoteCopy } from "../../lib/help-article";
+import { HelpFeedback } from "./help-feedback";
+
+/*
+ * v2.65.0 (HELP PAGES P-6, platform spec §4.5), additive: `onNote` and `noteCopy`.
+ *   - With `onNote`: the approved M2 "Was this helpful?" (Yes / No; after "No" a labelled box "What were you looking
+ *     for?" and Send; a failed send keeps the words and offers Retry; one aria-live status line).
+ *   - Without `onNote`: exactly as v2.64.0 (the code below `LegacyWasThisHelpful` is unchanged, except that its
+ *     1.2 s "thanked" timer is now cleared if the component unmounts first).
+ */
 
 export interface WasThisHelpfulProps extends React.HTMLAttributes<HTMLDivElement> {
   onFeedback: (helpful: boolean) => void;
   label?: string;
   variant?: "default" | "compact" | "inline";
+  /**
+   * v2.65.0: after "No", ask "What were you looking for?" and send the note with this. Resolve `{ ok: true }` when it
+   * is saved, `{ ok: false, error }` (words the person can read) when it isn't. Omitted: behaves exactly as v2.64.0.
+   */
+  onNote?: (note: string) => Promise<HelpNoteResult>;
+  /** v2.65.0: the words of the `onNote` version. */
+  noteCopy?: Partial<WasThisHelpfulNoteCopy>;
 }
 
 type FeedbackState = "idle" | "selected-yes" | "selected-no" | "thanked";
@@ -45,20 +62,41 @@ function CheckIcon() {
   );
 }
 
-function WasThisHelpful({
+function WasThisHelpful({ onNote, noteCopy, ...rest }: WasThisHelpfulProps) {
+  if (typeof onNote === "function") {
+    const { onFeedback, label = "Was this helpful?", variant: _variant, className, ...props } = rest;
+    return (
+      <div className={cn("rha-root", className)} {...props}>
+        <HelpFeedback
+          onFeedback={onFeedback}
+          onNote={onNote}
+          copy={noteCopy}
+          heading={<p className="rha-fbk-label" style={{ marginTop: 0 }}>{label}</p>}
+        />
+      </div>
+    );
+  }
+  return <LegacyWasThisHelpful {...rest} />;
+}
+
+function LegacyWasThisHelpful({
   onFeedback,
   label = "Was this helpful?",
   variant = "default",
   className,
   ...props
-}: WasThisHelpfulProps) {
+}: Omit<WasThisHelpfulProps, "onNote" | "noteCopy">) {
   const [state, setState] = React.useState<FeedbackState>("idle");
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  React.useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
 
   const handleFeedback = (helpful: boolean) => {
     setState(helpful ? "selected-yes" : "selected-no");
     onFeedback(helpful);
     // Transition to thanked state after a short delay
-    setTimeout(() => setState("thanked"), 1200);
+    timer.current = setTimeout(() => setState("thanked"), 1200);
   };
 
   const isCompact = variant === "compact";

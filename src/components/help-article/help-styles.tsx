@@ -1,0 +1,206 @@
+"use client";
+
+import * as React from "react";
+
+/*
+ * One stylesheet for every help article piece (v2.65.0, P-6), shipped as a <style> the way HelpBubble ships its own
+ * (no Tailwind scan of this package needed). Tokens only, every var() with a fallback; touch targets ≥ 44 px; the
+ * layout follows the component's own width (a container query), so the same article fits the page, a 390 px phone
+ * and the 380 px bubble panel. Built to the approved mockups M2 (article) and M3 (panel), R-2.
+ *
+ * HelpArticle prints the sheet once and tells the pieces inside it not to print their own (HelpStyleScope). A piece
+ * used on its own prints it itself.
+ */
+
+const BRAND = "var(--brand-primary, #3B5998)";
+const ON_BRAND = "var(--brand-primary-foreground, #FFFFFF)";
+const TEXT = "var(--foreground, #111827)";
+const MUTED = "var(--secondary-text, var(--muted-foreground, #6B7280))";
+const CARD = "var(--card-background, #FFFFFF)";
+const BORDER = "var(--card-border, #E5E7EB)";
+const SOFT = "var(--row-background, #F9FAFB)";
+const HEAD = "var(--font-heading, Montserrat), system-ui, sans-serif";
+const MARK = "var(--help-marker, #E4572E)";
+const RING = `outline:2px solid ${BRAND};outline-offset:2px`;
+/* Tinted panels (Quick answer, the pill) and the soft feedback box: M2's colours, which an app may override with
+ * --help-tint, --help-tint-border and --help-soft. A mix of a dark brand colour into white reads grey, not M2's blue. */
+const TINT_BG = "background:var(--help-tint, #EEF4FB)";
+const TINT_BORDER = "border-color:var(--help-tint-border, #CFE0F5)";
+
+export const HELP_ARTICLE_CSS = `
+.rha-root{container:rha/inline-size;color:${TEXT};text-align:left}
+.rha-root,.rha-root *,.rha-root *::before,.rha-root *::after,.rha-lb,.rha-lb *{box-sizing:border-box}
+.rha-root svg,.rha-lb svg,.rha-ic{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.rha-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0}
+.rha-root a:focus-visible,.rha-root button:focus-visible,.rha-root summary:focus-visible,.rha-root textarea:focus-visible,.rha-lb button:focus-visible{${RING}}
+.rha-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;padding:0 16px;border-radius:8px;border:1px solid ${BORDER};background:${CARD};color:${TEXT};font:inherit;font-size:15px;font-weight:600;line-height:1.2;cursor:pointer;text-decoration:none;text-align:center}
+.rha-btn:hover{background:${SOFT}}
+.rha-btn:disabled{opacity:.55;cursor:not-allowed}
+.rha-btn--primary{background:${BRAND};border-color:${BRAND};color:${ON_BRAND}}
+.rha-btn--primary:hover{background:${BRAND};opacity:.92}
+.rha-btn svg{font-size:18px}
+/* page */
+.rha-page{font-size:17px;line-height:1.65}
+.rha-crumb ol{display:flex;flex-wrap:wrap;gap:0 6px;align-items:center;margin:0 0 4px;padding:0;list-style:none;font-size:14px;color:${MUTED}}
+.rha-crumb li{display:inline-flex;align-items:center;gap:6px}
+.rha-crumb a{display:inline-flex;align-items:center;min-height:44px;color:${BRAND};text-decoration:none}
+.rha-crumb a:hover{text-decoration:underline}
+.rha-crumb svg{font-size:12px}
+.rha-grid{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:36px;align-items:start}
+.rha-body{max-width:720px;min-width:0}
+.rha-title{font:700 30px/1.2 ${HEAD};margin:4px 0 8px;text-wrap:balance;color:${TEXT}}
+.rha-meta{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:14px;color:${MUTED}}
+.rha-meta .rha-plan{display:contents}
+.rha-plan{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.rha-pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;line-height:1.3;border-radius:999px;padding:4px 10px;${TINT_BG};color:${BRAND}}
+.rha-pill svg{font-size:13px}
+.rha-planline{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;margin:4px 0 0;font-size:15px;color:${TEXT}}
+.rha-planline a{display:inline-flex;align-items:center;min-height:44px;color:${BRAND};font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.rha-qa{margin:20px 0;padding:16px 18px;border-radius:12px;border:1px solid;${TINT_BG};${TINT_BORDER}}
+.rha-qa-h{font-weight:700;font-size:14px;line-height:1.2;margin:0 0 6px;color:${BRAND}}
+.rha-qa p{margin:0}
+.rha-path{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 0;padding:0;list-style:none;font-size:14px;font-weight:600;color:${BRAND}}
+.rha-path li{display:inline-flex;align-items:center;gap:6px}
+.rha-path span{background:${CARD};border:1px solid;${TINT_BORDER};border-radius:6px;padding:2px 8px}
+.rha-path svg{font-size:12px;color:${MUTED}}
+.rha-h2{font:600 21px/1.3 ${HEAD};margin:30px 0 8px;color:${TEXT}}
+.rha-body p{margin:0 0 12px}
+.rha-body ul:not(.rha-related),.rha-body ol:not(.rha-steps):not(.rha-path){margin:0 0 12px;padding-left:22px}
+.rha-body ul:not(.rha-related){list-style:disc}
+.rha-body ol:not(.rha-steps):not(.rha-path){list-style:decimal}
+.rha-body li{margin:4px 0}
+.rha-body code{font-size:.9em;padding:1px 5px;border-radius:4px;background:${SOFT};border:1px solid ${BORDER}}
+.rha-body a:not(.rha-btn){color:${BRAND}}
+.rha-ui{font-weight:700}
+.rha-callout{margin:0}
+.rha-steps{list-style:none;margin:0;padding:0}
+.rha-step{position:relative;padding-left:56px;margin:26px 0}
+.rha-step-h{font:600 18px/1.35 ${HEAD};margin:7px 0 4px;color:${TEXT}}
+.rha-stepnum{position:absolute;left:0;top:0;width:40px;height:40px;border-radius:999px;background:${BRAND};color:${ON_BRAND};font:700 18px/40px ${HEAD};text-align:center}
+.rha-step p{margin:0 0 10px}
+.rha-go{margin-top:10px}
+.rha-shot{margin:0;position:relative}
+.rha-standcap{position:absolute;top:14px;left:8px;margin:0;pointer-events:none}
+.rha-shotbtn{position:relative;display:block;width:100%;padding:0;border:1px solid ${BORDER};border-radius:10px;overflow:hidden;background:${CARD};cursor:zoom-in;min-height:44px}
+.rha-iw{position:relative;display:block;line-height:0}
+.rha-iw img{display:block;width:100%;height:auto}
+.rha-mk{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:999px;background:${MARK};color:#FFFFFF;font:700 15px/30px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 3px #FFFFFF,0 2px 6px rgba(0,0,0,.3);pointer-events:none}
+.rha-hl{position:absolute;border:3px solid ${MARK};border-radius:8px;box-shadow:0 0 0 4px rgba(228,87,46,.18);pointer-events:none}
+.rha-hl .rha-mk{left:0;top:0}
+.rha-zoomhint{position:absolute;right:10px;bottom:10px;display:inline-flex;gap:6px;align-items:center;background:rgba(17,24,39,.78);color:#FFFFFF;font:600 13px/1 system-ui,sans-serif;padding:8px 10px;border-radius:8px;pointer-events:none}
+.rha-shot figcaption,.rha-figure figcaption{font-size:14px;color:${MUTED};margin-top:6px;line-height:1.45}
+.rha-standin{display:inline-block;font-size:12px;font-weight:700;line-height:1.4;color:var(--help-standin-fg, #92400E);background:var(--help-standin-bg, #FEF3C7);border-radius:4px;padding:1px 6px}
+.rha-iw[data-has-phone] .rha-mk,.rha-iw[data-has-phone] .rha-hl{display:var(--rha-phone-markers, block)}
+.rha-figure{margin:12px 0}
+.rha-figure .rha-iw{border:1px solid ${BORDER};border-radius:10px;overflow:hidden;background:${CARD}}
+.rha-video{display:flex;gap:14px;align-items:center;margin:28px 0 0;padding:16px 18px;border:1px dashed var(--neutral-400, #94A3B8);border-radius:12px;background:${SOFT}}
+.rha-video>svg{font-size:40px;color:var(--neutral-400, #94A3B8)}
+.rha-video b{display:block;font-size:16px}
+.rha-video span{display:block;font-size:14px;color:${MUTED}}
+.rha-video-ready{margin:28px 0 0}
+.rha-video-ready video{display:block;width:100%;height:auto;border-radius:12px;background:#000000}
+.rha-video-ready details{margin-top:8px}
+.rha-video-ready summary,.rha-fold summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.rha-fold{border-top:1px solid ${BORDER}}
+.rha-fold+.rha-fold{border-top:1px solid ${BORDER}}
+.rha-fold:last-of-type{border-bottom:1px solid ${BORDER}}
+.rha-fold summary{list-style:none;justify-content:space-between;gap:12px;min-height:56px;font:600 19px/1.3 ${HEAD}}
+.rha-fold summary::-webkit-details-marker{display:none}
+.rha-fold summary svg{font-size:20px;color:${MUTED};transition:transform .2s}
+.rha-fold[open]>summary svg{transform:rotate(90deg)}
+.rha-fold-in{padding:0 0 16px}
+.rha-dl{margin:0}
+.rha-dl dt{font-weight:700;margin-top:12px}
+.rha-dl dd{margin:2px 0 0}
+.rha-dl dd p{margin:0 0 6px}
+.rha-fb{margin:30px 0 0;padding:18px;border-radius:12px;background:var(--help-soft, #F3F4F6)}
+.rha-fb-h{font:600 18px/1.3 ${HEAD};margin:0 0 10px;color:${TEXT}}
+.rha-related{margin:0;padding:0;list-style:none}
+.rha-related li{margin:0}
+.rha-related a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;border-top:1px solid ${BORDER};color:${BRAND};text-decoration:none;font-size:16px}
+.rha-related a:hover{text-decoration:underline}
+.rha-rail{position:sticky;top:16px;display:flex;flex-direction:column;gap:12px;font-size:14px}
+.rha-toc{padding:14px 16px;background:${CARD};border:1px solid ${BORDER};border-radius:12px}
+.rha-toc-h{margin:0;font-size:13px;font-weight:700;color:var(--neutral-700, #374151)}
+.rha-toc ol{margin:6px 0 0;padding-left:20px;list-style:decimal}
+.rha-toc li{margin:0}
+.rha-toc a{display:flex;align-items:center;min-height:44px;color:var(--neutral-700, #374151);text-decoration:none;line-height:1.3}
+.rha-toc a:hover{color:${BRAND};text-decoration:underline}
+.rha-status{margin:0;font-size:14px;color:${MUTED};overflow-wrap:anywhere}
+.rha-status:empty{display:none}
+/* feedback (WasThisHelpful with onNote, and HelpArticle's) */
+.rha-fbk-row{display:flex;gap:10px;flex-wrap:wrap}
+.rha-fbk-row .rha-btn[aria-pressed="true"]{border-color:${BRAND};color:${BRAND}}
+.rha-fbk-label{display:block;font-size:15px;font-weight:600;margin-top:12px}
+.rha-fbk-text{display:block;width:100%;min-height:96px;margin:8px 0;padding:10px 12px;border:1px solid var(--card-border, #D1D5DB);border-radius:8px;font:inherit;font-size:16px;line-height:1.5;color:${TEXT};background:${CARD};resize:vertical}
+.rha-fbk-status{margin:8px 0 0;font-size:15px}
+.rha-fbk-status:empty{display:none}
+.rha-fbk-status[data-tone="error"]{color:var(--error, #B91C1C)}
+/* glossary term */
+.rha-term-wrap{position:relative;display:inline}
+.rha-term{position:relative;display:inline;padding:0;margin:0;border:0;background:none;font:inherit;color:inherit;cursor:help;text-decoration:underline dotted;text-decoration-thickness:1px;text-underline-offset:3px}
+.rha-term::after{content:"";position:absolute;left:50%;top:50%;width:max(100%, 44px);height:44px;transform:translate(-50%,-50%)}
+.rha-pop{position:absolute;left:0;top:calc(100% + 8px);z-index:var(--z-popover, 50);display:block;width:max-content;max-width:min(300px, calc(100vw - 32px));padding:12px 14px;border:1px solid ${BORDER};border-radius:10px;background:${CARD};color:${TEXT};box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));font-size:14px;line-height:1.5;font-weight:400;text-align:left;white-space:normal}
+.rha-pop:focus{outline:none}
+.rha-pop:focus-visible{${RING}}
+.rha-pop b{display:block;margin-bottom:2px}
+/* unavailable */
+.rha-unavail{padding:20px;border:1px solid ${BORDER};border-radius:12px;background:${CARD};color:${TEXT}}
+.rha-unavail p{margin:0 0 12px;font-size:16px}
+.rha-unavail-row{display:flex;flex-wrap:wrap;gap:10px}
+/* panel (inside the bubble, M3) */
+.rha-panel{font-size:14px;line-height:1.5;padding:4px 16px 0;display:flex;flex-direction:column;min-height:100%}
+.rha-bar{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;background:${CARD}}
+.rha-bar button,.rha-bar a{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 4px;border:0;background:none;color:${BRAND};font:inherit;font-weight:600;font-size:13px;cursor:pointer;text-decoration:none}
+.rha-bar a:only-child{margin-left:auto}
+.rha-bar svg{font-size:14px}
+.rha-panel .rha-title{font-size:17px;line-height:1.3;margin:2px 0 6px}
+.rha-panel .rha-qa{margin:10px 0;padding:10px 12px;font-size:14px}
+.rha-panel .rha-h2{font-size:15px;margin:16px 0 6px}
+.rha-panel .rha-body p{margin:0 0 8px}
+.rha-panel .rha-step{padding-left:0;margin:0 0 14px}
+.rha-panel .rha-stepnum{position:static;display:inline-block;width:auto;height:auto;margin-right:4px;background:none;color:inherit;font:inherit}
+.rha-panel .rha-stepnum::after{content:"."}
+.rha-panel .rha-step-h{font-family:inherit;font-weight:700;font-size:14px;line-height:1.4;margin:0}
+.rha-panel .rha-shotbtn{border-radius:8px;margin-top:6px}
+.rha-panel .rha-mk{width:20px;height:20px;font-size:11px;line-height:20px;box-shadow:0 0 0 2px #FFFFFF}
+.rha-panel .rha-hl{border-width:2px}
+.rha-panel .rha-zoomhint{display:none}
+.rha-panel .rha-fold summary{font-size:15px;min-height:48px}
+.rha-panel .rha-planline{font-size:14px}
+.rha-fullart{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;margin:14px 0 12px;padding:10px 12px;border:1px solid ${BRAND};border-radius:10px;color:${BRAND};font-weight:600;text-decoration:none;text-align:center}
+.rha-fullart:hover{${TINT_BG}}
+.rha-still{position:sticky;bottom:0;margin:auto -16px 0;padding:10px 16px;background:${CARD};border-top:1px solid ${BORDER}}
+.rha-still .rha-btn{width:100%}
+/* lightbox (portalled to <body>) */
+.rha-lb{position:fixed;inset:0;z-index:calc(var(--z-modal, 50) + 10);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:64px 16px 16px;background:rgba(10,15,25,.86);color:#FFFFFF}
+.rha-lb-in{position:relative;max-width:min(1400px, 100%);max-height:calc(100vh - 150px);overflow:auto;background:#FFFFFF;border-radius:8px}
+.rha-lb-in .rha-iw img{display:block;max-width:100%;width:auto;height:auto}
+.rha-lb-cap{max-width:900px;margin:12px 0 0;font-size:15px;line-height:1.45;text-align:center}
+.rha-lb-x{position:absolute;top:8px;right:8px;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border:0;border-radius:999px;background:#FFFFFF;color:#111827;font-size:22px;cursor:pointer}
+/* narrow: the rail stacks, the page's step numbers sit above the step (M2 phone) */
+@container rha (max-width: 900px){.rha-grid{grid-template-columns:minmax(0,1fr)}.rha-rail{position:static}.rha-toc{display:none}}
+@container rha (max-width: 639.98px){
+ .rha-page .rha-title{font-size:25px}
+ .rha-page .rha-step{padding-left:0}
+ .rha-page .rha-stepnum{position:static;display:block;margin-bottom:6px}
+ .rha-crumb li[aria-current]{display:none}
+}
+/* the phone picture (<picture> media below) has its own layout, so the desktop markers are not laid on it */
+@media (max-width: 639.98px){.rha-iw[data-has-phone]{--rha-phone-markers:none}}
+@media (prefers-reduced-motion: reduce){.rha-root *,.rha-lb *{transition:none!important}}
+`;
+
+const HelpStyleContext = React.createContext(false);
+
+/** Prints the help stylesheet unless an enclosing HelpArticle already did. */
+export function HelpStyles() {
+  const inside = React.useContext(HelpStyleContext);
+  if (inside) return null;
+  return <style data-rello-help-css="">{HELP_ARTICLE_CSS}</style>;
+}
+
+/** Inside this, pieces skip their own stylesheet (the enclosing HelpArticle printed it). */
+export function HelpStyleScope({ children }: { children: React.ReactNode }) {
+  return <HelpStyleContext.Provider value={true}>{children}</HelpStyleContext.Provider>;
+}

@@ -1,0 +1,142 @@
+import * as React from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { WasThisHelpful } from "./WasThisHelpful";
+
+/*
+ * v2.65.0 (HELP PAGES P-6), WasThisHelpful + onNote (platform spec §4.5, additive):
+ *   - without onNote: exactly as v2.64.0 (thumbs, "Thanks for your feedback!" after 1.2 s, no note box).
+ *   - with onNote: after "No", a labelled box "What were you looking for?" (≤ 1000) and Send; the M2 thanks lines; a
+ *     failed send keeps the words and offers Retry; one aria-live="polite" status line.
+ */
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+const status = () => screen.getByRole("status");
+const box = () => screen.getByRole("textbox", { name: "What were you looking for?" }) as HTMLTextAreaElement;
+
+describe("WasThisHelpful without onNote (unchanged from v2.64.0)", () => {
+  it("No → no note box; the 1.2 s thanks line reads as before", () => {
+    vi.useFakeTimers();
+    const onFeedback = vi.fn();
+    render(<WasThisHelpful onFeedback={onFeedback} />);
+    expect(screen.getByText("Was this helpful?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
+    expect(onFeedback).toHaveBeenCalledWith(false);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(1200);
+    });
+    expect(screen.getByText("Thanks for your feedback!")).toBeInTheDocument();
+  });
+
+  it("the compact variant keeps its icon buttons", () => {
+    render(<WasThisHelpful onFeedback={vi.fn()} variant="compact" />);
+    expect(screen.getByRole("button", { name: "Helpful" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Not helpful" })).toBeInTheDocument();
+  });
+
+  it("unmounting before the thanks line clears its timer (no late update)", () => {
+    vi.useFakeTimers();
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { unmount } = render(<WasThisHelpful onFeedback={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(err).not.toHaveBeenCalled();
+  });
+});
+
+describe("WasThisHelpful with onNote", () => {
+  it("Yes → 'Thanks. Glad it helped.' in the polite status line", () => {
+    const onFeedback = vi.fn();
+    render(<WasThisHelpful onFeedback={onFeedback} onNote={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    expect(onFeedback).toHaveBeenCalledWith(true);
+    expect(status()).toHaveAttribute("aria-live", "polite");
+    expect(status()).toHaveTextContent("Thanks. Glad it helped.");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("No → the labelled note box (≤ 1000 characters), focused; Send waits for words", () => {
+    render(<WasThisHelpful onFeedback={vi.fn()} onNote={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
+    expect(box()).toHaveAttribute("maxLength", "1000");
+    expect(document.activeElement).toBe(box());
+    expect(screen.getByRole("button", { name: "No" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    fireEvent.change(box(), { target: { value: "   " } });
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("Send → onNote(trimmed words); ok → the M2 thanks line", async () => {
+    const onNote = vi.fn(async () => ({ ok: true as const }));
+    render(<WasThisHelpful onFeedback={vi.fn()} onNote={onNote} />);
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
+    fireEvent.change(box(), { target: { value: "  how to put rates on a Wix page " } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    });
+    expect(onNote).toHaveBeenCalledWith("how to put rates on a Wix page");
+    expect(status()).toHaveTextContent("Thanks. Your note goes to the team that writes these guides.");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("a failed send keeps the words, shows the error and offers Retry; Retry sends again", async () => {
+    const onNote = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: "We couldn't save that. Try again in a minute." })
+      .mockResolvedValueOnce({ ok: true });
+    render(<WasThisHelpful onFeedback={vi.fn()} onNote={onNote} />);
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
+    fireEvent.change(box(), { target: { value: "wix" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    });
+    expect(box().value).toBe("wix");
+    expect(status()).toHaveTextContent("We couldn't save that. Try again in a minute.");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    });
+    expect(onNote).toHaveBeenCalledTimes(2);
+    expect(status()).toHaveTextContent("Thanks. Your note goes to the team that writes these guides.");
+  });
+
+  it("onNote rejecting reads as a failed send with the default words", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    render(<WasThisHelpful onFeedback={vi.fn()} onNote={() => Promise.reject(new Error("offline"))} />);
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
+    fireEvent.change(box(), { target: { value: "wix" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    });
+    expect(box().value).toBe("wix");
+    expect(status()).toHaveTextContent("Your note didn't send.");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("a second press while a send is in flight sends nothing more", async () => {
+    let finish: (v: { ok: true }) => void = () => undefined;
+    const onNote = vi.fn(() => new Promise<{ ok: true }>((r) => (finish = r)));
+    render(<WasThisHelpful onFeedback={vi.fn()} onNote={onNote} />);
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
+    fireEvent.change(box(), { target: { value: "wix" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sending…" }));
+    expect(onNote).toHaveBeenCalledTimes(1);
+    await act(async () => finish({ ok: true }));
+  });
+
+  it("its words are copy keys (noteCopy)", () => {
+    render(<WasThisHelpful onFeedback={vi.fn()} onNote={vi.fn()} noteCopy={{ no: "Not really", noteLabel: "Tell us more" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Not really" }));
+    expect(screen.getByRole("textbox", { name: "Tell us more" })).toBeInTheDocument();
+  });
+});
