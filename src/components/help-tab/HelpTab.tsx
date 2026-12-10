@@ -30,8 +30,14 @@ import { HelpSearch } from "../help-search/HelpSearch";
  * variant="panel": "‹ Back", "Open full page ↗", "See the full article, with large pictures ↗", "Still need help?
  * Message us").
  *   - Every new-tab link has target="_blank", rel="noopener" and "(opens in a new tab)" for screen readers (R-6).
- *   - Focus moves to the article's heading when it opens, and back to its list item on "Back" (the search box when
- *     it was opened from the search).
+ *   - Focus (HA-320, HA-321): whenever the tab switches between the list and an article, however the switch came
+ *     about (a press here, the app changing `openSlug`, a shown article that stops existing, a remount on an open
+ *     article), focus lands in the tab, never on the page body:
+ *       - an article on screen → its heading;
+ *       - back at the list → where the article was opened from: the search box when it was opened from the search
+ *         (even when the page list has the same article), else that article's list item, else the search box.
+ *     Focus is only moved when the switch was pressed here, or focus was inside the tab or lost (on the body). Focus
+ *     the person put somewhere else (a link on the page that opened the article) stays where it is.
  *   - "Still need help? Message us" calls `onHandoff({ slug, title })` and then
  *     `api.openComposer("I read '<title>' and still need help: ")` (M3); the app's `send` attaches the slug (R-6).
  *   - Controlled (R-14 D-6): with `openSlug` supplied, the tab shows that article (or the list for null) and opening
@@ -123,8 +129,12 @@ export function HelpTab(props: HelpTabProps) {
   const [searching, setSearching] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement>(null);
   const searchRef = React.useRef<HTMLInputElement | null>(null);
-  /** What to focus after the next render: the open article's heading, or the list item / search box after Back. */
-  const focusNext = React.useRef<{ kind: "heading" } | { kind: "item"; slug: string } | null>(null);
+  /** The last press here (open or Back) and the view it asked for (controlled: the app may not have followed yet). */
+  const pressed = React.useRef<{ view: string | null } | null>(null);
+  /** Where the open article was opened from here; null when the app opened it. */
+  const openedFrom = React.useRef<{ slug: string; from: "item" | "search" } | null>(null);
+  /** The view focus was last settled for: an article's slug, null for the list, undefined before the first mount. */
+  const settledView = React.useRef<string | null | undefined>(undefined);
   const warned = React.useRef(new Set<string>());
 
   const pageList = React.useMemo(() => (Array.isArray(articles) ? articles.filter(isArticle) : []), [articles]);
@@ -164,8 +174,9 @@ export function HelpTab(props: HelpTabProps) {
     setOwnSlug(slug);
   };
 
-  const open = (slug: string) => {
-    focusNext.current = { kind: "heading" };
+  const open = (slug: string, from: "item" | "search") => {
+    pressed.current = { view: slug };
+    openedFrom.current = { slug, from };
     setSearching(false); // the search box goes with the list; Back shows the list
     setOpen(slug);
     try {
@@ -176,7 +187,7 @@ export function HelpTab(props: HelpTabProps) {
   };
 
   const back = () => {
-    if (shown) focusNext.current = { kind: "item", slug: shown.slug };
+    pressed.current = { view: null };
     setOpen(null);
   };
 
@@ -201,23 +212,35 @@ export function HelpTab(props: HelpTabProps) {
     }
   };
 
-  /* Focus follows open and Back, once what was asked for is on screen. */
+  /* Focus follows every switch between the list and an article (HA-320, HA-321); see the header. */
+  const view = shown ? shown.slug : null;
   React.useEffect(() => {
-    const f = focusNext.current;
     const root = rootRef.current;
-    if (!f || !root) return;
-    if (f.kind === "heading") {
-      if (!shown) return; // controlled: the app hasn't opened it yet
-      const h = root.querySelector<HTMLElement>(".rha-title");
-      if (h) {
-        h.focus();
-        focusNext.current = null;
-      }
+    if (!root) return;
+    const before = settledView.current;
+    settledView.current = view;
+    // Nothing switched (a press the app hasn't followed yet waits here); a first mount on the list moves nothing.
+    if (before === undefined ? view === null : before === view) return;
+    const ours = pressed.current !== null && pressed.current.view === view;
+    pressed.current = null;
+    const from = view === null && openedFrom.current && openedFrom.current.slug === before ? openedFrom.current.from : null;
+    if (view !== null) {
+      if (!openedFrom.current || openedFrom.current.slug !== view) openedFrom.current = null; // the app opened it
+    } else {
+      openedFrom.current = null;
+    }
+    if (typeof document === "undefined") return;
+    const at = document.activeElement;
+    const lost = !at || at === document.body || !at.isConnected;
+    if (!ours && !lost && !root.contains(at)) return; // focus is somewhere the person put it: leave it
+    if (view !== null) {
+      root.querySelector<HTMLElement>(".rha-title")?.focus();
       return;
     }
-    if (shown) return; // the app hasn't gone back yet
-    focusNext.current = null;
-    const item = root.querySelector<HTMLElement>(`[data-help-tab-slug="${f.slug.replace(/["\\]/g, "\\$&")}"]`);
+    const item =
+      from !== "search" && typeof before === "string"
+        ? root.querySelector<HTMLElement>(`[data-help-tab-slug="${before.replace(/["\\]/g, "\\$&")}"]`)
+        : null;
     if (item) item.focus();
     else searchRef.current?.focus();
   });
@@ -263,16 +286,6 @@ export function HelpTab(props: HelpTabProps) {
     <div ref={rootRef} className={cn("rha-root rht", className)} data-help-tab="list">
       <HelpStyles />
       <HelpHomeStyles />
-      <HelpSearch
-        search={search}
-        onPick={open}
-        topicTitle={topicTitle}
-        onZeroResults={onZeroResults}
-        layout="inline"
-        onQueryChange={(q) => setSearching(q.trim() !== "")}
-        inputRef={searchRef}
-        copy={{ label: copy.searchLabel, placeholder: copy.searchPlaceholder, ...searchCopy }}
-      />
       {!searching && pageList.length > 0 ? (
         <section aria-labelledby={`${uid}-h`}>
           <h3 className="rht-h" id={`${uid}-h`}>
@@ -283,7 +296,7 @@ export function HelpTab(props: HelpTabProps) {
               const topic = topicTitle(a.topic);
               return (
                 <li key={a.slug}>
-                  <button type="button" className="rht-item" data-help-tab-slug={a.slug} onClick={() => open(a.slug)}>
+                  <button type="button" className="rht-item" data-help-tab-slug={a.slug} onClick={() => open(a.slug, "item")}>
                     <span>
                       <b>{a.title}</b>
                       {topic ? <small>{topic}</small> : null}
@@ -296,6 +309,16 @@ export function HelpTab(props: HelpTabProps) {
           </ul>
         </section>
       ) : null}
+      <HelpSearch
+        search={search}
+        onPick={(slug) => open(slug, "search")}
+        topicTitle={topicTitle}
+        onZeroResults={onZeroResults}
+        layout="inline"
+        onQueryChange={(q) => setSearching(q.trim() !== "")}
+        inputRef={searchRef}
+        copy={{ label: copy.searchLabel, placeholder: copy.searchPlaceholder, ...searchCopy }}
+      />
       {browse ? (
         <a className="rht-browse" href={browse} target="_blank" rel="noopener">
           {copy.browse}

@@ -103,6 +103,73 @@ describe("HelpSearch — the combobox (M1)", () => {
     expect(onOuter).not.toHaveBeenCalled();
   });
 
+  it("HA-322 inline (the bubble's layout): the first Escape closes the list, the second clears; neither reaches an enclosing handler while the box holds text", async () => {
+    const onOuter = vi.fn();
+    const onWindow = vi.fn();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onWindow(); // HelpBubble.tsx closes on this
+    window.addEventListener("keydown", onKey);
+    try {
+      const user = userEvent.setup();
+      render(
+        <div onKeyDown={(e) => e.key === "Escape" && onOuter()}>
+          <HelpSearch search={fixtureSearch()} onPick={vi.fn()} topicTitle={topicTitle} layout="inline" />
+        </div>,
+      );
+      const box = screen.getByRole("combobox") as HTMLInputElement;
+      await user.type(box, "website rates");
+      expect(box).toHaveAttribute("aria-expanded", "true");
+      await user.keyboard("{Escape}");
+      expect(box.value).toBe("website rates");
+      expect(box).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("option")).toBeNull();
+      await user.keyboard("{Escape}");
+      expect(box.value).toBe("");
+      expect(onOuter).not.toHaveBeenCalled();
+      expect(onWindow).not.toHaveBeenCalled();
+      // Control: an empty box lets Escape through (both instruments can see one).
+      await user.keyboard("{Escape}");
+      expect(onOuter).toHaveBeenCalledTimes(1);
+      expect(onWindow).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("keydown", onKey);
+    }
+  });
+
+  it("inline: typing, or an arrow key, after an Escape shows the results again", async () => {
+    const user = userEvent.setup();
+    render(<HelpSearch search={fixtureSearch()} onPick={vi.fn()} topicTitle={topicTitle} layout="inline" />);
+    const box = screen.getByRole("combobox") as HTMLInputElement;
+    await user.type(box, "rates");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("option")).toBeNull();
+    await user.keyboard(" "); // "rates " still finds the same three
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("option")).toBeNull();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    expect(box).toHaveAttribute("aria-activedescendant", screen.getAllByRole("option")[0]!.id);
+  });
+
+  it("inline: the zero-result words close on the first Escape as well (the 'list' is whatever shows under the box)", async () => {
+    const user = userEvent.setup();
+    const onOuter = vi.fn();
+    render(
+      <div onKeyDown={(e) => e.key === "Escape" && onOuter()}>
+        <HelpSearch search={fixtureSearch()} onPick={vi.fn()} topicTitle={topicTitle} layout="inline" />
+      </div>,
+    );
+    const box = screen.getByRole("combobox") as HTMLInputElement;
+    await user.type(box, "wixx");
+    expect(screen.getByText(/Nothing matches/, { selector: ".rhs-zero" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(box.value).toBe("wixx");
+    expect(screen.queryByText(/Nothing matches/, { selector: ".rhs-zero" })).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(box.value).toBe("");
+    expect(onOuter).not.toHaveBeenCalled();
+  });
+
   it("a click on an option picks it", async () => {
     const { user, box, props } = setup();
     await user.type(box, "signture");
@@ -183,7 +250,7 @@ describe("HelpSearch — zero results and onZeroResults (R-10, R-34)", () => {
     await user.type(box, "  b ");
     await user.keyboard("{Enter}");
     expect(props.onZeroResults).toHaveBeenCalledTimes(0);
-    expect(screen.queryByText(/Nothing matches/)).toBeNull();
+    expect(screen.queryByText(/Nothing matches/, { selector: ".rhs-zero" })).toBeNull();
   });
 
   it("a query with results is not a miss", async () => {

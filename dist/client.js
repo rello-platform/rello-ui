@@ -15432,6 +15432,7 @@ function HelpSearch({
   const inline = layout === "inline";
   const [query, setQuery] = React64.useState("");
   const [open, setOpen] = React64.useState(false);
+  const [inlineClosed, setInlineClosed] = React64.useState(false);
   const [active, setActive] = React64.useState(-1);
   const rootRef = React64.useRef(null);
   const boxRef = React64.useRef(null);
@@ -15452,13 +15453,14 @@ function HelpSearch({
   }, [search, query]);
   const canRun = helpSearchCanRun(query);
   const hits = found.hits;
-  const showing = canRun && (inline || open);
+  const showing = canRun && (inline ? !inlineClosed : open);
   const expanded = showing && hits.length > 0;
   const activeId = expanded && active >= 0 && active < hits.length ? `${id}-opt-${active}` : void 0;
   const change = (q) => {
     setQuery(q);
     setActive(-1);
     setOpen(true);
+    setInlineClosed(false);
     try {
       onQueryChange?.(q);
     } catch (err) {
@@ -15491,6 +15493,7 @@ function HelpSearch({
       if (!canRun || hits.length === 0) return;
       e.preventDefault();
       setOpen(true);
+      setInlineClosed(false);
       const n = hits.length;
       setActive((a) => e.key === "ArrowDown" ? (a + 1 + n) % n : a <= 0 ? n - 1 : a - 1);
       return;
@@ -15505,10 +15508,11 @@ function HelpSearch({
       return;
     }
     if (e.key === "Escape") {
-      if (!inline && open && canRun) {
+      if (showing) {
         e.preventDefault();
         e.stopPropagation();
         setOpen(false);
+        setInlineClosed(true);
         setActive(-1);
       } else if (query !== "") {
         e.preventDefault();
@@ -15885,7 +15889,9 @@ function HelpTab(props) {
   const [searching, setSearching] = React66.useState(false);
   const rootRef = React66.useRef(null);
   const searchRef = React66.useRef(null);
-  const focusNext = React66.useRef(null);
+  const pressed = React66.useRef(null);
+  const openedFrom = React66.useRef(null);
+  const settledView = React66.useRef(void 0);
   const warned = React66.useRef(/* @__PURE__ */ new Set());
   const pageList = React66.useMemo(() => Array.isArray(articles) ? articles.filter(isArticle3) : [], [articles]);
   const all = React66.useMemo(() => {
@@ -15921,8 +15927,9 @@ function HelpTab(props) {
     }
     setOwnSlug(slug);
   };
-  const open = (slug) => {
-    focusNext.current = { kind: "heading" };
+  const open = (slug, from) => {
+    pressed.current = { view: slug };
+    openedFrom.current = { slug, from };
     setSearching(false);
     setOpen(slug);
     try {
@@ -15932,7 +15939,7 @@ function HelpTab(props) {
     }
   };
   const back = () => {
-    if (shown) focusNext.current = { kind: "item", slug: shown.slug };
+    pressed.current = { view: null };
     setOpen(null);
   };
   const handoff = (a) => {
@@ -15954,22 +15961,30 @@ function HelpTab(props) {
       console.error("[rello-ui.help-tab] openComposer threw", { err });
     }
   };
+  const view = shown ? shown.slug : null;
   React66.useEffect(() => {
-    const f = focusNext.current;
     const root = rootRef.current;
-    if (!f || !root) return;
-    if (f.kind === "heading") {
-      if (!shown) return;
-      const h = root.querySelector(".rha-title");
-      if (h) {
-        h.focus();
-        focusNext.current = null;
-      }
+    if (!root) return;
+    const before = settledView.current;
+    settledView.current = view;
+    if (before === void 0 ? view === null : before === view) return;
+    const ours = pressed.current !== null && pressed.current.view === view;
+    pressed.current = null;
+    const from = view === null && openedFrom.current && openedFrom.current.slug === before ? openedFrom.current.from : null;
+    if (view !== null) {
+      if (!openedFrom.current || openedFrom.current.slug !== view) openedFrom.current = null;
+    } else {
+      openedFrom.current = null;
+    }
+    if (typeof document === "undefined") return;
+    const at = document.activeElement;
+    const lost = !at || at === document.body || !at.isConnected;
+    if (!ours && !lost && !root.contains(at)) return;
+    if (view !== null) {
+      root.querySelector(".rha-title")?.focus();
       return;
     }
-    if (shown) return;
-    focusNext.current = null;
-    const item = root.querySelector(`[data-help-tab-slug="${f.slug.replace(/["\\]/g, "\\$&")}"]`);
+    const item = from !== "search" && typeof before === "string" ? root.querySelector(`[data-help-tab-slug="${before.replace(/["\\]/g, "\\$&")}"]`) : null;
     if (item) item.focus();
     else searchRef.current?.focus();
   });
@@ -16010,24 +16025,11 @@ function HelpTab(props) {
   return /* @__PURE__ */ jsxs85("div", { ref: rootRef, className: cn("rha-root rht", className), "data-help-tab": "list", children: [
     /* @__PURE__ */ jsx107(HelpStyles, {}),
     /* @__PURE__ */ jsx107(HelpHomeStyles, {}),
-    /* @__PURE__ */ jsx107(
-      HelpSearch,
-      {
-        search,
-        onPick: open,
-        topicTitle,
-        onZeroResults,
-        layout: "inline",
-        onQueryChange: (q) => setSearching(q.trim() !== ""),
-        inputRef: searchRef,
-        copy: { label: copy.searchLabel, placeholder: copy.searchPlaceholder, ...searchCopy }
-      }
-    ),
     !searching && pageList.length > 0 ? /* @__PURE__ */ jsxs85("section", { "aria-labelledby": `${uid}-h`, children: [
       /* @__PURE__ */ jsx107("h3", { className: "rht-h", id: `${uid}-h`, children: copy.listHeading }),
       /* @__PURE__ */ jsx107("ul", { className: "rht-list", children: pageList.map((a) => {
         const topic = topicTitle(a.topic);
-        return /* @__PURE__ */ jsx107("li", { children: /* @__PURE__ */ jsxs85("button", { type: "button", className: "rht-item", "data-help-tab-slug": a.slug, onClick: () => open(a.slug), children: [
+        return /* @__PURE__ */ jsx107("li", { children: /* @__PURE__ */ jsxs85("button", { type: "button", className: "rht-item", "data-help-tab-slug": a.slug, onClick: () => open(a.slug, "item"), children: [
           /* @__PURE__ */ jsxs85("span", { children: [
             /* @__PURE__ */ jsx107("b", { children: a.title }),
             topic ? /* @__PURE__ */ jsx107("small", { children: topic }) : null
@@ -16036,6 +16038,19 @@ function HelpTab(props) {
         ] }) }, a.slug);
       }) })
     ] }) : null,
+    /* @__PURE__ */ jsx107(
+      HelpSearch,
+      {
+        search,
+        onPick: (slug) => open(slug, "search"),
+        topicTitle,
+        onZeroResults,
+        layout: "inline",
+        onQueryChange: (q) => setSearching(q.trim() !== ""),
+        inputRef: searchRef,
+        copy: { label: copy.searchLabel, placeholder: copy.searchPlaceholder, ...searchCopy }
+      }
+    ),
     browse ? /* @__PURE__ */ jsxs85("a", { className: "rht-browse", href: browse, target: "_blank", rel: "noopener", children: [
       copy.browse,
       /* @__PURE__ */ jsx107(ExternalIcon, {}),

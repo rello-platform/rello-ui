@@ -58,8 +58,15 @@ describe("HelpTab — the list (M3)", () => {
       "Turn on your lenders and set how you’re paidRates",
       "Set the sample borrower behind your ratesRates",
     ]);
-    expect(screen.getByRole("combobox", { name: "Search help" })).toHaveAttribute("placeholder", "Search help");
+    const box = screen.getByRole("combobox", { name: "Search help" });
+    expect(box).toHaveAttribute("placeholder", "Search help");
     const browse = screen.getByRole("link", { name: "Browse the Help Center (opens in a new tab)" });
+    const msg = screen.getByRole("button", { name: "Message us" });
+    // HA-323: the order is the DOM order (spec §4.5, M3), not just presence.
+    const follows = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(list, box)).toBe(true);
+    expect(follows(box, browse)).toBe(true);
+    expect(follows(browse, msg)).toBe(true);
     expect(browse).toHaveAttribute("href", "/dashboard/help");
     expect(browse).toHaveAttribute("target", "_blank");
     expect(browse).toHaveAttribute("rel", "noopener");
@@ -107,6 +114,51 @@ describe("HelpTab — uncontrolled (openSlug omitted)", () => {
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("heading", { name: "Help for this page" })).toBeInTheDocument();
     expect(document.activeElement).toBe(screen.getByRole("combobox"));
+  });
+
+  it("HA-321: Back from an article opened from the search returns to the search box, even when the page list has it too", async () => {
+    const user = userEvent.setup();
+    render(<HelpTab {...props()} />); // RATES_PAGE holds "Put your rates on your website"
+    await user.type(screen.getByRole("combobox"), "website rates");
+    await user.click(screen.getByRole("option", { name: /Put your rates on your website/ }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 4, name: "Put your rates on your website" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(document.activeElement).toBe(screen.getByRole("combobox"));
+  });
+
+  it("HA-321: Enter on a search result, then Back, returns to the search box too", async () => {
+    const user = userEvent.setup();
+    render(<HelpTab {...props()} />);
+    await user.type(screen.getByRole("combobox"), "website rates");
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 4, name: "Put your rates on your website" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(document.activeElement).toBe(screen.getByRole("combobox"));
+  });
+
+  it("HA-322: in the tab, the first Escape closes the results, the second clears, and neither reaches the bubble's window handler", async () => {
+    const user = userEvent.setup();
+    const reached = vi.fn();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && reached(); // HelpBubble.tsx closes on this
+    window.addEventListener("keydown", onKey);
+    try {
+      render(<HelpTab {...props()} />);
+      const box = screen.getByRole("combobox") as HTMLInputElement;
+      await user.type(box, "website rates");
+      expect(screen.getByRole("option", { name: /Put your rates on your website/ })).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      expect(box.value).toBe("website rates");
+      expect(screen.queryByRole("option")).toBeNull();
+      expect(box).toHaveAttribute("aria-expanded", "false");
+      await user.keyboard("{Escape}");
+      expect(box.value).toBe("");
+      expect(reached).not.toHaveBeenCalled();
+      // Control: with the box empty, Escape does reach the bubble (the listener can see one).
+      await user.keyboard("{Escape}");
+      expect(reached).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("keydown", onKey);
+    }
   });
 
   it("a zero-result search in the tab goes to onZeroResults with an event id", async () => {
@@ -235,5 +287,109 @@ describe("HelpTab — controlled (R-14 D-6)", () => {
     });
     expect(screen.getByRole("heading", { name: "Help for this page" })).toBeInTheDocument();
     expect(warn).toHaveBeenCalled();
+  });
+});
+
+describe("HelpTab — focus when the app changes openSlug (HA-320)", () => {
+  const SLUG = "put-your-rates-on-your-website"; // on RATES_PAGE
+  const heading = (name: string) => screen.getByRole("heading", { level: 4, name });
+
+  it("the app opens an article while the search box has focus: focus goes to its heading, never the page body", () => {
+    const p = props({ openSlug: null, onOpenSlugChange: vi.fn() });
+    const { rerender } = render(<HelpTab {...p} />);
+    const box = screen.getByRole("combobox");
+    box.focus();
+    expect(document.activeElement).toBe(box);
+    rerender(<HelpTab {...p} openSlug={SLUG} />);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(heading("Put your rates on your website"));
+  });
+
+  it("the app closes it while its heading has focus: focus goes to that slug's list item", () => {
+    const p = props({ openSlug: SLUG, onOpenSlugChange: vi.fn() });
+    const { rerender } = render(<HelpTab {...p} />);
+    heading("Put your rates on your website").focus();
+    rerender(<HelpTab {...p} openSlug={null} />);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(item(/Put your rates on your website/));
+  });
+
+  it("the app closes an article this page's list doesn't have: focus goes to the search box", () => {
+    const p = props({ openSlug: "change-your-plan", onOpenSlugChange: vi.fn() });
+    const { rerender } = render(<HelpTab {...p} />);
+    heading("Change your plan").focus();
+    rerender(<HelpTab {...p} openSlug={null} />);
+    expect(document.activeElement).toBe(screen.getByRole("combobox"));
+  });
+
+  it("the app swaps one open article for another: focus goes to the new heading", () => {
+    const p = props({ openSlug: SLUG, onOpenSlugChange: vi.fn() });
+    const { rerender } = render(<HelpTab {...p} />);
+    screen.getByRole("button", { name: "Back" }).focus();
+    rerender(<HelpTab {...p} openSlug="change-your-plan" />);
+    expect(document.activeElement).toBe(heading("Change your plan"));
+  });
+
+  it("the shown article stops existing (allArticles changes): the list, focus on the search box", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const p = props({ openSlug: "change-your-plan", onOpenSlugChange: vi.fn() });
+    const { rerender } = render(<HelpTab {...p} />);
+    heading("Change your plan").focus();
+    rerender(<HelpTab {...p} allArticles={HOME_ARTICLES.filter((a) => a.slug !== "change-your-plan")} />);
+    expect(screen.getByRole("heading", { name: "Help for this page" })).toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByRole("combobox"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("[rello-ui.help-tab]"), { slug: "change-your-plan" });
+  });
+
+  it("mounted (or remounted after a tab switch) on an open article with focus lost: focus goes to its heading", () => {
+    const p = props({ openSlug: SLUG, onOpenSlugChange: vi.fn() });
+    const { unmount } = render(<HelpTab {...p} />);
+    unmount();
+    expect(document.activeElement).toBe(document.body);
+    render(<HelpTab {...p} />);
+    expect(document.activeElement).toBe(heading("Put your rates on your website"));
+  });
+
+  it("focus the person put somewhere else on purpose stays there", () => {
+    const p = props({ openSlug: null, onOpenSlugChange: vi.fn() });
+    const { rerender } = render(
+      <>
+        <button type="button">How does this work?</button>
+        <HelpTab {...p} />
+      </>,
+    );
+    const outside = screen.getByRole("button", { name: "How does this work?" });
+    outside.focus();
+    rerender(
+      <>
+        <button type="button">How does this work?</button>
+        <HelpTab {...p} openSlug={SLUG} />
+      </>,
+    );
+    expect(heading("Put your rates on your website")).toBeInTheDocument();
+    expect(document.activeElement).toBe(outside);
+    rerender(
+      <>
+        <button type="button">How does this work?</button>
+        <HelpTab {...p} openSlug={null} />
+      </>,
+    );
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("controlled, opened from the search and closed with Back: focus returns to the search box (HA-321)", async () => {
+    const user = userEvent.setup();
+    const onOpenSlugChange = vi.fn();
+    const p = props({ openSlug: null, onOpenSlugChange });
+    const { rerender } = render(<HelpTab {...p} />);
+    await user.type(screen.getByRole("combobox"), "website rates");
+    await user.click(screen.getByRole("option", { name: /Put your rates on your website/ }));
+    expect(onOpenSlugChange).toHaveBeenLastCalledWith(SLUG);
+    rerender(<HelpTab {...p} openSlug={SLUG} />);
+    expect(document.activeElement).toBe(heading("Put your rates on your website"));
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(onOpenSlugChange).toHaveBeenLastCalledWith(null);
+    rerender(<HelpTab {...p} openSlug={null} />);
+    expect(document.activeElement).toBe(screen.getByRole("combobox"));
   });
 });

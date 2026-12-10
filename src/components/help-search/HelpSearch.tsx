@@ -27,7 +27,11 @@ import { HelpHomeStyles, SearchIcon } from "../help-center-home/help-home-styles
  * them, Enter opens the one marked, Escape closes the list (a second Escape clears the box). The number of results is
  * said in a polite live region. The words that matched are wrapped in `<mark>`.
  *   - layout "popup" (M1, the Help Center hero): the list opens under the box and closes when focus leaves.
- *   - layout "inline" (M3, inside the bubble): the list sits in place under a "Results" heading.
+ *   - layout "inline" (M3, inside the bubble): the list sits in place under a "Results" heading and stays when focus
+ *     leaves; Escape closes it all the same, and typing or an arrow key brings it back (HA-322).
+ *   - In both layouts no Escape leaves the box while it holds words: the one that closes the list and the one that
+ *     clears the box stop there, so a bubble around it (HelpBubble closes on Escape) stays open. An empty box lets
+ *     Escape through.
  *
  * Found nothing (M3): "Nothing matches "<q>" yet. Try other words, or message us and we'll answer."
  * `onZeroResults(query, { clientEventId })` is the app's zero-result event (R-10, R-34). It fires:
@@ -90,6 +94,8 @@ export function HelpSearch({
   const inline = layout === "inline";
   const [query, setQuery] = React.useState("");
   const [open, setOpen] = React.useState(false);
+  /** Inline only: Escape closed the results; typing or an arrow key opens them again. */
+  const [inlineClosed, setInlineClosed] = React.useState(false);
   const [active, setActive] = React.useState(-1);
   const rootRef = React.useRef<HTMLDivElement>(null);
   const boxRef = React.useRef<HTMLInputElement | null>(null);
@@ -112,7 +118,7 @@ export function HelpSearch({
 
   const canRun = helpSearchCanRun(query);
   const hits = found.hits;
-  const showing = canRun && (inline || open);
+  const showing = canRun && (inline ? !inlineClosed : open);
   const expanded = showing && hits.length > 0;
   const activeId = expanded && active >= 0 && active < hits.length ? `${id}-opt-${active}` : undefined;
 
@@ -120,6 +126,7 @@ export function HelpSearch({
     setQuery(q);
     setActive(-1);
     setOpen(true);
+    setInlineClosed(false);
     try {
       onQueryChange?.(q);
     } catch (err) {
@@ -156,6 +163,7 @@ export function HelpSearch({
       if (!canRun || hits.length === 0) return;
       e.preventDefault();
       setOpen(true);
+      setInlineClosed(false);
       const n = hits.length;
       setActive((a) => (e.key === "ArrowDown" ? (a + 1 + n) % n : a <= 0 ? n - 1 : a - 1));
       return;
@@ -170,10 +178,12 @@ export function HelpSearch({
       return;
     }
     if (e.key === "Escape") {
-      if (!inline && open && canRun) {
+      // The same rule in both layouts (HA-322): a list on screen closes first; then words in the box are cleared.
+      if (showing) {
         e.preventDefault();
         e.stopPropagation();
         setOpen(false);
+        setInlineClosed(true);
         setActive(-1);
       } else if (query !== "") {
         e.preventDefault();
