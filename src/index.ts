@@ -170,6 +170,49 @@ export {
   type HelpBubbleSentWords,
 } from "./lib/help-bubble";
 
+/* ─── Help article contract (pure; v2.65.0, HELP PAGES P-6). The components live in /client; the help types come from
+   @rello-platform/help-content (import type, never redeclared) ─── */
+
+export {
+  QUICK_ANSWER_DEFAULT_COPY,
+  PLAN_BADGE_DEFAULT_COPY,
+  STEP_SCREENSHOT_DEFAULT_COPY,
+  VIDEO_SLOT_DEFAULT_COPY,
+  GLOSSARY_TERM_DEFAULT_COPY,
+  WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY,
+  HELP_ARTICLE_DEFAULT_COPY,
+  HELP_UNAVAILABLE_DEFAULT_COPY,
+  HELP_NOTE_MAX_CHARS,
+  resolveHelpCopy,
+  readHelpPlans,
+  helpArticlePlans,
+  helpStepAnchorId,
+  collectHelpSteps,
+  readHelpGoTo,
+  findHelpGlossaryTerm,
+  helpInlineText,
+  safeHelpHref,
+  formatHelpUpdated,
+  helpReadMinutes,
+  helpSupportEmail,
+  helpMarkerBox,
+  helpOrList,
+  helpAndList,
+  type QuickAnswerCopy,
+  type PlanBadgeCopy,
+  type StepScreenshotCopy,
+  type VideoSlotCopy,
+  type GlossaryTermCopy,
+  type WasThisHelpfulNoteCopy,
+  type HelpArticleCopy,
+  type HelpUnavailableCopy,
+  type HelpPlanStatus,
+  type HelpPlanReading,
+  type HelpStepEntry,
+  type HelpMarkerBox,
+  type HelpNoteResult,
+} from "./lib/help-article";
+
 /* ─── Split handle bounds (pure; S-33, 2701). <SplitHandle> lives in /client ─── */
 
 export {

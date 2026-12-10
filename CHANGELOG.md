@@ -5,6 +5,58 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.65.0 — 2026-12-10
+
+**Help article components, `WasThisHelpful` + `onNote`, and HelpBubble's once-per-id warning** (HELP PAGES P-6; SPEC-HELP-CENTER-PLATFORM §4.5; KA rulings R-2, R-4, R-5, R-6, R-10, R-15, R-19, R-20, R-25)
+
+The pieces that show one help article, for any app, built to the approved mockups M2 (the article page) and M3 (the article inside the bubble). They take everything as props, typed from `@rello-platform/help-content` (v0.2.0, `import type` only, never redeclared). They fetch nothing, read no env and decide no plan (R-5). Every word a person reads is a copy key (R-15: no brand word is typed in; the support address and app name come in as props). Tokens with fallbacks, 44 px touch targets, and a layout that follows the component's own width (page, 390 px phone, 380 px panel). Additive: nothing existing changes.
+
+New in `/client`:
+- **`HelpArticle`** (`variant: "page" | "panel"`).
+  - **Page (M2):** h1; "N-minute read · Updated <date>" and the plan pill; Quick answer; the body; the video card after the steps; folds; "Was this helpful?"; Related (titles from `articleTitle`); an optional breadcrumb (`crumbs`). Beside it: "On this page" (from the steps), "Copy link" and "Still need help? Message us".
+  - **Panel (M3):** "‹ Back" (`onBack`) and "Open full page ↗" on top, an h4 title, the body, then "See the full article, with large pictures ↗" and a "Still need help? Message us" bar. Both ↗ links are `target="_blank" rel="noopener"` with an sr-only "(opens in a new tab)" (R-6).
+  - **R-19:** a step with `goTo` shows "Take me there" only when the app passes `onGoTo`. It is a real button that calls `onGoTo(goTo)`. The highlight on arrival and the shared way-there piece are P-7.
+  - **Blocks:** "before-you-start" is a section; "good-to-know", "tip" and "troubleshooting" are folds titled "Good to know", "Pro tips" and "Troubleshooting". Consecutive Q&A blocks form one `<dl>`. A section heading whose section is only folds is kept for screen readers and not shown (M2's "More about this").
+  - **Content safety:** links render only for http(s), mailto, an in-app path or an anchor. Anything else shows its words without a link. Unknown block or inline kinds are skipped and logged once.
+- **`QuickAnswer`**: `<section aria-labelledby>` "Quick answer"; the click path is an `<ol aria-label="Path">`.
+- **`PlanBadge`**, as R-20 item 2 rules (replacing the spec's "Comes with Rates · See plans"):
+  - The pill always reads "Included in: Rates", as text plus an icon.
+  - A reader known to be on another plan also gets "Part of the Rates plan. You're on Signature." and one "See plans" link.
+  - An unknown plan (`userPlanKeys` null), or a plan the bundle can't name, leaves that line out. It is never a guess, and never a lock. The article always shows in full.
+- **`StepScreenshot`** with **`ScreenshotLightbox`**.
+  - **The picture:** a button "Open the picture for step N full screen". The image keeps its alt, and the markers are laid over it, aria-hidden (R-7). A "Stand-in" label shows on stand-ins. No picture means nothing is drawn, never a broken `<img>`; a missing image is logged with its id, while a stand-in with no picture yet stays quiet (R-22 D-1).
+  - **The lightbox:** `role="dialog" aria-modal="true"`, named "Picture, full screen", portalled to `<body>`.
+    - Focus goes to "Close picture" when it opens and back to the picture's button when it closes. Tab and Shift+Tab stay on the close button.
+    - Esc, the close button or the backdrop close it. Its keys are stopped, so a HelpBubble around it stays open.
+    - Page scroll is locked while it is open, and released on close and on unmount.
+- **`VideoSlot`**: the "Video coming soon" card; or `<video controls preload="none">` with captions on by default and a "Read the transcript" fold; or nothing.
+- **`GlossaryTerm`**: a dotted-underline `<button aria-expanded>` that opens a popover (`role="dialog"`, named by the term). Esc or a press outside closes it, and Esc returns focus to the word. A press outside on something that takes focus (a link, a button, a field) leaves focus there; a press on plain prose returns focus to the word, never leaving it on the page body (HA-104). "Takes focus" is judged by the element's effective state: a control that is `:disabled` (its fieldset's `disabled` included), inside `[inert]` or `[hidden]`, not rendered, or `tabindex="-1"` on a non-native element counts as not focusable, so focus returns to the word (HA-200). The word keeps its line, with a 44 px press area around it.
+- **`HelpUnavailable`**, as R-20 item 3 words it:
+  - "Help couldn't load right now." with "Try again" (`onRetry`) and "Message us" (`onMessageUs`).
+  - With no `onMessageUs`, the `supportEmail` the app passes shows as a mail link.
+  - A retry that returns a promise reads "Trying again…" until it settles.
+
+Changed, additively:
+- **`WasThisHelpful`**: new `onNote?: (note) => Promise<{ ok: true } | { ok: false; error }>` and `noteCopy?`.
+  - With `onNote`, it is the M2 version: after "No", a labelled box "What were you looking for?" (≤ 1000 characters) and Send.
+  - The thanks lines are "Thanks. Glad it helped." and "Thanks. Your note goes to the team that writes these guides."
+  - A failed send keeps the words, shows the error and offers Retry. A second press while sending does nothing. One `aria-live="polite"` status line.
+  - Yes, or a sent note, replaces the focused buttons with the thanks line. Focus moves to that line (`tabIndex={-1}`, still the polite status) only when focus was inside the widget when the buttons were replaced, never away from somewhere the reader moved during the send (HA-105).
+  - **Without `onNote` it behaves exactly as v2.64.0.** The one internal change: its 1.2 s "thanked" timer is now cleared if it unmounts first.
+- **`HelpBubble`** (HA-01, R-25): the unknown-`activeTab` warning now fires once per id per mounted bubble. An id returning after a known id doesn't warn again, and neither does StrictMode's effect replay. No other HelpBubble change.
+
+New in the root entry (pure):
+- The default words (`HELP_ARTICLE_DEFAULT_COPY`, `PLAN_BADGE_DEFAULT_COPY`, …) and `resolveHelpCopy`.
+- `readHelpPlans`, `helpArticlePlans`, `collectHelpSteps`, `helpStepAnchorId`, `readHelpGoTo`, `findHelpGlossaryTerm`, `helpInlineText`, `safeHelpHref`, `formatHelpUpdated`, `helpReadMinutes`, `helpSupportEmail`, `helpMarkerBox`, `helpOrList`, `helpAndList`, `HELP_NOTE_MAX_CHARS`, plus their types.
+
+Colours an app may set (each has a fallback): `--help-tint` and `--help-tint-border` (Quick answer, the pill; M2's #EEF4FB / #CFE0F5), `--help-soft` (the feedback box, #F3F4F6), `--help-marker` (markers, #E4572E), `--help-standin-bg` / `--help-standin-fg`. Everything else reads the existing tokens (`--brand-primary`, `--foreground`, `--card-background`, `--card-border`, …).
+
+Dependency: `@rello-platform/help-content` `github:rello-platform/help-content#v0.2.0`, for types only (the declarations reference it). No runtime import. The spec's P-6 row names v0.3.0; the pin stays at v0.2.0 by KA ruling (R-33), because every type used here is the same in v0.3.0 (v0.2.0 → v0.3.0 adds to `src/types.ts`, +38 −0, and removes nothing).
+
+Breadcrumb links are at least 44 px wide as well as 44 px tall. Links inside a sentence keep their text size (WCAG 2.5.8's inline exception, R-33).
+
+Consumers: no change for an app that uses none of the new pieces. Storybook: "Components/HelpArticle (v2.65.0)".
+
 ## v2.64.0 — 2026-12-09
 
 **HelpBubble: an optional controlled tab, `activeTab` + `onActiveTabChange`** (HELP PAGES P-5; SPEC-HELP-CENTER-PLATFORM §4.5, KA ruling R-5)

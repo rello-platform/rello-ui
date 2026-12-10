@@ -119,3 +119,14 @@ export * from "./builder-top-card";
 // passes `send`; the bubble sits above the Setup Guide in the corner. Its contract (HELP_BUBBLE_CODES, the words, the
 // screenshot rule, the corner placement) lives in the root entry.
 export * from "./help-bubble";
+
+// v2.65.0 — HELP PAGES P-6: the help article pieces (approved M2 page / M3 panel). Data in as props (types from
+// @rello-platform/help-content, import type only); they fetch nothing, read no env, decide no plan (R-5). Their words,
+// plan reading and link rules (copy defaults, readHelpPlans, safeHelpHref, …) live in the root entry.
+export * from "./quick-answer";
+export * from "./plan-badge";
+export * from "./step-screenshot";
+export * from "./video-slot";
+export * from "./glossary-term";
+export * from "./help-article";
+export * from "./help-unavailable";

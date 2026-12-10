@@ -570,6 +570,240 @@ function helpBubbleCornerPlacement(input) {
   return { bottom: `${Math.max(lift, vh - S - M)}px`, right: rest.right, stack: "overlap" };
 }
 
+// src/lib/help-article.ts
+function helpOrList(names) {
+  return joinList(names, "or");
+}
+function helpAndList(names) {
+  return joinList(names, "and");
+}
+function joinList(names, word) {
+  const list = names.filter((n) => typeof n === "string" && n.trim() !== "");
+  if (list.length <= 1) return list[0] ?? "";
+  return `${list.slice(0, -1).join(", ")} ${word} ${list[list.length - 1]}`;
+}
+var QUICK_ANSWER_DEFAULT_COPY = {
+  heading: "Quick answer",
+  pathLabel: "Path"
+};
+var PLAN_BADGE_DEFAULT_COPY = {
+  includedIn: (names) => `Included in: ${names.join(" \xB7 ")}`,
+  partOf: (names) => `Part of the ${helpOrList(names)} plan.`,
+  youreOn: (names) => names.length === 0 ? "" : `You're on ${helpAndList(names)}.`,
+  seePlans: "See plans"
+};
+var STEP_SCREENSHOT_DEFAULT_COPY = {
+  openLabel: (n) => `Open the picture for step ${n} full screen`,
+  zoomHint: "Tap to enlarge",
+  standIn: "Stand-in",
+  dialogLabel: "Picture, full screen",
+  close: "Close picture"
+};
+var VIDEO_SLOT_DEFAULT_COPY = {
+  comingSoonTitle: "Video coming soon",
+  comingSoonBody: "A short walk-through of these steps, with captions and a written transcript.",
+  videoLabel: (title) => `Video: ${title}`,
+  captionsLabel: "Captions",
+  transcript: "Read the transcript"
+};
+var GLOSSARY_TERM_DEFAULT_COPY = {
+  dialogLabel: (term) => term
+};
+var WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY = {
+  yes: "Yes",
+  no: "No",
+  thanksYes: "Thanks. Glad it helped.",
+  thanksNo: "Thanks for telling us.",
+  noteLabel: "What were you looking for?",
+  notePlaceholder: "",
+  send: "Send",
+  sending: "Sending\u2026",
+  thanksNote: "Thanks. Your note goes to the team that writes these guides.",
+  sendFailed: "Your note didn't send.",
+  retry: "Retry"
+};
+var HELP_ARTICLE_DEFAULT_COPY = {
+  meta: (minutes, updated) => {
+    const read = minutes === null ? "" : `${minutes}-minute read`;
+    const upd = updated === null ? "" : `Updated ${updated}`;
+    return [read, upd].filter(Boolean).join(" \xB7 ");
+  },
+  breadcrumbLabel: "Breadcrumb",
+  toolsLabel: "Article tools",
+  onThisPage: "On this page",
+  copyLink: "Copy link",
+  linkCopied: "Link copied.",
+  copyFailed: "Couldn't copy the link. Here it is:",
+  messageUs: "Still need help? Message us",
+  back: "Back",
+  openFullPage: "Open full page",
+  seeFullArticle: "See the full article, with large pictures",
+  opensInNewTab: "(opens in a new tab)",
+  takeMeThere: "Take me there",
+  related: "Related",
+  feedbackHeading: "Was this helpful?",
+  calloutBeforeYouStart: "Before you start",
+  calloutGoodToKnow: "Good to know",
+  calloutTip: "Pro tips",
+  calloutTroubleshooting: "Troubleshooting"
+};
+var HELP_UNAVAILABLE_DEFAULT_COPY = {
+  message: "Help couldn't load right now.",
+  retry: "Try again",
+  retrying: "Trying again\u2026",
+  messageUs: "Message us"
+};
+function resolveHelpCopy(defaults, overrides) {
+  if (!overrides || typeof overrides !== "object") return defaults;
+  const out = { ...defaults };
+  for (const key of Object.keys(defaults)) {
+    const value = overrides[key];
+    const fallback = defaults[key];
+    if (typeof fallback === "function") {
+      if (typeof value === "function") out[key] = value;
+    } else if (typeof fallback === "string") {
+      if (typeof value === "string" && (fallback === "" || value.trim() !== "")) out[key] = value;
+    }
+  }
+  return out;
+}
+var HELP_NOTE_MAX_CHARS = 1e3;
+function isPlan(p) {
+  return typeof p === "object" && p !== null && typeof p.key === "string" && p.key.trim() !== "" && typeof p.name === "string" && p.name.trim() !== "";
+}
+function readHelpPlans(articlePlans, userPlanKeys, allPlans) {
+  const mine = Array.isArray(articlePlans) ? articlePlans.filter(isPlan) : [];
+  const articlePlanNames = mine.map((p) => p.name.trim());
+  if (!Array.isArray(userPlanKeys)) {
+    return { status: "unknown", articlePlanNames, readerPlanNames: null, showPlanLine: false };
+  }
+  const keys = userPlanKeys.filter((k) => typeof k === "string" && k.trim() !== "");
+  if (keys.length !== userPlanKeys.length) {
+    return { status: "unknown", articlePlanNames, readerPlanNames: null, showPlanLine: false };
+  }
+  const articleKeys = new Set(mine.map((p) => p.key));
+  if (keys.some((k) => articleKeys.has(k))) {
+    return { status: "included", articlePlanNames, readerPlanNames: namesFor(keys, allPlans, mine), showPlanLine: false };
+  }
+  const readerPlanNames = namesFor(keys, allPlans, mine);
+  return {
+    status: "not-included",
+    articlePlanNames,
+    readerPlanNames,
+    showPlanLine: articlePlanNames.length > 0 && readerPlanNames !== null
+  };
+}
+function namesFor(keys, allPlans, fallback) {
+  const list = (Array.isArray(allPlans) ? allPlans : fallback).filter(isPlan);
+  const byKey = new Map(list.map((p) => [p.key, p.name.trim()]));
+  const names = [];
+  for (const k of keys) {
+    const n = byKey.get(k);
+    if (n === void 0) return null;
+    if (!names.includes(n)) names.push(n);
+  }
+  return names;
+}
+function helpArticlePlans(articlePlanKeys, allPlans) {
+  if (!Array.isArray(articlePlanKeys) || !Array.isArray(allPlans)) return [];
+  const byKey = new Map(allPlans.filter(isPlan).map((p) => [p.key, p]));
+  const out = [];
+  for (const k of articlePlanKeys) {
+    const p = typeof k === "string" ? byKey.get(k) : void 0;
+    if (p && !out.includes(p)) out.push(p);
+  }
+  return out;
+}
+function helpStepAnchorId(stepNumber) {
+  return `help-step-${stepNumber}`;
+}
+function collectHelpSteps(body) {
+  const out = [];
+  const walk = (blocks) => {
+    for (const b of blocks) {
+      if (!b || typeof b !== "object") continue;
+      if (b.t === "steps" && Array.isArray(b.items)) {
+        for (const s of b.items) {
+          if (!s || typeof s.title !== "string") continue;
+          out.push({ n: out.length + 1, title: s.title, goTo: readHelpGoTo(s.goTo) });
+        }
+      } else if (b.t === "callout" && Array.isArray(b.c)) {
+        walk(b.c);
+      } else if (b.t === "qa" && Array.isArray(b.a)) {
+        walk(b.a);
+      }
+    }
+  };
+  if (Array.isArray(body)) walk(body);
+  return out;
+}
+function readHelpGoTo(goTo) {
+  if (typeof goTo !== "object" || goTo === null) return null;
+  const { path, guide } = goTo;
+  if (typeof path !== "string" || path.trim() === "" || typeof guide !== "string" || guide.trim() === "") return null;
+  return { path, guide };
+}
+function findHelpGlossaryTerm(glossary, name) {
+  if (!Array.isArray(glossary) || typeof name !== "string") return null;
+  const want = name.trim().toLowerCase();
+  if (want === "") return null;
+  for (const g of glossary) {
+    if (!g || typeof g.term !== "string" || typeof g.meaning !== "string") continue;
+    if (g.term.trim().toLowerCase() === want) return g;
+  }
+  for (const g of glossary) {
+    if (!g || typeof g.term !== "string" || typeof g.meaning !== "string" || !Array.isArray(g.aliases)) continue;
+    if (g.aliases.some((a) => typeof a === "string" && a.trim().toLowerCase() === want)) return g;
+  }
+  return null;
+}
+function helpInlineText(inlines) {
+  if (!Array.isArray(inlines)) return "";
+  return inlines.map((n) => {
+    if (!n || typeof n !== "object") return "";
+    if (n.t === "text" || n.t === "code" || n.t === "ui") return typeof n.v === "string" ? n.v : "";
+    return "c" in n ? helpInlineText(n.c) : "";
+  }).join("");
+}
+function safeHelpHref(href) {
+  if (typeof href !== "string") return null;
+  const h = href.trim();
+  if (h === "") return null;
+  if (h.startsWith("#")) return h;
+  if (h.startsWith("/")) return h.startsWith("//") || h.startsWith("/\\") ? null : h;
+  if (/[\u0000-\u001f]/.test(h)) return null;
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(h);
+  if (!scheme) return null;
+  return ["http", "https", "mailto"].includes(scheme[1].toLowerCase()) ? h : null;
+}
+function formatHelpUpdated(iso) {
+  if (typeof iso !== "string" || iso.trim() === "") return null;
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(t));
+}
+function helpReadMinutes(n) {
+  return typeof n === "number" && Number.isInteger(n) && n >= 1 ? n : null;
+}
+function helpSupportEmail(v) {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  return /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(s) ? s : null;
+}
+var isFraction = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
+function helpMarkerBox(m) {
+  if (!m || typeof m !== "object" || !isFraction(m.x) || !isFraction(m.y)) return null;
+  const n = typeof m.n === "number" && Number.isInteger(m.n) && m.n >= 1 ? m.n : null;
+  const pct2 = (v) => Math.round(v * 1e5) / 1e3;
+  if (m.kind === "circle") return { kind: "circle", n, left: pct2(m.x), top: pct2(m.y), width: null, height: null };
+  if (m.kind === "box") {
+    if (!isFraction(m.w) || !isFraction(m.h) || m.w === 0 || m.h === 0) return null;
+    if (m.x + m.w > 1 + 1e-9 || m.y + m.h > 1 + 1e-9) return null;
+    return { kind: "box", n, left: pct2(m.x), top: pct2(m.y), width: pct2(m.w), height: pct2(m.h) };
+  }
+  return null;
+}
+
 // src/lib/split-handle.ts
 var SPLIT_HANDLE_DEFAULTS = Object.freeze({ min: 35, max: 75, step: 2, defaultValue: 58 });
 var finite = (v) => typeof v === "number" && Number.isFinite(v);
@@ -589,20 +823,29 @@ function clampSplitValue(value, input = {}) {
 }
 export {
   DEFAULT_TEAM_COPY,
+  GLOSSARY_TERM_DEFAULT_COPY,
+  HELP_ARTICLE_DEFAULT_COPY,
   HELP_BUBBLE_CODES,
   HELP_BUBBLE_COMPOSER_TAB_ID,
   HELP_BUBBLE_DEFAULT_COPY,
   HELP_BUBBLE_SCREENSHOT_ACCEPT,
   HELP_BUBBLE_SCREENSHOT_MAX_BYTES,
   HELP_BUBBLE_SEND_TIMEOUT_MS,
+  HELP_NOTE_MAX_CHARS,
+  HELP_UNAVAILABLE_DEFAULT_COPY,
+  PLAN_BADGE_DEFAULT_COPY,
+  QUICK_ANSWER_DEFAULT_COPY,
   SETUP_GUIDE_STATE_INITIAL,
   SPLIT_HANDLE_DEFAULTS,
   STAGES,
   STAGE_COLORS,
   STAGE_LABELS,
+  STEP_SCREENSHOT_DEFAULT_COPY,
   TRIAL_URGENT_WINDOW_MS,
   UPSELL_ENGAGED_DWELL_MS,
   UPSELL_EVENTS,
+  VIDEO_SLOT_DEFAULT_COPY,
+  WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY,
   agentRoleToTeamRole,
   alphaTint,
   badgeVariants,
@@ -611,17 +854,28 @@ export {
   caretAfterFormat,
   clampSplitValue,
   cn,
+  collectHelpSteps,
   digitsOnly,
+  findHelpGlossaryTerm,
   formatCopy,
   formatCurrencyDisplay,
   formatDateDigits,
+  formatHelpUpdated,
   formatTrialTimeRemaining,
   formatUsPhone,
   getTeamCopy,
   getTrialTimeRemaining,
+  helpAndList,
+  helpArticlePlans,
   helpBubbleCornerPlacement,
   helpBubbleFailure,
   helpBubbleScreenshotProblem,
+  helpInlineText,
+  helpMarkerBox,
+  helpOrList,
+  helpReadMinutes,
+  helpStepAnchorId,
+  helpSupportEmail,
   hexAlphaToPercent,
   isoDateToUs,
   nextSetupStep,
@@ -631,9 +885,13 @@ export {
   parseSetupGuideState,
   parseTrialEndsAt,
   parseUsDate,
+  readHelpGoTo,
+  readHelpPlans,
   renderUpsellCopy,
   resolveHelpBubbleCopy,
+  resolveHelpCopy,
   resolveSplitBounds,
+  safeHelpHref,
   sanitizeDecimal,
   setupMissingItems,
   usPhoneToE164

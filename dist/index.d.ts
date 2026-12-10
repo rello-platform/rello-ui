@@ -2,6 +2,7 @@ import { ClassValue } from 'clsx';
 import * as class_variance_authority_types from 'class-variance-authority/types';
 import { VariantProps } from 'class-variance-authority';
 import { AppSlug } from '@rello-platform/slugs';
+import { HelpGoTo, HelpBlock, HelpGlossaryTerm, HelpPlan, HelpInline, HelpMarker } from '@rello-platform/help-content';
 
 declare function cn(...inputs: ClassValue[]): string;
 
@@ -665,6 +666,192 @@ interface HelpBubbleCornerPlacement {
 declare function helpBubbleCornerPlacement(input: HelpBubbleCornerInput): HelpBubbleCornerPlacement;
 
 /**
+ * Help article components: the pure contract (v2.65.0, HELP PAGES P-6; SPEC-HELP-CENTER-PLATFORM-261209 §4.5).
+ *
+ * Root entry (server-safe): no React, no DOM, no env. The components that use these live in `/client`
+ * (QuickAnswer, PlanBadge, StepScreenshot + ScreenshotLightbox, VideoSlot, GlossaryTerm, WasThisHelpful's `onNote`,
+ * HelpArticle, HelpUnavailable).
+ *
+ * The help types themselves (HelpArticle, HelpImage, HelpPlan, …) are never redeclared here: they come from
+ * `@rello-platform/help-content` with `import type` (one source of truth, platform CLAUDE.md "Type discipline").
+ *
+ * Every word a person reads is a copy key with a default below, so each app can set its own words (R-15: no brand
+ * word is typed into any component; the support address and app name come in as props).
+ */
+
+interface QuickAnswerCopy {
+    heading: string;
+    /** The screen-reader name of the click path list. */
+    pathLabel: string;
+}
+interface PlanBadgeCopy {
+    /** The pill, always shown when the article names a plan (R-20 item 2): "Included in: Rates". */
+    includedIn: (planNames: string[]) => string;
+    /** R-20 item 2, the reader doesn't have the plan: "Part of the Rates plan." */
+    partOf: (planNames: string[]) => string;
+    /** R-20 item 2: "You're on Signature." Empty list (the reader has no plan): an empty string leaves it out. */
+    youreOn: (readerPlanNames: string[]) => string;
+    seePlans: string;
+}
+interface StepScreenshotCopy {
+    /** The picture's button (M2): "Open the picture for step 1 full screen". */
+    openLabel: (stepNumber: number) => string;
+    zoomHint: string;
+    standIn: string;
+    dialogLabel: string;
+    close: string;
+}
+interface VideoSlotCopy {
+    comingSoonTitle: string;
+    comingSoonBody: string;
+    /** The video's screen-reader name. */
+    videoLabel: (title: string) => string;
+    captionsLabel: string;
+    transcript: string;
+}
+interface GlossaryTermCopy {
+    /** The popover's screen-reader name. */
+    dialogLabel: (term: string) => string;
+}
+/** WasThisHelpful's words when the app passes `onNote` (and HelpArticle's "Was this helpful?"). */
+interface WasThisHelpfulNoteCopy {
+    yes: string;
+    no: string;
+    thanksYes: string;
+    /** After "No" when there is no note box (HelpArticle without `onNote`). */
+    thanksNo: string;
+    noteLabel: string;
+    notePlaceholder: string;
+    send: string;
+    sending: string;
+    thanksNote: string;
+    /** Shown when the app's `onNote` failed and gave no words of its own. */
+    sendFailed: string;
+    retry: string;
+}
+interface HelpArticleCopy {
+    /** "4-minute read · Updated Dec 9, 2026"; `updated` is null when the date can't be read (that part is left out). */
+    meta: (readMinutes: number | null, updated: string | null) => string;
+    breadcrumbLabel: string;
+    toolsLabel: string;
+    onThisPage: string;
+    copyLink: string;
+    linkCopied: string;
+    /** Followed by the link itself, so the person can copy it by hand. */
+    copyFailed: string;
+    messageUs: string;
+    back: string;
+    openFullPage: string;
+    seeFullArticle: string;
+    opensInNewTab: string;
+    takeMeThere: string;
+    related: string;
+    feedbackHeading: string;
+    calloutBeforeYouStart: string;
+    calloutGoodToKnow: string;
+    calloutTip: string;
+    calloutTroubleshooting: string;
+}
+interface HelpUnavailableCopy {
+    message: string;
+    retry: string;
+    retrying: string;
+    messageUs: string;
+}
+/** "A", "A or B", "A, B or C". */
+declare function helpOrList(names: readonly string[]): string;
+/** "A", "A and B", "A, B and C". */
+declare function helpAndList(names: readonly string[]): string;
+declare const QUICK_ANSWER_DEFAULT_COPY: QuickAnswerCopy;
+declare const PLAN_BADGE_DEFAULT_COPY: PlanBadgeCopy;
+declare const STEP_SCREENSHOT_DEFAULT_COPY: StepScreenshotCopy;
+declare const VIDEO_SLOT_DEFAULT_COPY: VideoSlotCopy;
+declare const GLOSSARY_TERM_DEFAULT_COPY: GlossaryTermCopy;
+declare const WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY: WasThisHelpfulNoteCopy;
+declare const HELP_ARTICLE_DEFAULT_COPY: HelpArticleCopy;
+declare const HELP_UNAVAILABLE_DEFAULT_COPY: HelpUnavailableCopy;
+/**
+ * Merges an app's words over the defaults, key by key. A string override counts only when it has visible text; a
+ * function override only when it is a function. Anything else keeps the default, so a bad override never blanks a
+ * label. The same rule as `resolveHelpBubbleCopy`.
+ */
+declare function resolveHelpCopy<T extends object>(defaults: T, overrides?: Partial<T> | null): T;
+/** The longest "What were you looking for?" note (HelpFeedbackEvent.note, ≤ 1000 characters). */
+declare const HELP_NOTE_MAX_CHARS = 1000;
+/** What the app's `onNote` resolves: saved, or not saved with words the person can read. */
+type HelpNoteResult = {
+    ok: true;
+} | {
+    ok: false;
+    error: string;
+};
+/**
+ * "included": the reader has one of the article's plans. "not-included": the reader's plans are known and none is
+ * the article's. "unknown": the app doesn't know the reader's plan (`null`), so nothing about it is said.
+ */
+type HelpPlanStatus = "included" | "not-included" | "unknown";
+interface HelpPlanReading {
+    status: HelpPlanStatus;
+    /** The article's plan names, in the order given; entries without a key and a name are left out. */
+    articlePlanNames: string[];
+    /**
+     * The reader's plan names, only when every one of the reader's keys has a name in the plan list; otherwise null
+     * (a plan we can't name is never guessed: R-20 item 2 leaves the line out). `[]` = the reader has no plan.
+     */
+    readerPlanNames: string[] | null;
+    /** Whether the "Part of the Rates plan. You're on Signature. See plans" line shows. */
+    showPlanLine: boolean;
+}
+/**
+ * Reads the article's plans against the reader's. Decides nothing about access (R-5, R-10): the article always shows
+ * in full; this only picks the words. `allPlans` names the reader's plans (the bundle's `plans`); it defaults to the
+ * article's own plans.
+ */
+declare function readHelpPlans(articlePlans: readonly HelpPlan[] | null | undefined, userPlanKeys: readonly string[] | null | undefined, allPlans?: readonly HelpPlan[] | null): HelpPlanReading;
+/** The article's plan keys as plan entries, in the article's order; keys the plan list doesn't have are dropped. */
+declare function helpArticlePlans(articlePlanKeys: readonly string[] | null | undefined, allPlans: readonly HelpPlan[] | null | undefined): HelpPlan[];
+/** The anchor of step N on the full page ("On this page" links to it). */
+declare function helpStepAnchorId(stepNumber: number): string;
+interface HelpStepEntry {
+    n: number;
+    title: string;
+    goTo: HelpGoTo | null;
+}
+/** Every step of the article's body, numbered in reading order (steps inside callouts and Q&A answers included). */
+declare function collectHelpSteps(body: readonly HelpBlock[] | null | undefined): HelpStepEntry[];
+/** A step's "Take me there" target, or null when it isn't a `{ path, guide }` of non-empty strings. */
+declare function readHelpGoTo(goTo: unknown): HelpGoTo | null;
+/** The glossary entry for a term (its name or an alias), ignoring case and outer spaces; null when there is none. */
+declare function findHelpGlossaryTerm(glossary: readonly HelpGlossaryTerm[] | null | undefined, name: string): HelpGlossaryTerm | null;
+/** The plain words of inline content (for labels and hand-off lines). */
+declare function helpInlineText(inlines: readonly HelpInline[] | null | undefined): string;
+/**
+ * A link we will render: http(s), mailto, an in-app path ("/…", never "//…") or an in-page anchor ("#…"). Anything
+ * else (javascript:, data:, a protocol-relative URL, a non-string) → null, and the words show without a link.
+ */
+declare function safeHelpHref(href: unknown): string | null;
+/** "Dec 9, 2026" from an ISO time (read in UTC, so every reader sees the same day); null when it isn't a time. */
+declare function formatHelpUpdated(iso: unknown): string | null;
+/** A whole number of minutes ≥ 1, or null. */
+declare function helpReadMinutes(n: unknown): number | null;
+/** A plain email address (one @, a dot after it, no spaces), or null. */
+declare function helpSupportEmail(v: unknown): string | null;
+interface HelpMarkerBox {
+    kind: "circle" | "box";
+    n: number | null;
+    /** Percent of the picture's width/height. A circle's left/top is its centre; a box's is its top-left corner. */
+    left: number;
+    top: number;
+    width: number | null;
+    height: number | null;
+}
+/**
+ * Where a marker sits on its picture, in percent (R-7: markings sit on top of the picture, never inside it). A marker
+ * the content checks would refuse (outside 0–1, a box with no size or past the edge) → null, and it is not drawn.
+ */
+declare function helpMarkerBox(m: HelpMarker | null | undefined): HelpMarkerBox | null;
+
+/**
  * S-33 (2701) — the pure rules behind `<SplitHandle>` (client entry): the bounds of a two-column split and the clamp.
  * Server-safe: an app can clamp a remembered split (localStorage, a saved preference) before its first render.
  *
@@ -696,4 +883,4 @@ declare function resolveSplitBounds(input?: SplitBoundsInput): SplitBounds;
 /** `value` held inside the bounds; a non-finite value (NaN, a missing saved split) → the default. */
 declare function clampSplitValue(value: unknown, input?: SplitBoundsInput): number;
 
-export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, HELP_BUBBLE_CODES, HELP_BUBBLE_COMPOSER_TAB_ID, HELP_BUBBLE_DEFAULT_COPY, HELP_BUBBLE_SCREENSHOT_ACCEPT, HELP_BUBBLE_SCREENSHOT_MAX_BYTES, HELP_BUBBLE_SEND_TIMEOUT_MS, type HelpBubbleCategory, type HelpBubbleCode, type HelpBubbleComposerTabPosition, type HelpBubbleContext, type HelpBubbleCopy, type HelpBubbleCornerInput, type HelpBubbleCornerOccupant, type HelpBubbleCornerPlacement, type HelpBubbleDraft, type HelpBubbleFailure, type HelpBubbleInitialDraft, type HelpBubbleScreenshotResult, type HelpBubbleSendOptions, type HelpBubbleSendResult, type HelpBubbleSent, type HelpBubbleSentWords, type IllustrationKey, type PipelineData, type PlatformIllustrationKey, SETUP_GUIDE_STATE_INITIAL, SPLIT_HANDLE_DEFAULTS, STAGES, STAGE_COLORS, STAGE_LABELS, type SetupDone, type SetupGuideMissing, type SetupGuideState, type SetupGuideStep, type SplitBounds, type SplitBoundsInput, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, clampSplitValue, cn, digitsOnly, formatCopy, formatCurrencyDisplay, formatDateDigits, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, helpBubbleCornerPlacement, helpBubbleFailure, helpBubbleScreenshotProblem, hexAlphaToPercent, isoDateToUs, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, renderUpsellCopy, resolveHelpBubbleCopy, resolveSplitBounds, sanitizeDecimal, setupMissingItems, usPhoneToE164 };
+export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, GLOSSARY_TERM_DEFAULT_COPY, type GlossaryTermCopy, HELP_ARTICLE_DEFAULT_COPY, HELP_BUBBLE_CODES, HELP_BUBBLE_COMPOSER_TAB_ID, HELP_BUBBLE_DEFAULT_COPY, HELP_BUBBLE_SCREENSHOT_ACCEPT, HELP_BUBBLE_SCREENSHOT_MAX_BYTES, HELP_BUBBLE_SEND_TIMEOUT_MS, HELP_NOTE_MAX_CHARS, HELP_UNAVAILABLE_DEFAULT_COPY, type HelpArticleCopy, type HelpBubbleCategory, type HelpBubbleCode, type HelpBubbleComposerTabPosition, type HelpBubbleContext, type HelpBubbleCopy, type HelpBubbleCornerInput, type HelpBubbleCornerOccupant, type HelpBubbleCornerPlacement, type HelpBubbleDraft, type HelpBubbleFailure, type HelpBubbleInitialDraft, type HelpBubbleScreenshotResult, type HelpBubbleSendOptions, type HelpBubbleSendResult, type HelpBubbleSent, type HelpBubbleSentWords, type HelpMarkerBox, type HelpNoteResult, type HelpPlanReading, type HelpPlanStatus, type HelpStepEntry, type HelpUnavailableCopy, type IllustrationKey, PLAN_BADGE_DEFAULT_COPY, type PipelineData, type PlanBadgeCopy, type PlatformIllustrationKey, QUICK_ANSWER_DEFAULT_COPY, type QuickAnswerCopy, SETUP_GUIDE_STATE_INITIAL, SPLIT_HANDLE_DEFAULTS, STAGES, STAGE_COLORS, STAGE_LABELS, STEP_SCREENSHOT_DEFAULT_COPY, type SetupDone, type SetupGuideMissing, type SetupGuideState, type SetupGuideStep, type SplitBounds, type SplitBoundsInput, type StepScreenshotCopy, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, VIDEO_SLOT_DEFAULT_COPY, type VideoSlotCopy, WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY, type WasThisHelpfulNoteCopy, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, clampSplitValue, cn, collectHelpSteps, digitsOnly, findHelpGlossaryTerm, formatCopy, formatCurrencyDisplay, formatDateDigits, formatHelpUpdated, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, helpAndList, helpArticlePlans, helpBubbleCornerPlacement, helpBubbleFailure, helpBubbleScreenshotProblem, helpInlineText, helpMarkerBox, helpOrList, helpReadMinutes, helpStepAnchorId, helpSupportEmail, hexAlphaToPercent, isoDateToUs, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, readHelpGoTo, readHelpPlans, renderUpsellCopy, resolveHelpBubbleCopy, resolveHelpCopy, resolveSplitBounds, safeHelpHref, sanitizeDecimal, setupMissingItems, usPhoneToE164 };

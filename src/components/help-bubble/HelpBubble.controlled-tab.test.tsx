@@ -207,6 +207,29 @@ describe("controlled: activeTab given", () => {
     expect(warn.mock.calls.some((c) => String(c[0]).includes("activeTab") && (c[1] as { id?: unknown })?.id === "")).toBe(true);
   });
 
+  // v2.65.0, HA-01 (HA-1 audit of v2.64.0; R-25): the auditor's two cases, by their names.
+  it("warns once when an unknown id returns after a known id", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const named = () => warn.mock.calls.filter((c) => String(c[0]).includes("activeTab") && (c[1] as { id?: unknown })?.id === "missing");
+    const { rerender } = render(bubble({ activeTab: "missing", onActiveTabChange: vi.fn() }));
+    expect(named()).toHaveLength(1);
+    rerender(bubble({ activeTab: "help", onActiveTabChange: vi.fn() }));
+    rerender(bubble({ activeTab: "missing", onActiveTabChange: vi.fn() }));
+    expect(named()).toHaveLength(1);
+    // A different unknown id is still named, once.
+    rerender(bubble({ activeTab: "other", onActiveTabChange: vi.fn() }));
+    rerender(bubble({ activeTab: "other", onActiveTabChange: vi.fn() }));
+    expect(warn.mock.calls.filter((c) => (c[1] as { id?: unknown })?.id === "other")).toHaveLength(1);
+  });
+
+  it("warns once in StrictMode for an unknown id", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    render(<React.StrictMode>{bubble({ activeTab: "missing", onActiveTabChange: vi.fn() })}</React.StrictMode>);
+    fireEvent.click(launcher());
+    expect(selectedTab()?.textContent).toBe("Messages");
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes("activeTab") && (c[1] as { id?: unknown })?.id === "missing")).toHaveLength(1);
+  });
+
   it("an id that arrives with a later tabs list is shown once that tab exists", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const late = [...appTabs(), { id: "faq", label: "FAQ", render: () => <p>FAQ body</p> }];
