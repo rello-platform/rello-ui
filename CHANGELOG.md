@@ -30,7 +30,7 @@ New in `/client`:
     - Esc, the close button or the backdrop close it. Its keys are stopped, so a HelpBubble around it stays open.
     - Page scroll is locked while it is open, and released on close and on unmount.
 - **`VideoSlot`**: the "Video coming soon" card; or `<video controls preload="none">` with captions on by default and a "Read the transcript" fold; or nothing.
-- **`GlossaryTerm`**: a dotted-underline `<button aria-expanded>` that opens a popover (`role="dialog"`, named by the term). Esc or a press outside closes it, and Esc returns focus to the word. The word keeps its line, with a 44 px press area around it.
+- **`GlossaryTerm`**: a dotted-underline `<button aria-expanded>` that opens a popover (`role="dialog"`, named by the term). Esc or a press outside closes it, and Esc returns focus to the word. A press outside on something that takes focus (a link, a button, a field) leaves focus there; a press on plain prose returns focus to the word, never leaving it on the page body (HA-104). The word keeps its line, with a 44 px press area around it.
 - **`HelpUnavailable`**, as R-20 item 3 words it:
   - "Help couldn't load right now." with "Try again" (`onRetry`) and "Message us" (`onMessageUs`).
   - With no `onMessageUs`, the `supportEmail` the app passes shows as a mail link.
@@ -41,6 +41,7 @@ Changed, additively:
   - With `onNote`, it is the M2 version: after "No", a labelled box "What were you looking for?" (≤ 1000 characters) and Send.
   - The thanks lines are "Thanks. Glad it helped." and "Thanks. Your note goes to the team that writes these guides."
   - A failed send keeps the words, shows the error and offers Retry. A second press while sending does nothing. One `aria-live="polite"` status line.
+  - Yes, or a sent note, replaces the focused buttons with the thanks line. Focus moves to that line (`tabIndex={-1}`, still the polite status) only when focus was inside the widget when the buttons were replaced, never away from somewhere the reader moved during the send (HA-105).
   - **Without `onNote` it behaves exactly as v2.64.0.** The one internal change: its 1.2 s "thanked" timer is now cleared if it unmounts first.
 - **`HelpBubble`** (HA-01, R-25): the unknown-`activeTab` warning now fires once per id per mounted bubble. An id returning after a known id doesn't warn again, and neither does StrictMode's effect replay. No other HelpBubble change.
 
@@ -50,7 +51,9 @@ New in the root entry (pure):
 
 Colours an app may set (each has a fallback): `--help-tint` and `--help-tint-border` (Quick answer, the pill; M2's #EEF4FB / #CFE0F5), `--help-soft` (the feedback box, #F3F4F6), `--help-marker` (markers, #E4572E), `--help-standin-bg` / `--help-standin-fg`. Everything else reads the existing tokens (`--brand-primary`, `--foreground`, `--card-background`, `--card-border`, …).
 
-Dependency: `@rello-platform/help-content` `github:rello-platform/help-content#v0.2.0`, for types only (the declarations reference it). No runtime import.
+Dependency: `@rello-platform/help-content` `github:rello-platform/help-content#v0.2.0`, for types only (the declarations reference it). No runtime import. The spec's P-6 row names v0.3.0; the pin stays at v0.2.0 by KA ruling (R-33), because every type used here is the same in v0.3.0 (v0.2.0 → v0.3.0 adds to `src/types.ts`, +38 −0, and removes nothing).
+
+Breadcrumb links are at least 44 px wide as well as 44 px tall. Links inside a sentence keep their text size (WCAG 2.5.8's inline exception, R-33).
 
 Consumers: no change for an app that uses none of the new pieces. Storybook: "Components/HelpArticle (v2.65.0)".
 

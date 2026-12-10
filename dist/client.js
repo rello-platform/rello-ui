@@ -5992,7 +5992,7 @@ var HELP_ARTICLE_CSS = `
 .rha-page{font-size:17px;line-height:1.65}
 .rha-crumb ol{display:flex;flex-wrap:wrap;gap:0 6px;align-items:center;margin:0 0 4px;padding:0;list-style:none;font-size:14px;color:${MUTED}}
 .rha-crumb li{display:inline-flex;align-items:center;gap:6px}
-.rha-crumb a{display:inline-flex;align-items:center;min-height:44px;color:${BRAND};text-decoration:none}
+.rha-crumb a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;color:${BRAND};text-decoration:none}
 .rha-crumb a:hover{text-decoration:underline}
 .rha-crumb svg{font-size:12px}
 .rha-grid{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:36px;align-items:start}
@@ -6151,6 +6151,16 @@ function HelpStyleScope({ children }) {
 
 // src/components/was-this-helpful/help-feedback.tsx
 import { jsx as jsx50, jsxs as jsxs37 } from "react/jsx-runtime";
+function onBody() {
+  if (typeof document === "undefined") return false;
+  const a = document.activeElement;
+  return a === null || a === document.body || a === document.documentElement;
+}
+function focusInside(root) {
+  if (!root || typeof document === "undefined") return false;
+  const a = document.activeElement;
+  return !!a && root.contains(a);
+}
 function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, className }) {
   const copy = resolveHelpCopy(WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY, copyIn);
   const id = React24.useId();
@@ -6158,6 +6168,9 @@ function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, className }) 
   const [note, setNote] = React24.useState("");
   const [error, setError] = React24.useState("");
   const textRef = React24.useRef(null);
+  const rootRef = React24.useRef(null);
+  const statusRef = React24.useRef(null);
+  const focusStatus = React24.useRef(false);
   const inFlight = React24.useRef(false);
   const mounted = React24.useRef(true);
   React24.useEffect(() => {
@@ -6168,6 +6181,11 @@ function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, className }) 
   }, []);
   React24.useEffect(() => {
     if (phase === "no") textRef.current?.focus();
+    if (phase === "yes" || phase === "no-thanks" || phase === "sent") {
+      const move = focusStatus.current;
+      focusStatus.current = false;
+      if (move && (onBody() || focusInside(rootRef.current))) statusRef.current?.focus();
+    }
   }, [phase]);
   const answer = (helpful) => {
     if (phase !== "idle") return;
@@ -6176,12 +6194,15 @@ function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, className }) 
     } catch (err) {
       console.error("[rello-ui.was-this-helpful] onFeedback threw", { helpful, err });
     }
-    setPhase(helpful ? "yes" : onNote ? "no" : "no-thanks");
+    const next = helpful ? "yes" : onNote ? "no" : "no-thanks";
+    if (next !== "no") focusStatus.current = focusInside(rootRef.current);
+    setPhase(next);
   };
   const send = async () => {
     const text = note.trim().slice(0, HELP_NOTE_MAX_CHARS);
     if (!onNote || text === "" || inFlight.current) return;
     inFlight.current = true;
+    const startedInside = focusInside(rootRef.current);
     setPhase("sending");
     setError("");
     let result = null;
@@ -6193,6 +6214,7 @@ function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, className }) 
     inFlight.current = false;
     if (!mounted.current) return;
     if (result && result.ok === true) {
+      focusStatus.current = focusInside(rootRef.current) || startedInside && onBody();
       setPhase("sent");
       return;
     }
@@ -6206,7 +6228,7 @@ function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, className }) 
   const showBox = phase === "no" || phase === "sending" || phase === "failed";
   const chosen = phase === "idle" ? null : phase === "yes" ? "yes" : "no";
   const boxId = `${id}-note`;
-  return /* @__PURE__ */ jsxs37("div", { className, "data-help-feedback": "", children: [
+  return /* @__PURE__ */ jsxs37("div", { ref: rootRef, className, "data-help-feedback": "", children: [
     /* @__PURE__ */ jsx50(HelpStyles, {}),
     heading,
     showButtons ? /* @__PURE__ */ jsxs37("div", { className: "rha-fbk-row", children: [
@@ -6261,7 +6283,7 @@ function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, className }) 
         }
       )
     ] }) : null,
-    /* @__PURE__ */ jsx50("p", { className: "rha-fbk-status", role: "status", "aria-live": "polite", "data-tone": phase === "failed" ? "error" : void 0, children: status })
+    /* @__PURE__ */ jsx50("p", { ref: statusRef, tabIndex: -1, className: "rha-fbk-status", role: "status", "aria-live": "polite", "data-tone": phase === "failed" ? "error" : void 0, children: status })
   ] });
 }
 
@@ -14150,6 +14172,11 @@ import * as React54 from "react";
 // src/components/glossary-term/GlossaryTerm.tsx
 import * as React53 from "react";
 import { Fragment as Fragment17, jsx as jsx92, jsxs as jsxs71 } from "react/jsx-runtime";
+var FOCUSABLE5 = 'a[href],area[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,iframe,audio[controls],video[controls],[contenteditable]:not([contenteditable="false"]),[tabindex]';
+function pressTakesFocus(t) {
+  const el = t && t.nodeType === 1 ? t : t?.parentElement ?? null;
+  return !!el && typeof el.closest === "function" && el.closest(FOCUSABLE5) !== null;
+}
 function GlossaryTerm({ term, children, copy: copyIn, className }) {
   const copy = resolveHelpCopy(GLOSSARY_TERM_DEFAULT_COPY, copyIn);
   const [open, setOpen] = React53.useState(false);
@@ -14158,6 +14185,41 @@ function GlossaryTerm({ term, children, copy: copyIn, className }) {
   const wrapRef = React53.useRef(null);
   const buttonRef = React53.useRef(null);
   const popRef = React53.useRef(null);
+  const returnTimer = React53.useRef(null);
+  const pendingReturn = React53.useRef(null);
+  const dropPendingReturn = React53.useCallback(() => {
+    if (returnTimer.current !== null) clearTimeout(returnTimer.current);
+    returnTimer.current = null;
+    const p = pendingReturn.current;
+    if (p) document.removeEventListener("click", p.onClick, true);
+    pendingReturn.current = null;
+  }, []);
+  const returnIfLost = React53.useCallback(() => {
+    const btn = buttonRef.current;
+    if (!btn || !btn.isConnected) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body || active === document.documentElement) btn.focus();
+  }, []);
+  const armReturn = React53.useCallback(() => {
+    dropPendingReturn();
+    const schedule = () => {
+      if (returnTimer.current !== null) clearTimeout(returnTimer.current);
+      returnTimer.current = setTimeout(() => {
+        returnTimer.current = null;
+        returnIfLost();
+      }, 0);
+    };
+    const onClick = () => {
+      const p = pendingReturn.current;
+      document.removeEventListener("click", onClick, true);
+      pendingReturn.current = null;
+      if (p && Date.now() <= p.until) schedule();
+    };
+    pendingReturn.current = { until: Date.now() + 1500, onClick };
+    document.addEventListener("click", onClick, true);
+    schedule();
+  }, [dropPendingReturn, returnIfLost]);
+  React53.useEffect(() => dropPendingReturn, [dropPendingReturn]);
   const valid = !!term && typeof term.term === "string" && term.term.trim() !== "" && typeof term.meaning === "string";
   const close = React53.useCallback((returnFocus) => {
     setOpen(false);
@@ -14182,6 +14244,7 @@ function GlossaryTerm({ term, children, copy: copyIn, className }) {
       const t = e.target;
       if (t && wrapRef.current?.contains(t)) return;
       close(false);
+      if (!pressTakesFocus(t)) armReturn();
     };
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("pointerdown", onDown, true);
@@ -14191,7 +14254,7 @@ function GlossaryTerm({ term, children, copy: copyIn, className }) {
       document.removeEventListener("pointerdown", onDown, true);
       document.removeEventListener("mousedown", onDown, true);
     };
-  }, [open, close]);
+  }, [open, close, armReturn]);
   if (!valid) {
     console.error("[rello-ui.glossary-term] term is missing its name or meaning; showing the words only", { term });
     return /* @__PURE__ */ jsx92(Fragment17, { children });
@@ -14207,7 +14270,11 @@ function GlossaryTerm({ term, children, copy: copyIn, className }) {
         className: "rha-term",
         "aria-expanded": open,
         "aria-controls": open ? popId : void 0,
-        onClick: () => open ? close(false) : setOpen(true),
+        onClick: () => {
+          dropPendingReturn();
+          if (open) close(false);
+          else setOpen(true);
+        },
         children: children ?? term.term
       }
     ),

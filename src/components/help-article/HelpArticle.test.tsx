@@ -280,6 +280,10 @@ describe("Touch targets and the stylesheet", () => {
       expect(rule(sel)).toMatch(/min-height:44px/);
     },
   );
+  it("breadcrumb links are at least 44 px wide as well as tall (R-33; links inside a sentence are exempt)", () => {
+    expect(rule(".rha-crumb a")).toMatch(/min-width:44px/);
+    expect(rule(".rha-crumb a")).toMatch(/min-height:44px/);
+  });
   it("the glossary word keeps its line but takes a 44 px press area", () => {
     expect(rule(".rha-term::after")).toMatch(/height:44px/);
   });

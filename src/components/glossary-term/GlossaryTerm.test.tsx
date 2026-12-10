@@ -1,5 +1,6 @@
 import * as React from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GlossaryTerm } from "./GlossaryTerm";
 import { FIXTURE_GLOSSARY } from "../../test/help-article-fixture";
@@ -11,6 +12,7 @@ import { FIXTURE_GLOSSARY } from "../../test/help-article-fixture";
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 const TERM = FIXTURE_GLOSSARY.find((g) => g.term === "Default Assumptions")!;
@@ -23,6 +25,7 @@ function Sentence() {
       <p>
         Priced for your <GlossaryTerm term={TERM}>sample borrower</GlossaryTerm>.
       </p>
+      <p>Plain prose after the term.</p>
       <button type="button">Elsewhere</button>
     </>
   );
@@ -83,5 +86,74 @@ describe("GlossaryTerm", () => {
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText("plain words")).toBeInTheDocument();
     expect(err).toHaveBeenCalled();
+  });
+});
+
+/*
+ * HA-104 (audit 6, R-33): an outside press closes the popover. Focus goes back to the word, unless the press landed
+ * on something that takes focus, which keeps it. Both branches, with a real pointer sequence (user-event).
+ */
+describe("GlossaryTerm, where focus goes after a press outside (HA-104)", () => {
+  const prose = () => screen.getByText("Plain prose after the term.");
+  const elsewhere = () => screen.getByRole("button", { name: "Elsewhere" });
+
+  it("a press on plain prose closes it and focus goes back to the word", async () => {
+    const user = userEvent.setup();
+    render(<Sentence />);
+    await user.click(word());
+    expect(document.activeElement).toBe(pop());
+    await user.click(prose());
+    expect(pop()).toBeNull();
+    expect(document.activeElement).toBe(word());
+  });
+
+  it("a press on something focusable closes it and focus stays on what was pressed", async () => {
+    const user = userEvent.setup();
+    render(<Sentence />);
+    await user.click(word());
+    await user.click(elsewhere());
+    expect(pop()).toBeNull();
+    expect(document.activeElement).toBe(elsewhere());
+  });
+
+  it("a touch on prose (the browser's late mousedown blurs again) still ends with focus on the word", () => {
+    vi.useFakeTimers();
+    render(<Sentence />);
+    fireEvent.click(word());
+    fireEvent.pointerDown(prose());
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(pop()).toBeNull();
+    // The compatibility mousedown after a tap moves focus to the page body, then the click follows.
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEvent.mouseDown(prose());
+    fireEvent.click(prose());
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(document.activeElement).toBe(word());
+  });
+
+  it("unmounting right after a press outside clears the pending focus return (no listener left, nothing focused)", () => {
+    vi.useFakeTimers();
+    const added = vi.spyOn(document, "addEventListener");
+    const removed = vi.spyOn(document, "removeEventListener");
+    const { unmount } = render(<Sentence />);
+    fireEvent.click(word());
+    fireEvent.pointerDown(prose());
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    unmount();
+    const clicks = (spy: typeof added) => spy.mock.calls.filter((c) => c[0] === "click" && c[2] === true).map((c) => c[1]);
+    expect(clicks(added)).toHaveLength(1); // the tap follow-up was armed by the press …
+    expect(clicks(removed)).toEqual(clicks(added)); // … and unmounting removed it
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    fireEvent.click(document.body);
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(focus).not.toHaveBeenCalled();
   });
 });

@@ -43,7 +43,7 @@ export const HELP_ARTICLE_CSS = `
 .rha-page{font-size:17px;line-height:1.65}
 .rha-crumb ol{display:flex;flex-wrap:wrap;gap:0 6px;align-items:center;margin:0 0 4px;padding:0;list-style:none;font-size:14px;color:${MUTED}}
 .rha-crumb li{display:inline-flex;align-items:center;gap:6px}
-.rha-crumb a{display:inline-flex;align-items:center;min-height:44px;color:${BRAND};text-decoration:none}
+.rha-crumb a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;color:${BRAND};text-decoration:none}
 .rha-crumb a:hover{text-decoration:underline}
 .rha-crumb svg{font-size:12px}
 .rha-grid{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:36px;align-items:start}

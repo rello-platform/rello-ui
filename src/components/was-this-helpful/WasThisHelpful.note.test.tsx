@@ -1,7 +1,9 @@
 import * as React from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 import { WasThisHelpful } from "./WasThisHelpful";
+import { HelpFeedback } from "./help-feedback";
 
 /*
  * v2.65.0 (HELP PAGES P-6), WasThisHelpful + onNote (platform spec §4.5, additive):
@@ -140,3 +142,103 @@ describe("WasThisHelpful with onNote", () => {
     expect(screen.getByRole("textbox", { name: "Tell us more" })).toBeInTheDocument();
   });
 });
+
+/*
+ * HA-105 (audit 6, R-33): Yes, "No" without a note box, and a sent note each replace the focused controls with the
+ * thanks line. Focus goes to that line (tabIndex -1, still the polite status) only when focus was inside the widget
+ * when the controls were replaced; it never pulls focus from where the reader has moved.
+ */
+describe("Was this helpful, where focus goes when the controls are replaced (HA-105)", () => {
+  it("Yes → focus moves to the thanks line", async () => {
+    const user = userEvent.setup();
+    render(<WasThisHelpful onFeedback={vi.fn()} onNote={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Yes" }));
+    expect(status()).toHaveTextContent("Thanks. Glad it helped.");
+    expect(status()).toHaveAttribute("tabindex", "-1");
+    expect(status()).toHaveAttribute("aria-live", "polite");
+    expect(document.activeElement).toBe(status());
+  });
+
+  it("Yes by keyboard (Enter) → focus moves to the thanks line", async () => {
+    const user = userEvent.setup();
+    render(<WasThisHelpful onFeedback={vi.fn()} onNote={vi.fn()} />);
+    screen.getByRole("button", { name: "Yes" }).focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(status());
+  });
+
+  it("No with no note box (HelpFeedback without onNote) → focus moves to the thanks line", async () => {
+    const user = userEvent.setup();
+    render(<HelpFeedback onFeedback={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "No" }));
+    expect(status()).toHaveTextContent("Thanks for telling us.");
+    expect(document.activeElement).toBe(status());
+  });
+
+  it("a sent note → focus moves to the thanks line", async () => {
+    const user = userEvent.setup();
+    const onNote = vi.fn(async () => ({ ok: true as const }));
+    render(<WasThisHelpful onFeedback={vi.fn()} onNote={onNote} />);
+    await user.click(screen.getByRole("button", { name: "No" }));
+    await user.type(box(), "Need help");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    expect(status()).toHaveTextContent("Thanks. Your note goes to the team that writes these guides.");
+    expect(document.activeElement).toBe(status());
+  });
+
+  it("a sent note, when the disabled Send button dropped focus to the page body during the send → the thanks line", async () => {
+    let finish: (v: { ok: true }) => void = () => undefined;
+    const onNote = vi.fn(() => new Promise<{ ok: true }>((r) => (finish = r)));
+    render(<WasThisHelpful onFeedback={vi.fn()} onNote={onNote} />);
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
+    fireEvent.change(box(), { target: { value: "wix" } });
+    const send = screen.getByRole("button", { name: "Send" });
+    send.focus();
+    fireEvent.click(send);
+    // Chrome blurs a focused button when it becomes disabled. jsdom's blur() ignores a disabled element, so lift the
+    // flag for the blur and set it back (React keeps rendering it disabled), then check focus really is on the body.
+    expect(send).toBeDisabled();
+    send.disabled = false;
+    send.blur();
+    send.disabled = true;
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => finish({ ok: true }));
+    expect(document.activeElement).toBe(status());
+  });
+
+  it("the reader moved focus elsewhere during the send → focus stays there", async () => {
+    let finish: (v: { ok: true }) => void = () => undefined;
+    const onNote = vi.fn(() => new Promise<{ ok: true }>((r) => (finish = r)));
+    render(
+      <>
+        <WasThisHelpful onFeedback={vi.fn()} onNote={onNote} />
+        <button type="button">Elsewhere</button>
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
+    fireEvent.change(box(), { target: { value: "wix" } });
+    const send = screen.getByRole("button", { name: "Send" });
+    send.focus();
+    fireEvent.click(send);
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+    elsewhere.focus();
+    await act(async () => finish({ ok: true }));
+    expect(status()).toHaveTextContent("Thanks. Your note goes to the team that writes these guides.");
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("Yes pressed while focus is elsewhere (not inside the widget) → focus stays there", () => {
+    render(
+      <>
+        <WasThisHelpful onFeedback={vi.fn()} onNote={vi.fn()} />
+        <button type="button">Elsewhere</button>
+      </>,
+    );
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+    elsewhere.focus();
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    expect(status()).toHaveTextContent("Thanks. Glad it helped.");
+    expect(document.activeElement).toBe(elsewhere);
+  });
+});
+
