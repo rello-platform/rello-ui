@@ -2636,6 +2636,10 @@ interface HelpBubbleSent {
  * each send leaves its words (labelled "You") and its note under the intro, oldest first, with the composer last.
  * In memory only, never stored; replies inside the bubble are a later unit (bucket 2 N-16).
  *
+ * v2.64.0 (HELP PAGES P-5): an optional controlled tab, `activeTab` + `onActiveTabChange`, so a page can open the bubble
+ * on a tab with no tab `api` in hand (the Help Center's "Still stuck? Message us"). Omitted: the bubble keeps its own
+ * tab, as before.
+ *
  * The corner is shared with the Setup Guide (same package): the bubble sits above its pill or floating card, beside a
  * card too tall to clear, never under it (lib/corner-stack + `helpBubbleCornerPlacement`).
  */
@@ -2690,6 +2694,19 @@ interface HelpBubbleProps {
      * has: the composer's tab.
      */
     initialTab?: string;
+    /**
+     * v2.64.0: controlled tab (an app tab's id, or `HELP_BUBBLE_COMPOSER_TAB_ID`). Given (a string): the bubble shows this
+     * tab and `initialTab` is not used. A tab click, an arrow press, the tab API's `selectTab` and `openComposer` each call
+     * `onActiveTabChange(id)` and switch nothing on their own (`openComposer` still fills an empty composer). An id no tab
+     * has (an empty one included) shows the composer's tab, and a console.warn names it once. Omitted (or not a string):
+     * the bubble keeps its own tab, as before.
+     */
+    activeTab?: string;
+    /**
+     * v2.64.0: called with the id of the tab asked for (a click, an arrow, `selectTab`, `openComposer`), whether or not
+     * `activeTab` is given, as `onOpenChange` is. A throw inside it is caught and logged.
+     */
+    onActiveTabChange?: (id: string) => void;
     /** v2.59.0: `"last"` puts the composer's tab after the app's tabs. Omitted (or anything else): first, as before. */
     composerTabPosition?: HelpBubbleComposerTabPosition;
     /**
