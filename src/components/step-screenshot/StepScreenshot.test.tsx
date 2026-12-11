@@ -35,13 +35,17 @@ describe("StepScreenshot", () => {
     const img = btn.querySelector("img")!;
     expect(img).toHaveAttribute("alt", "Screen for pfp.rate-widget.list");
     expect(img).toHaveAttribute("src", "https://help.example/pathfinder-pro/pfp.rate-widget.list.png");
-    const circle = btn.querySelector(".rha-mk") as HTMLElement;
+    // R-105: a circle marker is a ring at its point; its number (two markers here, so numbered) is a separate badge.
+    const circle = btn.querySelector(".rha-ring") as HTMLElement;
     expect(circle).toHaveAttribute("aria-hidden", "true");
     expect(circle.style.left).toBe("50%");
     expect(circle.style.top).toBe("25%");
     const box = btn.querySelector(".rha-hl") as HTMLElement;
     expect(box).toHaveAttribute("aria-hidden", "true");
     expect(box.style.width).toBe("30%");
+    const badge = btn.querySelector(".rha-mk") as HTMLElement;
+    expect(badge).toHaveAttribute("aria-hidden", "true");
+    expect(badge).toHaveTextContent("1");
   });
 
   it("a stand-in picture carries the 'Stand-in' label", () => {

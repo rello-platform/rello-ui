@@ -5,6 +5,16 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.68.0 — 2026-12-11
+
+**Help pictures: numbers only when they help, and never over what a marker holds** (HELP PAGES; KA ruling R-105). Nearly every help picture carried an orange "1" (72 of 88 pictures in the help-content #25 manifest have one marker), and the 30 px badge, centred on the box's top-left corner, hid the first letters of the heading inside the box.
+
+- **One marker → no number.** A picture that draws one marker shows the box outline alone, or the circle alone. The count is of the markers actually drawn (after `helpMarkerBox` drops a marker the content checks would refuse).
+- **Two or more → small numbers outside the marker.** The badge is 22 px (18 px in the Help tab panel, as the panel already shrank it), white with a thin ring in the marker colour and a darker digit (`#B3401C` on white, 5.7:1; the old white digit on `#E4572E` was 3.7:1). It is drawn beside its marker, not inside it: the first place, from a fixed order of sides, that covers no marker and no earlier badge at the panel's, a narrow phone's, the article's and the full-screen view's widths. It is clamped inside the picture's edges, so a box at the top or left edge still shows its whole badge.
+- **A circle marker is now a ring** (the circle alone) instead of a filled numbered dot, so the spot it points at stays visible.
+- Same in the article page, the Help tab panel and the full-screen view. Phones with a phone picture still hide the desktop markers. Markers stay `aria-hidden`; alt text and step text are unchanged.
+- New optional CSS custom properties, each with a fallback: `--help-marker-badge` (badge background, `#FFFFFF`), `--help-marker-ink` (its digit, `#B3401C`), and the sizes `--rha-mk-s`, `--rha-mk-gap`, `--rha-ring-r`, which the panel sets for itself. No export, prop or manifest format changes.
+
 ## v2.67.0 — 2026-12-10
 
 **`WayThere`: a close button on the note** (HELP PAGES; KA ruling R-96). The "Take me there" highlight could only be cleared with Escape or by leaving the page, and nothing on screen said so.
