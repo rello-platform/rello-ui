@@ -12,11 +12,11 @@ guidance in `CLAUDE.md` § Publishing convention.
 - **`id="video"` on a ready video's slot**, so `/dashboard/help/<slug>#video` lands on it. The bubble's panel view does not draw the slot, so a page holding the full article and the bubble has one `#video`. The slot also scrolls itself into view for `#video`, because WebKit does not jump to a slot drawn after the page loaded.
 - **Running time** beside a "Video walk-through" title above the video, from the bundle's `durationSeconds`: m:ss, or h:mm:ss for an hour or more, with spoken words for screen readers and `<time datetime="PT…S">`.
   - A missing, zero, negative, NaN, fractional or non-number value shows no time (never "0:00").
-  - It is logged once with the article title: a warning when the field is missing (a bundle from before R-111), an error when it is unusable.
+  - A missing field (every bundle from before R-111) is a normal state and logs nothing. A value that is present but unusable is logged once with the article title, as an error.
 - **Chapters**: a "Chapters" list under the video. Each chapter is a 44 px button, `id="video-<chapter id>"`, showing its start and title.
   - Pressing one moves the video to the chapter's start and puts focus on the video; it does not play it.
   - `#video-<chapter id>` in the address does the same on load and when the hash changes: the video is scrolled into view, at the chapter, not playing. Chrome's own jump to the chapter's anchor at the load event is undone, so the video stays in view.
-  - An unknown chapter id lands on the video at its start.
+  - An unknown chapter id, and `#video` alone, bring the video into view at its start (0:00) every time, also after an earlier seek, and never play it.
   - Without the page's script (server render), the time is text and the chapters are links to their own anchors.
 - **A chapter list that breaks the contract is dropped whole**, and the video and its time stay. That covers: not a list, a bad id (lowercase-hyphen), a duplicate id, no title, a start that isn't a whole number, a first start other than 0, a start not after the one before, or a start at or past the end. It is logged once.
   - An empty list is allowed and silent, and a missing list (an older bundle) is silent; each reader returns its own value.

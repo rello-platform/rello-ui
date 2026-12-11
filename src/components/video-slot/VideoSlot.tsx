@@ -31,8 +31,10 @@ import { cn } from "../../lib/cn";
  *     video to the chapter's start and puts focus on the video; `#video-<chapter id>` in the address does the same on
  *     load (scrolled into view, never played). Before the page's script runs (or with none), the time is text and the
  *     chapters are links to their own anchors.
- *     A running time that is missing or not usable shows no time (never "0:00") and is logged once; a chapter list that
- *     breaks the contract is dropped whole (the video stays) and is logged once. An empty list is allowed and silent.
+ *     A running time that is missing shows no time (never "0:00") and is silent: every video built before R-111 has none, so
+ *     absent is a normal state (R-4: absent and invalid are told apart). One that is present but not usable shows no time
+ *     and is logged once (console.error); a chapter list that breaks the contract is dropped whole (the video stays) and is
+ *     logged once. An empty or missing list is allowed and silent.
  *   - `null` → nothing.
  * The bubble's panel view of an article does not draw the slot, so a page holding the full article and the bubble has
  * one id="video".
@@ -95,7 +97,8 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
     if (unknown) console.error("[rello-ui.video-slot] unknown video status; no video shown", { title, status: (video as { status?: unknown }).status });
   }, [broken, unknown, title, video]);
 
-  /* Logged once per slot and value: a running time that is missing or not usable, and a chapter list that was dropped. */
+  /* Logged once per slot and value: a running time that is present but not usable, and a chapter list that was dropped.
+   * An absent duration (a bundle from before R-111) and an absent or empty chapter list are normal and are not logged. */
   React.useEffect(() => {
     if (!shown) return;
     const once = (key: string, log: () => void) => {
@@ -103,7 +106,6 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
       logged.current.add(key);
       log();
     };
-    if (durationStatus === "absent") once(`d:absent:${title}`, () => console.warn("[rello-ui.video-slot] no durationSeconds; no running time shown", { title }));
     if (durationStatus === "invalid")
       once(`d:invalid:${title}:${String(durationValue)}`, () =>
         console.error("[rello-ui.video-slot] durationSeconds is not a whole number of seconds above 0; no running time shown", { title, durationSeconds: durationValue }),
@@ -148,8 +150,10 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
   }, [shown]);
 
   /* `#video-<chapter id>` on load (and when the hash changes): the video in view, at that chapter, not playing. An id we
-   * don't have lands on the video itself. `#video` alone is the browser's own jump to the slot, done here as well,
-   * because a browser does not always make that jump to a slot drawn after the page loaded (WebKit, measured). */
+   * don't have lands on the video itself, at 0, and so does `#video` alone (the browser's own jump to the slot, done here
+   * as well, because a browser does not always make that jump to a slot drawn after the page loaded: WebKit, measured).
+   * The slot always goes to 0 through the same seek as a chapter (so a start still pending is replaced too), including
+   * after an earlier seek; it never plays. */
   React.useEffect(() => {
     if (!shown || typeof window === "undefined") return;
     let frame = 0;
@@ -168,7 +172,7 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
       const hit = chapterFromHash(window.location.hash, chapters);
       if (hit === null) return;
       scrollToVideo();
-      if (hit !== "slot") seekTo(hit.startSeconds, false);
+      seekTo(hit === "slot" ? 0 : hit.startSeconds, false);
     };
     apply();
     const loading = document.readyState !== "complete" && chapterFromHash(window.location.hash, chapters) !== null;

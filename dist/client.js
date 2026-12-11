@@ -15222,7 +15222,6 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
       logged.current.add(key);
       log();
     };
-    if (durationStatus === "absent") once(`d:absent:${title}`, () => console.warn("[rello-ui.video-slot] no durationSeconds; no running time shown", { title }));
     if (durationStatus === "invalid")
       once(
         `d:invalid:${title}:${String(durationValue)}`,
@@ -15277,7 +15276,7 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
       const hit = chapterFromHash(window.location.hash, chapters);
       if (hit === null) return;
       scrollToVideo();
-      if (hit !== "slot") seekTo(hit.startSeconds, false);
+      seekTo(hit === "slot" ? 0 : hit.startSeconds, false);
     };
     apply();
     const loading = document.readyState !== "complete" && chapterFromHash(window.location.hash, chapters) !== null;

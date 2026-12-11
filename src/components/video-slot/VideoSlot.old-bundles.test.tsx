@@ -34,12 +34,15 @@ describe("an older bundle renders as on main", () => {
     expect(css(container.innerHTML)).toBe(main.cases["coming-soon"]);
   });
   it.each(["ready-poster-transcript", "ready-bare"] as const)("%s: byte for byte, plus id=\"video\" on the slot and nothing else", (name) => {
-    vi.spyOn(console, "warn").mockImplementation(() => undefined); // "no durationSeconds" (an older bundle)
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { container } = render(<Slot video={CASES[name]} title={main.title} />);
     const head = css(container.innerHTML);
     expect(head).toBe(main.cases[name].replace('<figure class="rha-video-ready">', '<figure id="video" class="rha-video-ready">'));
     expect(head).not.toContain("rha-vhead");
     expect(head).not.toContain("rha-vchaps");
     expect(head).not.toContain("data-rello-help-video-css");
+    expect(warn).not.toHaveBeenCalled(); // an older bundle has no duration or chapters: a normal state, nothing to report
+    expect(error).not.toHaveBeenCalled();
   });
 });

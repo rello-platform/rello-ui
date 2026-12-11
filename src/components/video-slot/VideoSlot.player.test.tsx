@@ -78,28 +78,43 @@ describe("the running time", () => {
     expect(container.querySelector(".rha-vhead time")).toHaveTextContent("1:02:05");
   });
   it.each<[string, unknown]>([
-    ["absent", undefined],
     ["zero", 0],
     ["negative", -3],
     ["NaN", Number.NaN],
+    ["Infinity", Number.POSITIVE_INFINITY],
+    ["null", null],
     ["not whole", 160.5],
     ["text", "161"],
-  ])("%s → no time shown (never 0:00), the video still plays, logged once with the article title", (_name, durationSeconds) => {
+  ])("%s (invalid) → no time shown (never 0:00), the video still plays, logged once as an error with the article title", (_name, durationSeconds) => {
     const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const video = durationSeconds === undefined ? { ...BASE } : { ...BASE, durationSeconds };
+    const video = { ...BASE, durationSeconds };
     const { container, rerender } = render(<Slot video={video} title={TITLE} />);
     rerender(<Slot video={{ ...video }} title={TITLE} />);
     expect(container.querySelector(".rha-vhead")).toBeNull();
     expect(container.querySelector("time")).toBeNull();
     expect(container.textContent).not.toContain("0:00");
     expect(videoOf(container)).not.toBeNull();
-    const calls = [...err.mock.calls, ...warn.mock.calls].filter((c) => String(c[0]).includes("durationSeconds"));
+    const calls = err.mock.calls.filter((c) => String(c[0]).includes("durationSeconds"));
     expect(calls).toHaveLength(1);
+    expect(String(calls[0]![0])).toContain("not a whole number");
     expect(calls[0]![1]).toMatchObject({ title: TITLE });
-    // absent (an older bundle) and unusable are told apart: a warning that it is missing, an error that it is wrong
-    if (durationSeconds === undefined) expect(warn.mock.calls.filter((c) => String(c[0]).includes("no durationSeconds"))).toHaveLength(1);
-    else expect(err.mock.calls.filter((c) => String(c[0]).includes("not a whole number"))).toHaveLength(1);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  // R-4 / HA-1060: absent and invalid keep separate outcomes, and only invalid is reported. Every video built before R-111
+  // has no durationSeconds and no chapters; that is a normal state, not a problem to log.
+  it("an older ready video (no durationSeconds, no chapters) renders with nothing logged, even across a re-render", () => {
+    const spies = (["error", "warn", "log", "info", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => undefined));
+    const { container, rerender } = render(<Slot video={{ ...BASE }} title={TITLE} />);
+    rerender(<Slot video={{ ...BASE }} title={TITLE} />);
+    expect(container.querySelector("figure")!.id).toBe("video");
+    expect(videoOf(container)).not.toBeNull();
+    expect(container.querySelector(".rha-vhead")).toBeNull();
+    expect(container.querySelector("time")).toBeNull();
+    expect(container.querySelector("nav")).toBeNull();
+    expect(container.textContent).not.toContain("0:00");
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
   });
 });
 
@@ -207,6 +222,78 @@ describe("a chapter in the address", () => {
     const { container } = render(<Slot video={FULL} title={TITLE} />);
     expect(scrolled).toEqual([container.querySelector("figure")]);
     expect(videoOf(container).currentTime).toBe(0);
+  });
+  // HA-1061: the slot's fallback (`#video`, `#video-<unknown>`) brings the slot into view at 0 every time, also after an
+  // earlier seek. It never plays.
+  const goTo = (hash: string) =>
+    act(() => {
+      window.history.replaceState(null, "", hash);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+  describe.each<[string, string]>([
+    ["#video", "#video"],
+    ["an unknown #video-<id>", "#video-no-such-chapter"],
+  ])("%s after an earlier seek", (_name, fallbackHash) => {
+    it("returns the video to 0, scrolls the slot into view, does not focus and never plays", () => {
+      const { container } = render(<Slot video={FULL} title={TITLE} />);
+      const video = videoOf(container);
+      fireEvent.click(screen.getByRole("button", { name: /Copy and send the code/ }));
+      expect(video.currentTime).toBe(42);
+      focused = [];
+      scrolled = [];
+      goTo(fallbackHash);
+      expect(video.currentTime).toBe(0);
+      expect(scrolled).toEqual([container.querySelector("figure")]);
+      expect(focused).toEqual([]);
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    });
+    it("does so every time: chapter, back to the slot, chapter, back to the slot", () => {
+      const { container } = render(<Slot video={FULL} title={TITLE} />);
+      const video = videoOf(container);
+      goTo("#video-check-it-works");
+      expect(video.currentTime).toBe(118);
+      goTo(fallbackHash);
+      expect(video.currentTime).toBe(0);
+      goTo("#video-copy-and-send-the-code");
+      expect(video.currentTime).toBe(42);
+      goTo(fallbackHash);
+      expect(video.currentTime).toBe(0);
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    });
+    it("while the metadata is still pending, the video ends at 0 once it loads (a stale chapter start is not applied)", () => {
+      const { container } = render(<Slot video={FULL} title={TITLE} />);
+      const video = videoOf(container);
+      expect(video.readyState).toBe(0); // preload="none": nothing loaded yet
+      fireEvent.click(screen.getByRole("button", { name: /Check it works/ }));
+      goTo(fallbackHash);
+      // an engine that drops a seek made before loading puts the video somewhere else; loading must leave it at 0
+      video.currentTime = 30;
+      fireEvent(video, new Event("loadedmetadata"));
+      expect(video.currentTime).toBe(0);
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    });
+    it("with the metadata already loaded it seeks to 0 at once and leaves nothing pending", () => {
+      const { container } = render(<Slot video={FULL} title={TITLE} />);
+      const video = videoOf(container);
+      Object.defineProperty(video, "readyState", { configurable: true, value: 4 });
+      fireEvent.click(screen.getByRole("button", { name: /Check it works/ }));
+      expect(video.currentTime).toBe(118);
+      goTo(fallbackHash);
+      expect(video.currentTime).toBe(0);
+      video.currentTime = 30; // a later load event has nothing pending to apply
+      fireEvent(video, new Event("loadedmetadata"));
+      expect(video.currentTime).toBe(30);
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    });
+  });
+  it("#video and an unknown #video-<id> on load never play either", () => {
+    for (const hash of ["#video", "#video-no-such-chapter"]) {
+      window.history.replaceState(null, "", `/dashboard/help/x${hash}`);
+      const { container, unmount } = render(<Slot video={FULL} title={TITLE} />);
+      expect(videoOf(container).currentTime).toBe(0);
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+      unmount();
+    }
   });
   it("a hash for something else on the page is left alone", () => {
     window.history.replaceState(null, "", "/dashboard/help/x#step-2");
