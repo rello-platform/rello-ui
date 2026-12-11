@@ -34,6 +34,13 @@ export const HELP_MARKER_SIZES = {
 type Sizes = { readonly badge: number; readonly gap: number; readonly ring: number };
 
 /**
+ * R-105c (KA, 2026-12-11): the full-screen view shows its numbers only when the viewport is at least this wide. Below
+ * it the full-screen picture is 358–1248 px, and badges were read on words at 358, 736, 868 and 992 (Agent 2, units
+ * 259/262); all 4 two-marker pictures are clear at 1280 and 1400. help-styles.tsx prints the media query from this.
+ */
+export const HELP_FULLSCREEN_NUMBERS_MIN_VIEWPORT = 1280;
+
+/**
  * The picture widths, px, a placement must be clear at: the real places a picture is drawn WITH markers (KA ruling
  * R-105, prompt 258). The Help tab panel is the narrowest (320–380); the article column 358–760; the full-screen view
  * 1000–1400. Phones get the phone picture, which hides the desktop markers, so no narrower width is checked: a

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { HELP_MARKER_SIZES } from "../step-screenshot/help-picture";
+import { HELP_FULLSCREEN_NUMBERS_MIN_VIEWPORT, HELP_MARKER_SIZES } from "../step-screenshot/help-picture";
 
 /*
  * One stylesheet for every help article piece (v2.65.0, P-6), shipped as a <style> the way HelpBubble ships its own
@@ -199,6 +199,8 @@ export const HELP_ARTICLE_CSS = `
 }
 /* the phone picture (<picture> media below) has its own layout, so the desktop markers are not laid on it */
 @media (max-width: 639.98px){.rha-iw[data-has-phone]{--rha-phone-markers:none}}
+/* R-105c: the full-screen view's numbers only on wide screens; narrower, the outlines and rings alone */
+@media (max-width: ${HELP_FULLSCREEN_NUMBERS_MIN_VIEWPORT - 0.02}px){.rha-lb .rha-mk{display:none}}
 @media (prefers-reduced-motion: reduce){.rha-root *,.rha-lb *{transition:none!important}}
 `;
 

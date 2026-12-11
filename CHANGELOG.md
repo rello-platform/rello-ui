@@ -10,7 +10,7 @@ guidance in `CLAUDE.md` § Publishing convention.
 **Help pictures: no numbers over words** (HELP PAGES; KA rulings R-105 and R-105b). Nearly every help picture carried an orange "1" (72 of 88 pictures in the help-content #25 manifest have one marker), and the 30 px badge, centred on the box's top-left corner, hid the first letters of the heading inside the box.
 
 - **The article and the Help tab panel show outlines and rings only, never a number** (R-105b). In a dense menu or tab bar no side of a marker is free of words at those widths; the step text carries the meaning.
-- **The full-screen view numbers pictures with two or more markers**, with a small badge beside each marker, never inside it. A picture with one marker shows no number there either (R-105).
+- **The full-screen view numbers pictures with two or more markers, on a viewport at least 1280 px wide** (R-105c; narrower, outlines and rings only), with a small badge beside each marker, never inside it. A picture with one marker shows no number there either (R-105). The threshold is one constant, `HELP_FULLSCREEN_NUMBERS_MIN_VIEWPORT`, which prints the media query.
   - **Look:** 22 px, white, with a thin ring in the marker colour and a darker digit (`#B3401C` on white, 5.7:1; the old white digit on `#E4572E` was 3.7:1).
   - **Place:** the first side, in a fixed order, that covers no marker and no earlier badge at the real picture widths (320–1400 px). A circle's badge tries above the ring, then right, before the row's own label on its left. It is clamped inside the picture's edges.
 - **A circle marker is now a ring** (the circle alone) instead of a filled numbered dot, so the spot it points at stays visible.

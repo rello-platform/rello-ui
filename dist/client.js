@@ -6124,6 +6124,7 @@ var HELP_MARKER_SIZES = {
   base: { badge: 22, gap: 6, ring: 13 },
   panel: { badge: 18, gap: 4, ring: 10 }
 };
+var HELP_FULLSCREEN_NUMBERS_MIN_VIEWPORT = 1280;
 var CHECK_AT = [
   [HELP_MARKER_SIZES.panel, 320],
   [HELP_MARKER_SIZES.panel, 348],
@@ -6492,6 +6493,8 @@ var HELP_ARTICLE_CSS = `
 }
 /* the phone picture (<picture> media below) has its own layout, so the desktop markers are not laid on it */
 @media (max-width: 639.98px){.rha-iw[data-has-phone]{--rha-phone-markers:none}}
+/* R-105c: the full-screen view's numbers only on wide screens; narrower, the outlines and rings alone */
+@media (max-width: ${HELP_FULLSCREEN_NUMBERS_MIN_VIEWPORT - 0.02}px){.rha-lb .rha-mk{display:none}}
 @media (prefers-reduced-motion: reduce){.rha-root *,.rha-lb *{transition:none!important}}
 `;
 var HelpStyleContext = React24.createContext(false);

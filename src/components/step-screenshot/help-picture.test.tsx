@@ -285,6 +285,19 @@ describe("numbers only in the full-screen view (R-105b)", () => {
     }
   });
 
+  it("R-105c: the full-screen view hides its numbers below a 1280 px viewport, and only there", () => {
+    // jsdom applies no media queries, so this reads the sheet: exactly one @media (max-width: X) block must hide the
+    // full-screen badges, with X just under 1280 (1279 hides, 1280 shows). No other rule may hide them.
+    const blocks = Array.from(HELP_ARTICLE_CSS.matchAll(/@media \(max-width: ([0-9.]+)px\)\{([^{}]*\{[^{}]*\})*\}/g));
+    const hiding = blocks.filter((m) => /\.rha-lb \.rha-mk\{display:none\}/.test(m[0]));
+    expect(hiding, "no @media rule hides .rha-lb .rha-mk").toHaveLength(1);
+    const max = parseFloat(hiding[0][1]);
+    expect(max).toBeGreaterThanOrEqual(1279);
+    expect(max).toBeLessThan(1280);
+    const outside = HELP_ARTICLE_CSS.replace(hiding[0][0], "");
+    expect(outside).not.toMatch(/\.rha-lb \.rha-mk\{[^}]*display:none/);
+  });
+
   it("a one-marker picture shows no number in the full-screen view either", () => {
     render(<ScreenshotLightbox image={picture([TWO[1]])} open onClose={() => undefined} />);
     const lb = document.querySelector(".rha-lb") as HTMLElement;
