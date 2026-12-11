@@ -4,6 +4,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { WAY_THERE_DEFAULT_COPY, type WayThereCopy } from "../../lib/help-home";
 import { resolveHelpCopy } from "../../lib/help-article";
+import { CloseIcon } from "../help-article/help-icons";
 import {
   NOTE_GAP,
   WAY_THERE_CUE_CSS,
@@ -31,7 +32,9 @@ import {
  *   - the outline pulses gently a few times and settles to a steady outline (none under prefers-reduced-motion);
  *   - when the reader scrolls it off-screen, the Setup Guide's own up/down scroll cue (WAY_THERE_DEFAULT_COPY) shows at
  *     that edge of the screen; pressing it brings the target back;
- *   - nothing is blocked: the fade, outline and note are pointer-events none. Escape calls `onDismiss`.
+ *   - nothing is blocked: the fade, outline and note are pointer-events none. Escape calls `onDismiss`, and so does the
+ *     close button on the note (v2.67.0, R-96), the only part that takes pointer events; no `onDismiss`, no button.
+ *     The button is on the note, so while the target is scrolled off-screen the cue brings both back.
  * A key that isn't on the page shows nothing (R-19: never a broken pointer); after `findForMs` it is logged once and
  * `onMissing` is called, and it is still shown if it appears later. The app clears it by passing `guide={null}`.
  *
@@ -45,7 +48,7 @@ export interface WayThereProps {
   title: string;
   /** More words under the title. */
   tip?: string;
-  /** The reader pressed Escape. The app clears `guide`. */
+  /** The reader pressed Escape or the note's close button. The app clears `guide`. Without it there is no button. */
   onDismiss?: () => void;
   /** The key wasn't on the page within `findForMs`. Called once per key. */
   onMissing?: (guide: string) => void;
@@ -59,13 +62,17 @@ const MARK = "way-there";
 const TAG = "[rello-ui.way-there]";
 const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
 
-/** WayThere's own additions to the shared sheet: the cue on the page's edge, the settling pulse, focus. */
+/** WayThere's own additions to the shared sheet: the cue on the page's edge, the note's close button, the pulse. */
 const WAY_THERE_CSS = `${WAY_THERE_OVERLAY_CSS}
 ${WAY_THERE_CUE_CSS}
 .sg-where.wt-cue{position:fixed;left:50%;transform:translateX(-50%);z-index:calc(var(--z-overlay, 40) + 3);width:auto;max-width:calc(100vw - 32px);margin:0;padding:0 18px;background:var(--card-background, #FFFFFF);box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1))}
 .sg-where.wt-cue[data-dir="up"]{top:calc(env(safe-area-inset-top, 0px) + 12px)}
 .sg-where.wt-cue[data-dir="down"]{bottom:calc(env(safe-area-inset-bottom, 0px) + 12px)}
 .sg-where.wt-cue:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px}
+.sg-note.wt-closable{min-height:44px;padding-right:48px}
+.sg-note .wt-close{position:absolute;top:0;right:0;display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:10px;background:transparent;color:var(--brand-primary-foreground, #FFFFFF);cursor:pointer;pointer-events:auto}
+.sg-note .wt-close:focus-visible{outline:2px solid var(--brand-primary-foreground, #FFFFFF);outline-offset:-6px}
+.sg-note .wt-close svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .sg-ring[data-pulse="settle"]{animation:way-there-settle 1.4s ease-in-out 3}
 @keyframes way-there-settle{0%,100%{box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}50%{box-shadow:0 0 0 12px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}}
 @media (prefers-reduced-motion: reduce){.sg-ring[data-pulse]{animation:none}}`;
@@ -188,6 +195,15 @@ export function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 
     else frame.current = { id: window.setTimeout(run, 16), raf: false };
   };
 
+  /** Escape and the note's close button. An app's handler that throws is logged, never thrown into the page. */
+  const dismiss = React.useCallback(() => {
+    try {
+      latest.current.onDismiss?.();
+    } catch (err) {
+      console.error(`${TAG} onDismiss threw`, { guide: latest.current.key, err });
+    }
+  }, []);
+
   React.useEffect(() => setMounted(true), []);
 
   /* Watch the page while there is a key: DOM changes (the app's page arriving), scrolling, resizing. */
@@ -214,11 +230,7 @@ export function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 
     window.addEventListener("resize", onChange);
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || !latest.current.key) return;
-      try {
-        latest.current.onDismiss?.();
-      } catch (err) {
-        console.error(`${TAG} onDismiss threw`, { guide: latest.current.key, err });
-      }
+      dismiss();
     };
     document.addEventListener("keydown", onKey);
     const missingTimer = window.setTimeout(() => {
@@ -270,9 +282,23 @@ export function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 
       <WayThereFade key="fade" mark={MARK} vw={view.vw} vh={view.vh} holes={[ring]} />,
       // Keyed by the guide so a new target starts its pulse again.
       <WayThereRing key={`ring:${key}`} mark={MARK} ring={ring} pulse={!reduced} />,
-      <WayThereNote key="note" ref={noteRef} label={copy.noteLabel(title)} arrow={place.arrow} top={place.top} left={left} width={width}>
+      <WayThereNote
+        key="note"
+        ref={noteRef}
+        className={onDismiss ? "wt-closable" : undefined}
+        label={copy.noteLabel(title)}
+        arrow={place.arrow}
+        top={place.top}
+        left={left}
+        width={width}
+      >
         <b>{title}</b>
         {tip ? <p>{tip}</p> : null}
+        {onDismiss ? (
+          <button type="button" className="wt-close" aria-label={copy.closeLabel} onClick={dismiss}>
+            <CloseIcon />
+          </button>
+        ) : null}
       </WayThereNote>,
     );
     if (view.dir) {

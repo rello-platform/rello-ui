@@ -10,7 +10,8 @@ import { WAY_THERE_DEFAULT_COPY } from "../../lib/help-home";
  * WayThere both draw with these pieces; SetupGuide's markup, styles and behaviour are unchanged by the move.
  *
  * Internal: exported from neither entry. Targets are found by the app's existing `data-guide="<key>"` attribute.
- * Every overlay is `pointer-events: none`: nothing on the page is ever blocked.
+ * Every overlay is `pointer-events: none`: nothing on the page is ever blocked (WayThere's own close button on its note
+ * is the one thing that takes a press).
  */
 
 export type Box = { top: number; left: number; width: number; height: number };
@@ -199,10 +200,10 @@ export function WayThereRing({ mark, ring, pulse }: { mark: string; ring: Box; p
 /** The note above (or below) the outline. Its words are the caller's. */
 export const WayThereNote = React.forwardRef<
   HTMLDivElement,
-  { label: string; arrow: NotePlace["arrow"]; top: number; left: number; width: number; children: React.ReactNode }
->(function WayThereNote({ label, arrow, top, left, width, children }, ref) {
+  { label: string; arrow: NotePlace["arrow"]; top: number; left: number; width: number; className?: string; children: React.ReactNode }
+>(function WayThereNote({ label, arrow, top, left, width, className, children }, ref) {
   return (
-    <div ref={ref} className="sg-note" role="note" aria-label={label} data-arrow={arrow} style={{ top, left, width }}>
+    <div ref={ref} className={cn("sg-note", className)} role="note" aria-label={label} data-arrow={arrow} style={{ top, left, width }}>
       {children}
     </div>
   );

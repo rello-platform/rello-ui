@@ -128,6 +128,8 @@ export interface WayThereCopy {
   scrollDown: string;
   /** The note's name for screen readers. */
   noteLabel: (title: string) => string;
+  /** The name of the note's close button (an X; v2.67.0). */
+  closeLabel: string;
 }
 
 export const HELP_SEARCH_DEFAULT_COPY: HelpSearchCopy = {
@@ -185,6 +187,7 @@ export const WAY_THERE_DEFAULT_COPY: WayThereCopy = {
   scrollUp: "↑ Scroll up to see it",
   scrollDown: "↓ Scroll down to see it",
   noteLabel: (title) => `Help: ${title}`,
+  closeLabel: "Close highlight",
 };
 
 /* ─── Search ───────────────────────────────────────────────────────────────────────────────────────────────────── */

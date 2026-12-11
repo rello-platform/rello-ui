@@ -1,5 +1,6 @@
 import * as React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WayThere } from "./WayThere";
 
@@ -187,6 +188,117 @@ describe("WayThere — the Setup Guide's outline, note and fade on the help side
     expect(document.querySelector("[data-way-there-root]")).toBeNull();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onDismiss).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * v2.67.0 (KA ruling R-96): a visible close button on the note. Kelly closed the Help bubble, the highlight stayed, and
+ * only Escape cleared it. The button is the one part of the layer that takes pointer events.
+ */
+describe("WayThere — the close button on the note (R-96)", () => {
+  const closeButton = () => screen.queryByRole("button", { name: "Close highlight" });
+
+  async function show(props: Partial<React.ComponentProps<typeof WayThere>> = {}) {
+    const t = addTarget("k");
+    rect(t, 300, 80);
+    t.scrollIntoView = vi.fn();
+    const view = render(<WayThere guide="k" title="Step" {...props} />);
+    await waitFor(() => expect(screen.getByRole("note", { name: "Help: Step" })).toBeInTheDocument());
+    return view;
+  }
+
+  it("is on the note when the app passes onDismiss, named for screen readers; the note's own name is unchanged", async () => {
+    await show({ onDismiss: vi.fn() });
+    const button = closeButton()!;
+    expect(button).not.toBeNull();
+    expect(button).toHaveAttribute("type", "button");
+    expect(screen.getByRole("note", { name: "Help: Step" })).toContainElement(button);
+    expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("is not drawn without onDismiss (there is nothing it could do), and the note keeps its full width for words", async () => {
+    await show();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByRole("note")).not.toHaveClass("wt-closable");
+  });
+
+  it("a click calls onDismiss once", async () => {
+    const onDismiss = vi.fn();
+    await show({ onDismiss });
+    fireEvent.click(closeButton()!);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("is reached with Tab; Enter and Space each call onDismiss once", async () => {
+    const user = userEvent.setup();
+    const onDismiss = vi.fn();
+    await show({ onDismiss });
+    await user.tab();
+    expect(closeButton()).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    await user.keyboard(" ");
+    expect(onDismiss).toHaveBeenCalledTimes(2);
+  });
+
+  it("Escape still calls onDismiss once, with the button focused", async () => {
+    const onDismiss = vi.fn();
+    await show({ onDismiss });
+    closeButton()!.focus();
+    fireEvent.keyDown(closeButton()!, { key: "Escape" });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("pressing it clears the whole layer when the app clears the guide", async () => {
+    function App() {
+      const [guide, setGuide] = React.useState<string | null>("k");
+      return <WayThere guide={guide} title="Step" onDismiss={() => setGuide(null)} />;
+    }
+    const t = addTarget("k");
+    rect(t, 300);
+    t.scrollIntoView = vi.fn();
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Close highlight" }));
+    expect(document.querySelector("[data-way-there-root]")).toBeNull();
+  });
+
+  it("the words can be the app's; an empty one keeps the default, so the button is never nameless", async () => {
+    const { unmount } = await show({ onDismiss: vi.fn(), copy: { closeLabel: "Hide this" } });
+    expect(screen.getByRole("button", { name: "Hide this" })).toBeInTheDocument();
+    unmount();
+    page.replaceChildren();
+    await show({ onDismiss: vi.fn(), copy: { closeLabel: "  " } });
+    expect(closeButton()).not.toBeNull();
+  });
+
+  it("an onDismiss that throws is logged, not thrown into the page", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const boom = new Error("boom");
+    await show({
+      onDismiss: () => {
+        throw boom;
+      },
+    });
+    fireEvent.click(closeButton()!);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("[rello-ui.way-there] onDismiss threw"), { guide: "k", err: boom });
+  });
+
+  it("only the button takes pointer events: the fade, outline and note stay pointer-events none; 44 px; a focus ring", async () => {
+    await show({ onDismiss: vi.fn() });
+    for (const cls of ["sg-fade", "sg-ring", "sg-note"]) {
+      expect(sheet()).toMatch(new RegExp(`\\.${cls}\\{[^}]*pointer-events:none`));
+    }
+    const rule = sheet().match(/\.sg-note \.wt-close\{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toContain("pointer-events:auto");
+    expect(rule).toContain("width:44px");
+    expect(rule).toContain("height:44px");
+    expect(closeButton()!.matches(".sg-note .wt-close")).toBe(true);
+    // Nothing else in the sheet's note rules hands pointer events back to the page-covering layers.
+    expect(sheet().match(/pointer-events:auto/g)).toHaveLength(1);
+    expect(sheet()).toMatch(/\.sg-note \.wt-close:focus-visible\{outline:2px solid var\(--brand-primary-foreground, #FFFFFF\)/);
+    // The words stay clear of the button.
+    expect(screen.getByRole("note")).toHaveClass("sg-note", "wt-closable");
+    expect(sheet()).toMatch(/\.sg-note\.wt-closable\{[^}]*padding-right:48px/);
   });
 });
 
