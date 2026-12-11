@@ -878,7 +878,8 @@ var HELP_TAB_DEFAULT_COPY = {
 var WAY_THERE_DEFAULT_COPY = {
   scrollUp: "\u2191 Scroll up to see it",
   scrollDown: "\u2193 Scroll down to see it",
-  noteLabel: (title) => `Help: ${title}`
+  noteLabel: (title) => `Help: ${title}`,
+  closeLabel: "Close highlight"
 };
 var HELP_SEARCH_MIN_CHARS = 2;
 var QUERY_MAX_CHARS = 100;

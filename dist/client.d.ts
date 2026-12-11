@@ -1190,6 +1190,8 @@ interface WayThereCopy {
     scrollDown: string;
     /** The note's name for screen readers. */
     noteLabel: (title: string) => string;
+    /** The name of the note's close button (an X; v2.67.0). */
+    closeLabel: string;
 }
 
 interface WasThisHelpfulProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -3161,7 +3163,7 @@ interface WayThereProps {
     title: string;
     /** More words under the title. */
     tip?: string;
-    /** The reader pressed Escape. The app clears `guide`. */
+    /** The reader pressed Escape or the note's close button. The app clears `guide`. Without it there is no button. */
     onDismiss?: () => void;
     /** The key wasn't on the page within `findForMs`. Called once per key. */
     onMissing?: (guide: string) => void;

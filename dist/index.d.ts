@@ -943,6 +943,8 @@ interface WayThereCopy {
     scrollDown: string;
     /** The note's name for screen readers. */
     noteLabel: (title: string) => string;
+    /** The name of the note's close button (an X; v2.67.0). */
+    closeLabel: string;
 }
 declare const HELP_SEARCH_DEFAULT_COPY: HelpSearchCopy;
 declare const HELP_CENTER_HOME_DEFAULT_COPY: HelpCenterHomeCopy;

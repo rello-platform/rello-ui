@@ -6035,7 +6035,8 @@ var HELP_TAB_DEFAULT_COPY = {
 var WAY_THERE_DEFAULT_COPY = {
   scrollUp: "\u2191 Scroll up to see it",
   scrollDown: "\u2193 Scroll down to see it",
-  noteLabel: (title) => `Help: ${title}`
+  noteLabel: (title) => `Help: ${title}`,
+  closeLabel: "Close highlight"
 };
 var HELP_SEARCH_MIN_CHARS = 2;
 var QUERY_MAX_CHARS = 100;
@@ -10917,8 +10918,8 @@ function WayThereRing({ mark, ring, pulse }) {
     }
   );
 }
-var WayThereNote = React48.forwardRef(function WayThereNote2({ label, arrow, top, left, width, children }, ref) {
-  return /* @__PURE__ */ jsx85("div", { ref, className: "sg-note", role: "note", "aria-label": label, "data-arrow": arrow, style: { top, left, width }, children });
+var WayThereNote = React48.forwardRef(function WayThereNote2({ label, arrow, top, left, width, className, children }, ref) {
+  return /* @__PURE__ */ jsx85("div", { ref, className: cn("sg-note", className), role: "note", "aria-label": label, "data-arrow": arrow, style: { top, left, width }, children });
 });
 function WayThereCue({
   dir,
@@ -16078,6 +16079,10 @@ ${WAY_THERE_CUE_CSS}
 .sg-where.wt-cue[data-dir="up"]{top:calc(env(safe-area-inset-top, 0px) + 12px)}
 .sg-where.wt-cue[data-dir="down"]{bottom:calc(env(safe-area-inset-bottom, 0px) + 12px)}
 .sg-where.wt-cue:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px}
+.sg-note.wt-closable{min-height:44px;padding-right:48px}
+.sg-note .wt-close{position:absolute;top:0;right:0;display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:10px;background:transparent;color:var(--brand-primary-foreground, #FFFFFF);cursor:pointer;pointer-events:auto}
+.sg-note .wt-close:focus-visible{outline:2px solid var(--brand-primary-foreground, #FFFFFF);outline-offset:-6px}
+.sg-note .wt-close svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .sg-ring[data-pulse="settle"]{animation:way-there-settle 1.4s ease-in-out 3}
 @keyframes way-there-settle{0%,100%{box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}50%{box-shadow:0 0 0 12px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}}
 @media (prefers-reduced-motion: reduce){.sg-ring[data-pulse]{animation:none}}`;
@@ -16179,6 +16184,13 @@ function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, co
     if (typeof window.requestAnimationFrame === "function") frame.current = { id: window.requestAnimationFrame(run), raf: true };
     else frame.current = { id: window.setTimeout(run, 16), raf: false };
   };
+  const dismiss = React67.useCallback(() => {
+    try {
+      latest.current.onDismiss?.();
+    } catch (err) {
+      console.error(`${TAG} onDismiss threw`, { guide: latest.current.key, err });
+    }
+  }, []);
   React67.useEffect(() => setMounted(true), []);
   React67.useEffect(() => {
     if (!mounted || !key) return void 0;
@@ -16203,11 +16215,7 @@ function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, co
     window.addEventListener("resize", onChange);
     const onKey = (e) => {
       if (e.key !== "Escape" || !latest.current.key) return;
-      try {
-        latest.current.onDismiss?.();
-      } catch (err) {
-        console.error(`${TAG} onDismiss threw`, { guide: latest.current.key, err });
-      }
+      dismiss();
     };
     document.addEventListener("keydown", onKey);
     const missingTimer = window.setTimeout(() => {
@@ -16256,10 +16264,24 @@ function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, co
       /* @__PURE__ */ jsx108(WayThereFade, { mark: MARK2, vw: view.vw, vh: view.vh, holes: [ring] }, "fade"),
       // Keyed by the guide so a new target starts its pulse again.
       /* @__PURE__ */ jsx108(WayThereRing, { mark: MARK2, ring, pulse: !reduced }, `ring:${key}`),
-      /* @__PURE__ */ jsxs86(WayThereNote, { ref: noteRef, label: copy.noteLabel(title), arrow: place.arrow, top: place.top, left, width, children: [
-        /* @__PURE__ */ jsx108("b", { children: title }),
-        tip ? /* @__PURE__ */ jsx108("p", { children: tip }) : null
-      ] }, "note")
+      /* @__PURE__ */ jsxs86(
+        WayThereNote,
+        {
+          ref: noteRef,
+          className: onDismiss ? "wt-closable" : void 0,
+          label: copy.noteLabel(title),
+          arrow: place.arrow,
+          top: place.top,
+          left,
+          width,
+          children: [
+            /* @__PURE__ */ jsx108("b", { children: title }),
+            tip ? /* @__PURE__ */ jsx108("p", { children: tip }) : null,
+            onDismiss ? /* @__PURE__ */ jsx108("button", { type: "button", className: "wt-close", "aria-label": copy.closeLabel, onClick: dismiss, children: /* @__PURE__ */ jsx108(CloseIcon2, {}) }) : null
+          ]
+        },
+        "note"
+      )
     );
     if (view.dir) {
       parts.push(

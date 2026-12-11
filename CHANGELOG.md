@@ -5,6 +5,15 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.67.0 — 2026-12-10
+
+**`WayThere`: a close button on the note** (HELP PAGES; KA ruling R-96). The "Take me there" highlight could only be cleared with Escape or by leaving the page, and nothing on screen said so.
+
+- The note now has an X button (44 × 44 px, keyboard reachable, visible focus ring) that calls `onDismiss`, as Escape does. It is drawn only when `onDismiss` is passed.
+- The button is the only part of the layer that takes pointer events; the fade, outline and note still block nothing.
+- New `WayThereCopy.closeLabel`, the button's `aria-label` (default "Close highlight"), changed through `copy`.
+- The note's announced name is unchanged, and `SetupGuide` is unchanged.
+
 ## v2.66.0 — 2026-12-10
 
 **Help Center home, search, the bubble's Help tab, and the shared way there** (HELP PAGES P-7; SPEC-HELP-CENTER-PLATFORM §4.5; KA rulings R-3, R-5, R-6, R-10, R-13, R-14 D-6/D-10, R-15, R-19, R-34, R-38)

@@ -57,7 +57,7 @@ Typed from `@rello-platform/help-content`; everything comes in as props (no fetc
 - **HelpCenterHome** - the Help Center home: search, Start here, Popular this week, topics, Recently updated, Words to know, Still stuck, footer (v2.66.0)
 - **HelpSearch** - the combobox search with `onZeroResults` once per distinct "no-match" query (v2.66.0)
 - **HelpTab** - the HelpBubble's Help tab, controlled (`openSlug`) or uncontrolled, with the hand-off to Message us (v2.66.0)
-- **WayThere** - outlines a `data-guide` target after "Take me there", shared with SetupGuide (v2.66.0)
+- **WayThere** - outlines a `data-guide` target after "Take me there", shared with SetupGuide (v2.66.0); close button on its note (v2.67.0)
 - **HelpArticle** - one article, `variant="page" | "panel"` (v2.65.0)
 - **QuickAnswer**, **PlanBadge**, **StepScreenshot** / **ScreenshotLightbox**, **VideoSlot**, **GlossaryTerm**, **HelpUnavailable** (v2.65.0)
 - **WasThisHelpful** (with `onNote`), **HelpBubble**, **SetupGuide**
