@@ -15,8 +15,8 @@ import { HELP_ARTICLE_CSS } from "../help-article/help-styles";
  *       a box touching the top-left corner, at the panel's, the article's and the full-screen view's widths.
  * Markers stay aria-hidden.
  *
- * R-105b (KA, 2026-12-11): numbers only in the full-screen view. In the article and the Help tab panel every picture
- * shows outlines and rings only; the placement tests below draw the picture as the full-screen view does.
+ * R-105b (KA, 2026-12-11): numbers only in the full-screen view. R-105d (same day): no numbers in any view; the badge
+ * machinery stays, switched off (HELP_PICTURE_NUMBERS_ON). The placement tests below draw it with `numbers`.
  *
  * jsdom does no layout, so (c) evaluates the badge's position the way the browser does: the badge's --rha-x/--rha-y
  * (CSS math over the picture's percent and the sheet's px sizes) at a given picture width and height, and compares the
@@ -37,7 +37,7 @@ function picture(markers: HelpMarker[], w = 1280, h = 800): HelpImage {
   } as HelpImage;
 }
 
-/** The picture as the full-screen view draws it: the only view with numbers (R-105b). */
+/** The picture with the badge machinery on (`numbers`), as the full-screen view would draw it (R-105d: switched off). */
 const draw = (image: HelpImage) =>
   render(<HelpPicture image={image} numbers />).container.querySelector(".rha-iw") as HTMLElement;
 
@@ -241,7 +241,7 @@ const TWO: HelpMarker[] = [
   { n: 2, kind: "box", x: 0.1611, y: 0.1225, w: 0.6778, h: 0.4925 },
 ];
 
-describe("numbers only in the full-screen view (R-105b)", () => {
+describe("no numbers in any view (R-105b, R-105d)", () => {
   it("a two-marker picture in the article shows its outline and ring, and no number", () => {
     const { container } = render(
       <div className="rha-root">
@@ -274,10 +274,19 @@ describe("numbers only in the full-screen view (R-105b)", () => {
     expect(iw.querySelectorAll(".rha-mk")).toHaveLength(0);
   });
 
-  it("the full-screen view still shows 1 and 2, aria-hidden, outside their markers", () => {
+  it("R-105d: a two-marker picture in the full-screen view shows its outline and ring, and no number", () => {
     render(<ScreenshotLightbox image={picture(TWO)} open onClose={() => undefined} />);
     const lb = document.querySelector(".rha-lb") as HTMLElement;
-    const badges = Array.from(lb.querySelectorAll<HTMLElement>(".rha-mk"));
+    const iw = lb.querySelector(".rha-iw") as HTMLElement;
+    expect(iw.querySelectorAll(".rha-hl")).toHaveLength(1);
+    expect(iw.querySelectorAll(".rha-ring")).toHaveLength(1);
+    expect(iw.querySelectorAll(".rha-mk")).toHaveLength(0);
+    expect(iw.textContent).toBe("");
+  });
+
+  it("the badge machinery, when asked for numbers, still draws 1 and 2, aria-hidden, outside their markers", () => {
+    const iw = render(<HelpPicture image={picture(TWO)} numbers />).container.querySelector(".rha-iw") as HTMLElement;
+    const badges = Array.from(iw.querySelectorAll<HTMLElement>(".rha-mk"));
     expect(badges.map((b) => b.textContent)).toEqual(["1", "2"]);
     for (const b of badges) {
       expect(b).toHaveAttribute("aria-hidden", "true");

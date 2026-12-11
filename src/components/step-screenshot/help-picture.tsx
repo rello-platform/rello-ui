@@ -41,6 +41,14 @@ type Sizes = { readonly badge: number; readonly gap: number; readonly ring: numb
 export const HELP_FULLSCREEN_NUMBERS_MIN_VIEWPORT = 1280;
 
 /**
+ * R-105d (KA, 2026-12-11): no numbers in any view; every picture shows its outlines and rings only. In the full-screen
+ * view at 1280 and 1400 px, badge 1 of both account-menu pictures met the "M" of "Megan" when placed left of its ring
+ * (a2-262), and placed below the ring it pushed badge 2 onto "Rate Widget" (a2-263). The badge machinery stays, off:
+ * this one switch turns the full-screen view's numbers back on (still only at >= HELP_FULLSCREEN_NUMBERS_MIN_VIEWPORT).
+ */
+export const HELP_PICTURE_NUMBERS_ON = false;
+
+/**
  * The picture widths, px, a placement must be clear at: the real places a picture is drawn WITH markers (KA ruling
  * R-105, prompt 258). The Help tab panel is the narrowest (320–380); the article column 358–760; the full-screen view
  * 1000–1400. Phones get the phone picture, which hides the desktop markers, so no narrower width is checked: a

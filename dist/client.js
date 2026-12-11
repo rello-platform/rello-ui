@@ -6125,6 +6125,7 @@ var HELP_MARKER_SIZES = {
   panel: { badge: 18, gap: 4, ring: 10 }
 };
 var HELP_FULLSCREEN_NUMBERS_MIN_VIEWPORT = 1280;
+var HELP_PICTURE_NUMBERS_ON = false;
 var CHECK_AT = [
   [HELP_MARKER_SIZES.panel, 320],
   [HELP_MARKER_SIZES.panel, 348],
@@ -14909,7 +14910,7 @@ function ScreenshotLightbox({ image, open, onClose, caption, returnFocusRef, cop
         children: [
           /* @__PURE__ */ jsx98("style", { "data-rello-help-lightbox-css": "", children: HELP_ARTICLE_CSS }),
           /* @__PURE__ */ jsx98("button", { ref: closeRef, type: "button", className: "rha-lb-x", "aria-label": copy.close, onClick: requestClose, children: /* @__PURE__ */ jsx98(CloseIcon2, {}) }),
-          /* @__PURE__ */ jsx98("div", { className: "rha-lb-in", children: /* @__PURE__ */ jsx98(HelpPicture, { image, phone: false, eager: true, numbers: true }) }),
+          /* @__PURE__ */ jsx98("div", { className: "rha-lb-in", children: /* @__PURE__ */ jsx98(HelpPicture, { image, phone: false, eager: true, numbers: HELP_PICTURE_NUMBERS_ON }) }),
           caption ? /* @__PURE__ */ jsx98("p", { className: "rha-lb-cap", children: caption }) : null
         ]
       }
