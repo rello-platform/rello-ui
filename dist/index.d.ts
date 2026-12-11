@@ -2,7 +2,7 @@ import { ClassValue } from 'clsx';
 import * as class_variance_authority_types from 'class-variance-authority/types';
 import { VariantProps } from 'class-variance-authority';
 import { AppSlug } from '@rello-platform/slugs';
-import { HelpGoTo, HelpBlock, HelpGlossaryTerm, HelpPlan, HelpInline, HelpMarker, HelpArticle, HelpSearchHit } from '@rello-platform/help-content';
+import { HelpVideo, HelpGoTo, HelpBlock, HelpGlossaryTerm, HelpPlan, HelpInline, HelpMarker, HelpArticle, HelpSearchHit } from '@rello-platform/help-content';
 
 declare function cn(...inputs: ClassValue[]): string;
 
@@ -708,6 +708,14 @@ interface VideoSlotCopy {
     videoLabel: (title: string) => string;
     captionsLabel: string;
     transcript: string;
+    /** v2.69.0 (R-111): the line above a ready video that carries its running time ("Video walk-through · 2:41"). */
+    readyTitle: string;
+    /** The running time's screen-reader words, from whole seconds: "Running time: 2 minutes 41 seconds". */
+    runningTimeLabel: (seconds: number) => string;
+    /** The chapter list's heading and its screen-reader name. */
+    chapters: string;
+    /** A chapter button's screen-reader name, from its title and its start as shown ("0:42"). */
+    chapterLabel: (title: string, start: string) => string;
 }
 interface GlossaryTermCopy {
     /** The popover's screen-reader name. */
@@ -850,6 +858,77 @@ interface HelpMarkerBox {
  * the content checks would refuse (outside 0–1, a box with no size or past the edge) → null, and it is not drawn.
  */
 declare function helpMarkerBox(m: HelpMarker | null | undefined): HelpMarkerBox | null;
+/**
+ * One chapter of a ready video (R-111 point 3): id lowercase-hyphen and unique in the article, title plain text,
+ * startSeconds a whole number, the first 0, each later one larger, all before the end.
+ */
+interface HelpVideoChapter {
+    id: string;
+    title: string;
+    startSeconds: number;
+}
+/**
+ * A ready video as the help bundle carries it from R-111 on. `durationSeconds` (measured from the file by the build) and
+ * `chapters` are optional here: bundles built before R-111 have neither. The fields help-content already types come from
+ * its HelpVideo (one source); only the two new ones are added, until rello-ui's help-content pin carries them.
+ */
+type HelpReadyVideo = Extract<HelpVideo, {
+    status: "ready";
+}> & {
+    durationSeconds?: number;
+    chapters?: HelpVideoChapter[];
+};
+/** What VideoSlot takes: help-content's HelpVideo, with a ready video's running time and chapters. */
+type HelpSlotVideo = Exclude<HelpVideo, {
+    status: "ready";
+}> | HelpReadyVideo;
+/** The video's own anchor: `/dashboard/help/<slug>#video` lands on it (Growth's Watch button and still, R-111 point 4). */
+declare const HELP_VIDEO_ANCHOR_ID = "video";
+/** A chapter's anchor: `#video-<chapter id>`. */
+declare function helpVideoChapterAnchorId(chapterId: string): string;
+/** A whole number of seconds ≥ 0 as a clock: "0:42", "2:41", "1:02:05" (an hour or more). Anything else → null. */
+declare function formatHelpVideoTime(seconds: unknown): string | null;
+/** "2 minutes 41 seconds", "1 hour 5 seconds", "1 minute": the running time read aloud. */
+declare function helpSpokenDuration(seconds: number): string;
+/**
+ * The running time, read from the bundle. Three outcomes, never one value for two of them (unknown is not absent):
+ *   - `ok`: a whole number of seconds above 0, with its clock text;
+ *   - `absent`: the bundle has no durationSeconds (a bundle from before R-111);
+ *   - `invalid`: present but not a whole number above 0 (0, negative, NaN, a fraction, a string, …).
+ * Only `ok` shows a time; the player never shows "0:00" for a running time.
+ */
+type HelpVideoDuration = {
+    status: "ok";
+    seconds: number;
+    text: string;
+} | {
+    status: "absent";
+} | {
+    status: "invalid";
+    value: unknown;
+};
+declare function readHelpVideoDuration(value: unknown): HelpVideoDuration;
+/**
+ * The chapter list, read from the bundle against R-111's contract. Four outcomes, each its own value:
+ *   - `ok`: one or more chapters, all keeping the contract;
+ *   - `empty`: an empty list (allowed: the video has no chapters);
+ *   - `absent`: no chapters field (a bundle from before R-111);
+ *   - `invalid`: the list breaks the contract (not an array, a bad field, a duplicate id, a first start other than 0,
+ *     a start not after the one before, a start at or past the end); the whole list is dropped, the video stays.
+ * The end is checked only when the running time is known (`durationSeconds`); with no usable running time it is not.
+ */
+type HelpVideoChapters = {
+    status: "ok";
+    chapters: HelpVideoChapter[];
+} | {
+    status: "empty";
+} | {
+    status: "absent";
+} | {
+    status: "invalid";
+    reason: string;
+};
+declare function readHelpVideoChapters(value: unknown, durationSeconds: number | null): HelpVideoChapters;
 
 /**
  * Help Center home, search, the bubble's Help tab and the way there: the pure contract (v2.66.0, HELP PAGES P-7;
@@ -1015,4 +1094,4 @@ declare function resolveSplitBounds(input?: SplitBoundsInput): SplitBounds;
 /** `value` held inside the bounds; a non-finite value (NaN, a missing saved split) → the default. */
 declare function clampSplitValue(value: unknown, input?: SplitBoundsInput): number;
 
-export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, GLOSSARY_TERM_DEFAULT_COPY, type GlossaryTermCopy, HELP_ARTICLE_DEFAULT_COPY, HELP_BUBBLE_CODES, HELP_BUBBLE_COMPOSER_TAB_ID, HELP_BUBBLE_DEFAULT_COPY, HELP_BUBBLE_SCREENSHOT_ACCEPT, HELP_BUBBLE_SCREENSHOT_MAX_BYTES, HELP_BUBBLE_SEND_TIMEOUT_MS, HELP_CENTER_HOME_DEFAULT_COPY, HELP_CLIENT_EVENT_ID_PATTERN, HELP_NOTE_MAX_CHARS, HELP_SEARCH_DEFAULT_COPY, HELP_SEARCH_MIN_CHARS, HELP_TAB_DEFAULT_COPY, HELP_UNAVAILABLE_DEFAULT_COPY, type HelpArticleCopy, type HelpBubbleCategory, type HelpBubbleCode, type HelpBubbleComposerTabPosition, type HelpBubbleContext, type HelpBubbleCopy, type HelpBubbleCornerInput, type HelpBubbleCornerOccupant, type HelpBubbleCornerPlacement, type HelpBubbleDraft, type HelpBubbleFailure, type HelpBubbleInitialDraft, type HelpBubbleScreenshotResult, type HelpBubbleSendOptions, type HelpBubbleSendResult, type HelpBubbleSent, type HelpBubbleSentWords, type HelpCenterHomeCopy, type HelpEventMeta, type HelpGoToStep, type HelpMarkerBox, type HelpNoteResult, type HelpPlanReading, type HelpPlanStatus, type HelpSearchCopy, type HelpStepEntry, type HelpTabCopy, type HelpUnavailableCopy, type IllustrationKey, PLAN_BADGE_DEFAULT_COPY, type PipelineData, type PlanBadgeCopy, type PlatformIllustrationKey, QUICK_ANSWER_DEFAULT_COPY, type QuickAnswerCopy, SETUP_GUIDE_STATE_INITIAL, SPLIT_HANDLE_DEFAULTS, STAGES, STAGE_COLORS, STAGE_LABELS, STEP_SCREENSHOT_DEFAULT_COPY, type SetupDone, type SetupGuideMissing, type SetupGuideState, type SetupGuideStep, type SplitBounds, type SplitBoundsInput, type StepScreenshotCopy, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, VIDEO_SLOT_DEFAULT_COPY, type VideoSlotCopy, WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY, WAY_THERE_DEFAULT_COPY, type WasThisHelpfulNoteCopy, type WayThereCopy, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, clampSplitValue, cn, collectHelpSteps, digitsOnly, findHelpGlossaryTerm, formatCopy, formatCurrencyDisplay, formatDateDigits, formatHelpShortDate, formatHelpUpdated, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, helpAgeMinutes, helpAndList, helpArticlePlans, helpBubbleCornerPlacement, helpBubbleFailure, helpBubbleScreenshotProblem, helpHighlight, helpInlineText, helpMarkerBox, helpOrList, helpPopularArticles, helpReadMinutes, helpRecentArticles, helpSearchCanRun, helpSearchQueryKey, helpSearchReason, helpSha7, helpStepAnchorId, helpSupportEmail, hexAlphaToPercent, isoDateToUs, mintHelpClientEventId, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, readHelpGoTo, readHelpHits, readHelpPlans, renderUpsellCopy, resolveHelpBubbleCopy, resolveHelpCopy, resolveSplitBounds, safeHelpHref, sanitizeDecimal, setupMissingItems, usPhoneToE164 };
+export { type AgentRole, type BadgeVariant, type BadgeVariantProps, type ButtonVariantProps, DEFAULT_TEAM_COPY, type FeatureIllustrationKey, GLOSSARY_TERM_DEFAULT_COPY, type GlossaryTermCopy, HELP_ARTICLE_DEFAULT_COPY, HELP_BUBBLE_CODES, HELP_BUBBLE_COMPOSER_TAB_ID, HELP_BUBBLE_DEFAULT_COPY, HELP_BUBBLE_SCREENSHOT_ACCEPT, HELP_BUBBLE_SCREENSHOT_MAX_BYTES, HELP_BUBBLE_SEND_TIMEOUT_MS, HELP_CENTER_HOME_DEFAULT_COPY, HELP_CLIENT_EVENT_ID_PATTERN, HELP_NOTE_MAX_CHARS, HELP_SEARCH_DEFAULT_COPY, HELP_SEARCH_MIN_CHARS, HELP_TAB_DEFAULT_COPY, HELP_UNAVAILABLE_DEFAULT_COPY, HELP_VIDEO_ANCHOR_ID, type HelpArticleCopy, type HelpBubbleCategory, type HelpBubbleCode, type HelpBubbleComposerTabPosition, type HelpBubbleContext, type HelpBubbleCopy, type HelpBubbleCornerInput, type HelpBubbleCornerOccupant, type HelpBubbleCornerPlacement, type HelpBubbleDraft, type HelpBubbleFailure, type HelpBubbleInitialDraft, type HelpBubbleScreenshotResult, type HelpBubbleSendOptions, type HelpBubbleSendResult, type HelpBubbleSent, type HelpBubbleSentWords, type HelpCenterHomeCopy, type HelpEventMeta, type HelpGoToStep, type HelpMarkerBox, type HelpNoteResult, type HelpPlanReading, type HelpPlanStatus, type HelpReadyVideo, type HelpSearchCopy, type HelpSlotVideo, type HelpStepEntry, type HelpTabCopy, type HelpUnavailableCopy, type HelpVideoChapter, type HelpVideoChapters, type HelpVideoDuration, type IllustrationKey, PLAN_BADGE_DEFAULT_COPY, type PipelineData, type PlanBadgeCopy, type PlatformIllustrationKey, QUICK_ANSWER_DEFAULT_COPY, type QuickAnswerCopy, SETUP_GUIDE_STATE_INITIAL, SPLIT_HANDLE_DEFAULTS, STAGES, STAGE_COLORS, STAGE_LABELS, STEP_SCREENSHOT_DEFAULT_COPY, type SetupDone, type SetupGuideMissing, type SetupGuideState, type SetupGuideStep, type SplitBounds, type SplitBoundsInput, type StepScreenshotCopy, type StructuredAddress, TRIAL_URGENT_WINDOW_MS, type TeamCopy, type TeamCopyOverride, type TeamMember, type TeamRole, type TeamRosterVariant, type TrialEndsAtInput, type TrialStartAlreadyUsed, type TrialStartEndsAt, type TrialStartError, type TrialStartResult, type TrialStartStarted, type TrialStartUnknown, type TrialTimeRemaining, type TrialTimeUnit, UPSELL_ENGAGED_DWELL_MS, UPSELL_EVENTS, type UpsellCopyValues, type UpsellEvent, VIDEO_SLOT_DEFAULT_COPY, type VideoSlotCopy, WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY, WAY_THERE_DEFAULT_COPY, type WasThisHelpfulNoteCopy, type WayThereCopy, agentRoleToTeamRole, alphaTint, badgeVariants, buildLocationTagSlug, buttonVariants, caretAfterFormat, clampSplitValue, cn, collectHelpSteps, digitsOnly, findHelpGlossaryTerm, formatCopy, formatCurrencyDisplay, formatDateDigits, formatHelpShortDate, formatHelpUpdated, formatHelpVideoTime, formatTrialTimeRemaining, formatUsPhone, getTeamCopy, getTrialTimeRemaining, helpAgeMinutes, helpAndList, helpArticlePlans, helpBubbleCornerPlacement, helpBubbleFailure, helpBubbleScreenshotProblem, helpHighlight, helpInlineText, helpMarkerBox, helpOrList, helpPopularArticles, helpReadMinutes, helpRecentArticles, helpSearchCanRun, helpSearchQueryKey, helpSearchReason, helpSha7, helpSpokenDuration, helpStepAnchorId, helpSupportEmail, helpVideoChapterAnchorId, hexAlphaToPercent, isoDateToUs, mintHelpClientEventId, nextSetupStep, normalizeEmail, normalizeUrl, parseDecimal, parseSetupGuideState, parseTrialEndsAt, parseUsDate, readHelpGoTo, readHelpHits, readHelpPlans, readHelpVideoChapters, readHelpVideoDuration, renderUpsellCopy, resolveHelpBubbleCopy, resolveHelpCopy, resolveSplitBounds, safeHelpHref, sanitizeDecimal, setupMissingItems, usPhoneToE164 };

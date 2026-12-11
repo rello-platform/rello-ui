@@ -204,6 +204,24 @@ export const HELP_ARTICLE_CSS = `
 @media (prefers-reduced-motion: reduce){.rha-root *,.rha-lb *{transition:none!important}}
 `;
 
+/*
+ * The video player's running time and chapters (v2.69.0, R-111 point 4). A sheet of its own, printed by VideoSlot only
+ * when a ready video has a running time or chapters, so a video from a bundle built before R-111 (and the coming-soon
+ * card) render byte for byte as before. Chapter buttons are 44 px tall; focus shows a ring on the button and the video.
+ */
+export const HELP_VIDEO_PLAYER_CSS = `
+.rha-vhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin:0 0 8px;font-size:15px;line-height:1.4;color:${TEXT}}
+.rha-vhead b{font-weight:700}
+.rha-vtime{font-variant-numeric:tabular-nums;color:${MUTED}}
+.rha-vchaps{margin:10px 0 0}
+.rha-vchaps-h{margin:0 0 6px;font-size:14px;font-weight:700;color:${MUTED}}
+.rha-vchaps ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.rha-vchap{box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;min-height:44px;margin:0;padding:8px 12px;border:1px solid ${BORDER};border-radius:8px;background:${CARD};color:${TEXT};font:inherit;font-size:15px;line-height:1.35;text-align:left;text-decoration:none;cursor:pointer}
+.rha-vchap:hover{background:${SOFT}}
+.rha-vchap:focus-visible,.rha-video-ready video:focus-visible{${RING}}
+.rha-vchap-t{flex:none;min-width:3.5em;font-variant-numeric:tabular-nums;font-weight:700;color:${BRAND}}
+`;
+
 const HelpStyleContext = React.createContext(false);
 
 /** Prints the help stylesheet unless an enclosing HelpArticle already did. */

@@ -5769,7 +5769,11 @@ var VIDEO_SLOT_DEFAULT_COPY = {
   comingSoonBody: "A short walk-through of these steps, with captions and a written transcript.",
   videoLabel: (title) => `Video: ${title}`,
   captionsLabel: "Captions",
-  transcript: "Read the transcript"
+  transcript: "Read the transcript",
+  readyTitle: "Video walk-through",
+  runningTimeLabel: (seconds) => `Running time: ${helpSpokenDuration(seconds)}`,
+  chapters: "Chapters",
+  chapterLabel: (title, start) => `Go to ${title}, at ${start} in the video`
 };
 var GLOSSARY_TERM_DEFAULT_COPY = {
   dialogLabel: (term) => term
@@ -5959,6 +5963,52 @@ function helpMarkerBox(m) {
     return { kind: "box", n, left: pct2(m.x), top: pct2(m.y), width: pct2(m.w), height: pct2(m.h) };
   }
   return null;
+}
+var HELP_VIDEO_ANCHOR_ID = "video";
+function helpVideoChapterAnchorId(chapterId) {
+  return `${HELP_VIDEO_ANCHOR_ID}-${chapterId}`;
+}
+var wholeSeconds = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
+function formatHelpVideoTime(seconds) {
+  if (!wholeSeconds(seconds) || !Number.isSafeInteger(seconds)) return null;
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor(seconds % 3600 / 60);
+  const s = String(seconds % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+function helpSpokenDuration(seconds) {
+  const n = wholeSeconds(seconds) ? seconds : 0;
+  const unit = (v, one) => v === 0 ? null : `${v} ${one}${v === 1 ? "" : "s"}`;
+  const parts = [unit(Math.floor(n / 3600), "hour"), unit(Math.floor(n % 3600 / 60), "minute"), unit(n % 60, "second")].filter(Boolean);
+  return parts.length > 0 ? parts.join(" ") : "0 seconds";
+}
+function readHelpVideoDuration(value) {
+  if (value === void 0) return { status: "absent" };
+  const text = typeof value === "number" && value > 0 ? formatHelpVideoTime(value) : null;
+  return text !== null ? { status: "ok", seconds: value, text } : { status: "invalid", value };
+}
+var CHAPTER_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+function readHelpVideoChapters(value, durationSeconds) {
+  if (value === void 0) return { status: "absent" };
+  if (!Array.isArray(value)) return { status: "invalid", reason: "not a list" };
+  if (value.length === 0) return { status: "empty" };
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i];
+    if (!c || typeof c !== "object") return { status: "invalid", reason: `chapter ${i + 1} is not an object` };
+    const { id, title, startSeconds } = c;
+    if (typeof id !== "string" || !CHAPTER_ID.test(id)) return { status: "invalid", reason: `chapter ${i + 1} id is not lowercase-hyphen` };
+    if (seen.has(id)) return { status: "invalid", reason: `chapter id "${id}" is used twice` };
+    if (typeof title !== "string" || title.trim() === "") return { status: "invalid", reason: `chapter "${id}" has no title` };
+    if (!wholeSeconds(startSeconds)) return { status: "invalid", reason: `chapter "${id}" start is not a whole number of seconds` };
+    if (i === 0 && startSeconds !== 0) return { status: "invalid", reason: "the first chapter does not start at 0" };
+    if (i > 0 && startSeconds <= out[i - 1].startSeconds) return { status: "invalid", reason: `chapter "${id}" does not start after the one before` };
+    if (durationSeconds !== null && startSeconds >= durationSeconds) return { status: "invalid", reason: `chapter "${id}" starts at or past the end` };
+    seen.add(id);
+    out.push({ id, title: title.trim(), startSeconds });
+  }
+  return { status: "ok", chapters: out };
 }
 
 // src/lib/help-home.ts
@@ -6497,6 +6547,18 @@ var HELP_ARTICLE_CSS = `
 /* R-105c: the full-screen view's numbers only on wide screens; narrower, the outlines and rings alone */
 @media (max-width: ${HELP_FULLSCREEN_NUMBERS_MIN_VIEWPORT - 0.02}px){.rha-lb .rha-mk{display:none}}
 @media (prefers-reduced-motion: reduce){.rha-root *,.rha-lb *{transition:none!important}}
+`;
+var HELP_VIDEO_PLAYER_CSS = `
+.rha-vhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin:0 0 8px;font-size:15px;line-height:1.4;color:${TEXT}}
+.rha-vhead b{font-weight:700}
+.rha-vtime{font-variant-numeric:tabular-nums;color:${MUTED}}
+.rha-vchaps{margin:10px 0 0}
+.rha-vchaps-h{margin:0 0 6px;font-size:14px;font-weight:700;color:${MUTED}}
+.rha-vchaps ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.rha-vchap{box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;min-height:44px;margin:0;padding:8px 12px;border:1px solid ${BORDER};border-radius:8px;background:${CARD};color:${TEXT};font:inherit;font-size:15px;line-height:1.35;text-align:left;text-decoration:none;cursor:pointer}
+.rha-vchap:hover{background:${SOFT}}
+.rha-vchap:focus-visible,.rha-video-ready video:focus-visible{${RING}}
+.rha-vchap-t{flex:none;min-width:3.5em;font-variant-numeric:tabular-nums;font-weight:700;color:${BRAND}}
 `;
 var HelpStyleContext = React24.createContext(false);
 function HelpStyles() {
@@ -15115,7 +15177,18 @@ function HelpSteps({ items, settings: s }) {
 }
 
 // src/components/video-slot/VideoSlot.tsx
-import { jsx as jsx101, jsxs as jsxs79 } from "react/jsx-runtime";
+import { Fragment as Fragment23, jsx as jsx101, jsxs as jsxs79 } from "react/jsx-runtime";
+function chapterFromHash(hash, chapters) {
+  let h = hash.startsWith("#") ? hash.slice(1) : hash;
+  try {
+    h = decodeURIComponent(h);
+  } catch {
+    return null;
+  }
+  if (h === HELP_VIDEO_ANCHOR_ID) return "slot";
+  if (!h.startsWith(`${HELP_VIDEO_ANCHOR_ID}-`)) return null;
+  return chapters.find((c) => helpVideoChapterAnchorId(c.id) === h) ?? "slot";
+}
 function VideoSlot({ video, title, copy: copyIn, className }) {
   const copy = resolveHelpCopy(VIDEO_SLOT_DEFAULT_COPY, copyIn);
   const ready = video && typeof video === "object" && video.status === "ready" ? video : null;
@@ -15124,10 +15197,97 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
   const poster = ready && ready.poster !== void 0 ? safeHelpHref(ready.poster) : null;
   const broken = !!ready && (!src || !captions);
   const unknown = !!video && typeof video === "object" && video.status !== "ready" && video.status !== "coming-soon";
+  const shown = !!ready && !broken;
+  const duration = readHelpVideoDuration(ready ? ready.durationSeconds : void 0);
+  const chapterRead = readHelpVideoChapters(ready ? ready.chapters : void 0, duration.status === "ok" ? duration.seconds : null);
+  const chaptersKey = chapterRead.status === "ok" ? JSON.stringify(chapterRead.chapters) : "";
+  const chapters = React61.useMemo(() => chaptersKey ? JSON.parse(chaptersKey) : [], [chaptersKey]);
+  const durationStatus = duration.status;
+  const durationValue = duration.status === "invalid" ? duration.value : void 0;
+  const chapterProblem = chapterRead.status === "invalid" ? chapterRead.reason : null;
+  const videoRef = React61.useRef(null);
+  const rootRef = React61.useRef(null);
+  const pendingStart = React61.useRef(null);
+  const [enhanced, setEnhanced] = React61.useState(false);
+  const logged = React61.useRef(/* @__PURE__ */ new Set());
+  const uid = React61.useId();
   React61.useEffect(() => {
     if (broken) console.error("[rello-ui.video-slot] video or captions address not allowed; no video shown", { title });
     if (unknown) console.error("[rello-ui.video-slot] unknown video status; no video shown", { title, status: video.status });
   }, [broken, unknown, title, video]);
+  React61.useEffect(() => {
+    if (!shown) return;
+    const once = (key, log) => {
+      if (logged.current.has(key)) return;
+      logged.current.add(key);
+      log();
+    };
+    if (durationStatus === "invalid")
+      once(
+        `d:invalid:${title}:${String(durationValue)}`,
+        () => console.error("[rello-ui.video-slot] durationSeconds is not a whole number of seconds above 0; no running time shown", { title, durationSeconds: durationValue })
+      );
+    if (chapterProblem !== null)
+      once(`c:${title}:${chapterProblem}`, () => console.error("[rello-ui.video-slot] chapters break the contract; chapter list dropped, video kept", { title, reason: chapterProblem }));
+  }, [shown, durationStatus, durationValue, chapterProblem, title]);
+  React61.useEffect(() => {
+    setEnhanced(true);
+  }, []);
+  const seekTo = React61.useCallback((start, focus) => {
+    const v = videoRef.current;
+    if (!v) return;
+    try {
+      v.currentTime = start;
+    } catch (err) {
+      console.error("[rello-ui.video-slot] could not move the video to a chapter", { start, err });
+    }
+    pendingStart.current = v.readyState >= 1 ? null : start;
+    if (focus) v.focus();
+  }, []);
+  React61.useEffect(() => {
+    const v = videoRef.current;
+    if (!shown || !v) return;
+    const onMeta = () => {
+      const start = pendingStart.current;
+      pendingStart.current = null;
+      if (start !== null && Math.abs(v.currentTime - start) > 0.25) {
+        try {
+          v.currentTime = start;
+        } catch (err) {
+          console.error("[rello-ui.video-slot] could not move the video to a chapter after loading", { start, err });
+        }
+      }
+    };
+    v.addEventListener("loadedmetadata", onMeta);
+    return () => v.removeEventListener("loadedmetadata", onMeta);
+  }, [shown]);
+  React61.useEffect(() => {
+    if (!shown || typeof window === "undefined") return;
+    let frame = 0;
+    const scrollToVideo = () => {
+      const root = rootRef.current;
+      if (root && typeof root.scrollIntoView === "function") root.scrollIntoView({ block: "start" });
+    };
+    const afterLoad = () => {
+      if (typeof window.requestAnimationFrame === "function") frame = window.requestAnimationFrame(scrollToVideo);
+      else scrollToVideo();
+    };
+    const apply = () => {
+      const hit = chapterFromHash(window.location.hash, chapters);
+      if (hit === null) return;
+      scrollToVideo();
+      seekTo(hit === "slot" ? 0 : hit.startSeconds, false);
+    };
+    apply();
+    const loading = document.readyState !== "complete" && chapterFromHash(window.location.hash, chapters) !== null;
+    if (loading) window.addEventListener("load", afterLoad, { once: true });
+    window.addEventListener("hashchange", apply);
+    return () => {
+      window.removeEventListener("hashchange", apply);
+      window.removeEventListener("load", afterLoad);
+      if (frame && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(frame);
+    };
+  }, [shown, chapters, seekTo]);
   if (!video || typeof video !== "object") return null;
   if (video.status === "coming-soon") {
     return /* @__PURE__ */ jsxs79("div", { className: cn("rha-video", className), role: "note", children: [
@@ -15141,9 +15301,33 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
   }
   if (!ready || broken) return null;
   const transcript = Array.isArray(ready.transcript) ? ready.transcript : [];
-  return /* @__PURE__ */ jsxs79("figure", { className: cn("rha-video-ready", className), children: [
+  const timed = duration.status === "ok" ? duration : null;
+  const listed = chapters.length > 0;
+  return /* @__PURE__ */ jsxs79("figure", { ref: rootRef, id: HELP_VIDEO_ANCHOR_ID, className: cn("rha-video-ready", className), children: [
     /* @__PURE__ */ jsx101(HelpStyles, {}),
-    /* @__PURE__ */ jsx101("video", { controls: true, preload: "none", src, poster: poster ?? void 0, "aria-label": copy.videoLabel(title), children: /* @__PURE__ */ jsx101("track", { kind: "captions", src: captions, srcLang: "en", label: copy.captionsLabel, default: true }) }),
+    timed || listed ? /* @__PURE__ */ jsx101("style", { "data-rello-help-video-css": "", children: HELP_VIDEO_PLAYER_CSS }) : null,
+    timed ? /* @__PURE__ */ jsxs79("p", { className: "rha-vhead", children: [
+      /* @__PURE__ */ jsx101("b", { children: copy.readyTitle }),
+      /* @__PURE__ */ jsx101("span", { "aria-hidden": "true", children: "\xB7" }),
+      /* @__PURE__ */ jsxs79("time", { className: "rha-vtime", dateTime: `PT${timed.seconds}S`, children: [
+        /* @__PURE__ */ jsx101("span", { "aria-hidden": "true", children: timed.text }),
+        /* @__PURE__ */ jsx101("span", { className: "rha-sr", children: copy.runningTimeLabel(timed.seconds) })
+      ] })
+    ] }) : null,
+    /* @__PURE__ */ jsx101("video", { ref: videoRef, controls: true, preload: "none", src, poster: poster ?? void 0, "aria-label": copy.videoLabel(title), children: /* @__PURE__ */ jsx101("track", { kind: "captions", src: captions, srcLang: "en", label: copy.captionsLabel, default: true }) }),
+    listed ? /* @__PURE__ */ jsxs79("nav", { className: "rha-vchaps", "aria-labelledby": `${uid}-chapters`, children: [
+      /* @__PURE__ */ jsx101("p", { className: "rha-vchaps-h", id: `${uid}-chapters`, children: copy.chapters }),
+      /* @__PURE__ */ jsx101("ol", { children: chapters.map((c) => {
+        const at = formatHelpVideoTime(c.startSeconds) ?? "";
+        const id = helpVideoChapterAnchorId(c.id);
+        const label = copy.chapterLabel(c.title, at);
+        const inner = /* @__PURE__ */ jsxs79(Fragment23, { children: [
+          /* @__PURE__ */ jsx101("span", { className: "rha-vchap-t", "aria-hidden": "true", children: at }),
+          /* @__PURE__ */ jsx101("span", { "aria-hidden": "true", children: c.title })
+        ] });
+        return /* @__PURE__ */ jsx101("li", { children: enhanced ? /* @__PURE__ */ jsx101("button", { type: "button", id, className: "rha-vchap", "aria-label": label, onClick: () => seekTo(c.startSeconds, true), children: inner }) : /* @__PURE__ */ jsx101("a", { id, className: "rha-vchap", href: `#${id}`, "aria-label": label, children: inner }) }, c.id);
+      }) })
+    ] }) : null,
     transcript.length > 0 ? /* @__PURE__ */ jsxs79("details", { children: [
       /* @__PURE__ */ jsx101("summary", { children: copy.transcript }),
       /* @__PURE__ */ jsx101("div", { className: "rha-body", children: /* @__PURE__ */ jsx101(
@@ -15166,7 +15350,7 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
 
 // src/components/help-article/HelpArticle.tsx
 import * as React62 from "react";
-import { Fragment as Fragment23, jsx as jsx102, jsxs as jsxs80 } from "react/jsx-runtime";
+import { Fragment as Fragment24, jsx as jsx102, jsxs as jsxs80 } from "react/jsx-runtime";
 function HelpArticle(props) {
   const {
     article,
@@ -15247,7 +15431,7 @@ function HelpArticle(props) {
     }
   };
   const badge = /* @__PURE__ */ jsx102(PlanBadge, { plans: articlePlans, allPlans: plans, userPlanKeys, seePlansHref, copy: planBadgeCopy });
-  const newTab = /* @__PURE__ */ jsxs80(Fragment23, { children: [
+  const newTab = /* @__PURE__ */ jsxs80(Fragment24, { children: [
     /* @__PURE__ */ jsx102(ExternalIcon, {}),
     /* @__PURE__ */ jsxs80("span", { className: "rha-sr", children: [
       " ",
@@ -15349,7 +15533,7 @@ function HelpArticle(props) {
               heading: /* @__PURE__ */ jsx102("h2", { id: `${uid}-fb`, className: "rha-fb-h", children: copy.feedbackHeading })
             }
           ) }),
-          related.length > 0 ? /* @__PURE__ */ jsxs80(Fragment23, { children: [
+          related.length > 0 ? /* @__PURE__ */ jsxs80(Fragment24, { children: [
             /* @__PURE__ */ jsx102("h2", { className: "rha-h2", children: copy.related }),
             /* @__PURE__ */ jsx102("ul", { className: "rha-related", children: related.map((r) => /* @__PURE__ */ jsx102("li", { children: /* @__PURE__ */ jsxs80("a", { href: r.href, children: [
               r.title,
@@ -15776,7 +15960,7 @@ HelpSearch.displayName = "HelpSearch";
 
 // src/components/help-center-home/HelpCenterHome.tsx
 import * as React66 from "react";
-import { Fragment as Fragment26, jsx as jsx106, jsxs as jsxs84 } from "react/jsx-runtime";
+import { Fragment as Fragment27, jsx as jsx106, jsxs as jsxs84 } from "react/jsx-runtime";
 var isArticle2 = (a) => !!a && typeof a === "object" && typeof a.slug === "string" && typeof a.title === "string";
 function HelpCenterHome(props) {
   const {
@@ -15847,7 +16031,7 @@ function HelpCenterHome(props) {
     /* @__PURE__ */ jsx106("div", { className: "rhh-bar", role: "progressbar", "aria-label": copy.startHereTitle, "aria-valuemin": 0, "aria-valuemax": steps.length, "aria-valuenow": doneCount, "aria-valuetext": copy.stepsDone(doneCount, steps.length), children: /* @__PURE__ */ jsx106("i", { style: { width: `${steps.length ? Math.round(doneCount / steps.length * 100) : 0}%` } }) }),
     /* @__PURE__ */ jsx106("ol", { className: "rhh-steps", children: steps.map((s, i) => {
       const to = typeof s.articleSlug === "string" && s.articleSlug !== "" ? href(s.articleSlug) : null;
-      const inner = /* @__PURE__ */ jsxs84(Fragment26, { children: [
+      const inner = /* @__PURE__ */ jsxs84(Fragment27, { children: [
         /* @__PURE__ */ jsx106("span", { className: "rhh-dot", "aria-hidden": "true", children: s.done === true ? /* @__PURE__ */ jsx106(CheckIcon3, {}) : i + 1 }),
         /* @__PURE__ */ jsxs84("span", { children: [
           s.label,
@@ -15982,7 +16166,7 @@ function HelpCenterHome(props) {
           /* @__PURE__ */ jsx106("h2", { id: `${uid}-stuck`, children: copy.stuckTitle }),
           /* @__PURE__ */ jsxs84("p", { children: [
             supportName ? copy.stuckText(supportName) : null,
-            supportEmail ? /* @__PURE__ */ jsxs84(Fragment26, { children: [
+            supportEmail ? /* @__PURE__ */ jsxs84(Fragment27, { children: [
               supportName ? " " : null,
               copy.writeTo,
               " ",

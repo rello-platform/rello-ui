@@ -5,6 +5,26 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.69.0 — 2026-12-11
+
+**Help videos: a link to the video, its running time and chapters** (HELP PAGES; KA ruling R-111 points 3 and 4). Growth's First win emails send people to a guide's video with a Watch button and a still, and quote its running time; Kelly's doc also wants chapters. `VideoSlot` had no anchor, no running time and no chapters.
+
+- **`id="video"` on a ready video's slot**, so `/dashboard/help/<slug>#video` lands on it. The bubble's panel view does not draw the slot, so a page holding the full article and the bubble has one `#video`. The slot also scrolls itself into view for `#video`, because WebKit does not jump to a slot drawn after the page loaded.
+- **Running time** beside a "Video walk-through" title above the video, from the bundle's `durationSeconds`: m:ss, or h:mm:ss for an hour or more, with spoken words for screen readers and `<time datetime="PT…S">`.
+  - A missing, zero, negative, NaN, fractional or non-number value shows no time (never "0:00").
+  - A missing field (every bundle from before R-111) is a normal state and logs nothing. A value that is present but unusable is logged once with the article title, as an error.
+- **Chapters**: a "Chapters" list under the video. Each chapter is a 44 px button, `id="video-<chapter id>"`, showing its start and title.
+  - Pressing one moves the video to the chapter's start and puts focus on the video; it does not play it.
+  - `#video-<chapter id>` in the address does the same on load and when the hash changes: the video is scrolled into view, at the chapter, not playing. Chrome's own jump to the chapter's anchor at the load event is undone, so the video stays in view.
+  - An unknown chapter id, and `#video` alone, bring the video into view at its start (0:00) every time, also after an earlier seek, and never play it.
+  - Without the page's script (server render), the time is text and the chapters are links to their own anchors.
+- **A chapter list that breaks the contract is dropped whole**, and the video and its time stay. That covers: not a list, a bad id (lowercase-hyphen), a duplicate id, no title, a start that isn't a whole number, a first start other than 0, a start not after the one before, or a start at or past the end. It is logged once.
+  - An empty list is allowed and silent, and a missing list (an older bundle) is silent; each reader returns its own value.
+- **Types and readers (root entry, server-safe):** `HelpVideoChapter`, `HelpReadyVideo` (help-content's ready video plus optional `durationSeconds` and `chapters`), `HelpSlotVideo` (what `VideoSlot` now takes), `HelpVideoDuration`, `HelpVideoChapters`, `HELP_VIDEO_ANCHOR_ID`, `helpVideoChapterAnchorId`, `formatHelpVideoTime`, `helpSpokenDuration`, `readHelpVideoDuration`, `readHelpVideoChapters`.
+- **`VideoSlotCopy` gains** `readyTitle`, `runningTimeLabel`, `chapters` and `chapterLabel`, each with a default and overridable like the rest.
+- **A bundle with neither field renders as v2.68.0 did**, apart from the new `id="video"`. The coming-soon card is byte for byte the same. The player's sheet (`HELP_VIDEO_PLAYER_CSS`, CSS variables with fallbacks) is printed only when a video has a running time or chapters.
+- No new dependency, no autoplay, no change to the coming-soon words.
+
 ## v2.68.0 — 2026-12-11
 
 **Help pictures: no numbers over words** (HELP PAGES; KA rulings R-105, R-105b, R-105c, R-105d). Nearly every help picture carried an orange "1" (72 of 88 pictures in the help-content #25 manifest have one marker), and the 30 px badge, centred on the box's top-left corner, hid the first letters of the heading inside the box.

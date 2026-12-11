@@ -604,7 +604,11 @@ var VIDEO_SLOT_DEFAULT_COPY = {
   comingSoonBody: "A short walk-through of these steps, with captions and a written transcript.",
   videoLabel: (title) => `Video: ${title}`,
   captionsLabel: "Captions",
-  transcript: "Read the transcript"
+  transcript: "Read the transcript",
+  readyTitle: "Video walk-through",
+  runningTimeLabel: (seconds) => `Running time: ${helpSpokenDuration(seconds)}`,
+  chapters: "Chapters",
+  chapterLabel: (title, start) => `Go to ${title}, at ${start} in the video`
 };
 var GLOSSARY_TERM_DEFAULT_COPY = {
   dialogLabel: (term) => term
@@ -803,6 +807,52 @@ function helpMarkerBox(m) {
   }
   return null;
 }
+var HELP_VIDEO_ANCHOR_ID = "video";
+function helpVideoChapterAnchorId(chapterId) {
+  return `${HELP_VIDEO_ANCHOR_ID}-${chapterId}`;
+}
+var wholeSeconds = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
+function formatHelpVideoTime(seconds) {
+  if (!wholeSeconds(seconds) || !Number.isSafeInteger(seconds)) return null;
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor(seconds % 3600 / 60);
+  const s = String(seconds % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+function helpSpokenDuration(seconds) {
+  const n = wholeSeconds(seconds) ? seconds : 0;
+  const unit = (v, one) => v === 0 ? null : `${v} ${one}${v === 1 ? "" : "s"}`;
+  const parts = [unit(Math.floor(n / 3600), "hour"), unit(Math.floor(n % 3600 / 60), "minute"), unit(n % 60, "second")].filter(Boolean);
+  return parts.length > 0 ? parts.join(" ") : "0 seconds";
+}
+function readHelpVideoDuration(value) {
+  if (value === void 0) return { status: "absent" };
+  const text = typeof value === "number" && value > 0 ? formatHelpVideoTime(value) : null;
+  return text !== null ? { status: "ok", seconds: value, text } : { status: "invalid", value };
+}
+var CHAPTER_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+function readHelpVideoChapters(value, durationSeconds) {
+  if (value === void 0) return { status: "absent" };
+  if (!Array.isArray(value)) return { status: "invalid", reason: "not a list" };
+  if (value.length === 0) return { status: "empty" };
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i];
+    if (!c || typeof c !== "object") return { status: "invalid", reason: `chapter ${i + 1} is not an object` };
+    const { id, title, startSeconds } = c;
+    if (typeof id !== "string" || !CHAPTER_ID.test(id)) return { status: "invalid", reason: `chapter ${i + 1} id is not lowercase-hyphen` };
+    if (seen.has(id)) return { status: "invalid", reason: `chapter id "${id}" is used twice` };
+    if (typeof title !== "string" || title.trim() === "") return { status: "invalid", reason: `chapter "${id}" has no title` };
+    if (!wholeSeconds(startSeconds)) return { status: "invalid", reason: `chapter "${id}" start is not a whole number of seconds` };
+    if (i === 0 && startSeconds !== 0) return { status: "invalid", reason: "the first chapter does not start at 0" };
+    if (i > 0 && startSeconds <= out[i - 1].startSeconds) return { status: "invalid", reason: `chapter "${id}" does not start after the one before` };
+    if (durationSeconds !== null && startSeconds >= durationSeconds) return { status: "invalid", reason: `chapter "${id}" starts at or past the end` };
+    seen.add(id);
+    out.push({ id, title: title.trim(), startSeconds });
+  }
+  return { status: "ok", chapters: out };
+}
 
 // src/lib/help-home.ts
 var HELP_CLIENT_EVENT_ID_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
@@ -991,6 +1041,7 @@ export {
   HELP_SEARCH_MIN_CHARS,
   HELP_TAB_DEFAULT_COPY,
   HELP_UNAVAILABLE_DEFAULT_COPY,
+  HELP_VIDEO_ANCHOR_ID,
   PLAN_BADGE_DEFAULT_COPY,
   QUICK_ANSWER_DEFAULT_COPY,
   SETUP_GUIDE_STATE_INITIAL,
@@ -1021,6 +1072,7 @@ export {
   formatDateDigits,
   formatHelpShortDate,
   formatHelpUpdated,
+  formatHelpVideoTime,
   formatTrialTimeRemaining,
   formatUsPhone,
   getTeamCopy,
@@ -1042,8 +1094,10 @@ export {
   helpSearchQueryKey,
   helpSearchReason,
   helpSha7,
+  helpSpokenDuration,
   helpStepAnchorId,
   helpSupportEmail,
+  helpVideoChapterAnchorId,
   hexAlphaToPercent,
   isoDateToUs,
   mintHelpClientEventId,
@@ -1057,6 +1111,8 @@ export {
   readHelpGoTo,
   readHelpHits,
   readHelpPlans,
+  readHelpVideoChapters,
+  readHelpVideoDuration,
   renderUpsellCopy,
   resolveHelpBubbleCopy,
   resolveHelpCopy,

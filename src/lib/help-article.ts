@@ -11,7 +11,7 @@
  * Every word a person reads is a copy key with a default below, so each app can set its own words (R-15: no brand
  * word is typed into any component; the support address and app name come in as props).
  */
-import type { HelpBlock, HelpGlossaryTerm, HelpGoTo, HelpInline, HelpMarker, HelpPlan } from "@rello-platform/help-content";
+import type { HelpBlock, HelpGlossaryTerm, HelpGoTo, HelpInline, HelpMarker, HelpPlan, HelpVideo } from "@rello-platform/help-content";
 
 /* ─── Copy ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -47,6 +47,14 @@ export interface VideoSlotCopy {
   videoLabel: (title: string) => string;
   captionsLabel: string;
   transcript: string;
+  /** v2.69.0 (R-111): the line above a ready video that carries its running time ("Video walk-through · 2:41"). */
+  readyTitle: string;
+  /** The running time's screen-reader words, from whole seconds: "Running time: 2 minutes 41 seconds". */
+  runningTimeLabel: (seconds: number) => string;
+  /** The chapter list's heading and its screen-reader name. */
+  chapters: string;
+  /** A chapter button's screen-reader name, from its title and its start as shown ("0:42"). */
+  chapterLabel: (title: string, start: string) => string;
 }
 
 export interface GlossaryTermCopy {
@@ -144,6 +152,10 @@ export const VIDEO_SLOT_DEFAULT_COPY: VideoSlotCopy = {
   videoLabel: (title) => `Video: ${title}`,
   captionsLabel: "Captions",
   transcript: "Read the transcript",
+  readyTitle: "Video walk-through",
+  runningTimeLabel: (seconds) => `Running time: ${helpSpokenDuration(seconds)}`,
+  chapters: "Chapters",
+  chapterLabel: (title, start) => `Go to ${title}, at ${start} in the video`,
 };
 
 export const GLOSSARY_TERM_DEFAULT_COPY: GlossaryTermCopy = {
@@ -449,4 +461,114 @@ export function helpMarkerBox(m: HelpMarker | null | undefined): HelpMarkerBox |
     return { kind: "box", n, left: pct(m.x), top: pct(m.y), width: pct(m.w), height: pct(m.h) };
   }
   return null;
+}
+
+/* ─── Help video: running time and chapters (v2.69.0, HELP PAGES R-111 points 3 and 4) ───────────────────────────── */
+
+/**
+ * One chapter of a ready video (R-111 point 3): id lowercase-hyphen and unique in the article, title plain text,
+ * startSeconds a whole number, the first 0, each later one larger, all before the end.
+ */
+export interface HelpVideoChapter {
+  id: string;
+  title: string;
+  startSeconds: number;
+}
+
+/**
+ * A ready video as the help bundle carries it from R-111 on. `durationSeconds` (measured from the file by the build) and
+ * `chapters` are optional here: bundles built before R-111 have neither. The fields help-content already types come from
+ * its HelpVideo (one source); only the two new ones are added, until rello-ui's help-content pin carries them.
+ */
+export type HelpReadyVideo = Extract<HelpVideo, { status: "ready" }> & {
+  durationSeconds?: number;
+  chapters?: HelpVideoChapter[];
+};
+
+/** What VideoSlot takes: help-content's HelpVideo, with a ready video's running time and chapters. */
+export type HelpSlotVideo = Exclude<HelpVideo, { status: "ready" }> | HelpReadyVideo;
+
+/** The video's own anchor: `/dashboard/help/<slug>#video` lands on it (Growth's Watch button and still, R-111 point 4). */
+export const HELP_VIDEO_ANCHOR_ID = "video";
+
+/** A chapter's anchor: `#video-<chapter id>`. */
+export function helpVideoChapterAnchorId(chapterId: string): string {
+  return `${HELP_VIDEO_ANCHOR_ID}-${chapterId}`;
+}
+
+const wholeSeconds = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+
+/** A whole number of seconds ≥ 0 as a clock: "0:42", "2:41", "1:02:05" (an hour or more). Anything else → null. */
+export function formatHelpVideoTime(seconds: unknown): string | null {
+  if (!wholeSeconds(seconds) || !Number.isSafeInteger(seconds)) return null;
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = String(seconds % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+/** "2 minutes 41 seconds", "1 hour 5 seconds", "1 minute": the running time read aloud. */
+export function helpSpokenDuration(seconds: number): string {
+  const n = wholeSeconds(seconds) ? seconds : 0;
+  const unit = (v: number, one: string) => (v === 0 ? null : `${v} ${one}${v === 1 ? "" : "s"}`);
+  const parts = [unit(Math.floor(n / 3600), "hour"), unit(Math.floor((n % 3600) / 60), "minute"), unit(n % 60, "second")].filter(Boolean);
+  return parts.length > 0 ? parts.join(" ") : "0 seconds";
+}
+
+/**
+ * The running time, read from the bundle. Three outcomes, never one value for two of them (unknown is not absent):
+ *   - `ok`: a whole number of seconds above 0, with its clock text;
+ *   - `absent`: the bundle has no durationSeconds (a bundle from before R-111);
+ *   - `invalid`: present but not a whole number above 0 (0, negative, NaN, a fraction, a string, …).
+ * Only `ok` shows a time; the player never shows "0:00" for a running time.
+ */
+export type HelpVideoDuration =
+  | { status: "ok"; seconds: number; text: string }
+  | { status: "absent" }
+  | { status: "invalid"; value: unknown };
+
+export function readHelpVideoDuration(value: unknown): HelpVideoDuration {
+  if (value === undefined) return { status: "absent" };
+  const text = typeof value === "number" && value > 0 ? formatHelpVideoTime(value) : null;
+  return text !== null ? { status: "ok", seconds: value as number, text } : { status: "invalid", value };
+}
+
+/**
+ * The chapter list, read from the bundle against R-111's contract. Four outcomes, each its own value:
+ *   - `ok`: one or more chapters, all keeping the contract;
+ *   - `empty`: an empty list (allowed: the video has no chapters);
+ *   - `absent`: no chapters field (a bundle from before R-111);
+ *   - `invalid`: the list breaks the contract (not an array, a bad field, a duplicate id, a first start other than 0,
+ *     a start not after the one before, a start at or past the end); the whole list is dropped, the video stays.
+ * The end is checked only when the running time is known (`durationSeconds`); with no usable running time it is not.
+ */
+export type HelpVideoChapters =
+  | { status: "ok"; chapters: HelpVideoChapter[] }
+  | { status: "empty" }
+  | { status: "absent" }
+  | { status: "invalid"; reason: string };
+
+const CHAPTER_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export function readHelpVideoChapters(value: unknown, durationSeconds: number | null): HelpVideoChapters {
+  if (value === undefined) return { status: "absent" };
+  if (!Array.isArray(value)) return { status: "invalid", reason: "not a list" };
+  if (value.length === 0) return { status: "empty" };
+  const seen = new Set<string>();
+  const out: HelpVideoChapter[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const c: unknown = value[i];
+    if (!c || typeof c !== "object") return { status: "invalid", reason: `chapter ${i + 1} is not an object` };
+    const { id, title, startSeconds } = c as Record<string, unknown>;
+    if (typeof id !== "string" || !CHAPTER_ID.test(id)) return { status: "invalid", reason: `chapter ${i + 1} id is not lowercase-hyphen` };
+    if (seen.has(id)) return { status: "invalid", reason: `chapter id "${id}" is used twice` };
+    if (typeof title !== "string" || title.trim() === "") return { status: "invalid", reason: `chapter "${id}" has no title` };
+    if (!wholeSeconds(startSeconds)) return { status: "invalid", reason: `chapter "${id}" start is not a whole number of seconds` };
+    if (i === 0 && startSeconds !== 0) return { status: "invalid", reason: "the first chapter does not start at 0" };
+    if (i > 0 && startSeconds <= out[i - 1]!.startSeconds) return { status: "invalid", reason: `chapter "${id}" does not start after the one before` };
+    if (durationSeconds !== null && startSeconds >= durationSeconds) return { status: "invalid", reason: `chapter "${id}" starts at or past the end` };
+    seen.add(id);
+    out.push({ id, title: title.trim(), startSeconds });
+  }
+  return { status: "ok", chapters: out };
 }
