@@ -1,28 +1,65 @@
 "use client";
 
 import * as React from "react";
-import type { HelpVideo } from "@rello-platform/help-content";
-import { VIDEO_SLOT_DEFAULT_COPY, resolveHelpCopy, safeHelpHref, type VideoSlotCopy } from "../../lib/help-article";
-import { HelpStyles } from "../help-article/help-styles";
+import {
+  VIDEO_SLOT_DEFAULT_COPY,
+  HELP_VIDEO_ANCHOR_ID,
+  formatHelpVideoTime,
+  helpVideoChapterAnchorId,
+  readHelpVideoChapters,
+  readHelpVideoDuration,
+  resolveHelpCopy,
+  safeHelpHref,
+  type HelpSlotVideo,
+  type HelpVideoChapter,
+  type VideoSlotCopy,
+} from "../../lib/help-article";
+import { HELP_VIDEO_PLAYER_CSS, HelpStyles } from "../help-article/help-styles";
 import { PlayIcon } from "../help-article/help-icons";
 import { HelpBlocks, numberHelpSteps } from "../help-article/help-blocks";
 import { HELP_ARTICLE_DEFAULT_COPY } from "../../lib/help-article";
 import { cn } from "../../lib/cn";
 
 /*
- * VideoSlot (v2.65.0, HELP PAGES P-6; platform spec §4.5).
+ * VideoSlot (v2.65.0, HELP PAGES P-6; platform spec §4.5; v2.69.0 running time, chapters and anchor, R-111 point 4).
  *   - `coming-soon` → the M2 card "Video coming soon" and its sentence (role="note").
  *   - `ready` → <video controls preload="none"> with captions on by default (<track kind="captions" default>) and a
  *     "Read the transcript" fold. A video or captions address we won't load → nothing is drawn, and it is logged.
+ *     The slot carries id="video", so `/dashboard/help/<slug>#video` lands on it (Growth's Watch button and still).
+ *     With a running time (`durationSeconds`, whole seconds > 0) it shows "Video walk-through · 2:41" above the video;
+ *     with chapters it lists them under the video. Each chapter is a button (id `video-<chapter id>`) that moves the
+ *     video to the chapter's start and puts focus on the video; `#video-<chapter id>` in the address does the same on
+ *     load (scrolled into view, never played). Before the page's script runs (or with none), the time is text and the
+ *     chapters are links to their own anchors.
+ *     A running time that is missing or not usable shows no time (never "0:00") and is logged once; a chapter list that
+ *     breaks the contract is dropped whole (the video stays) and is logged once. An empty list is allowed and silent.
  *   - `null` → nothing.
+ * The bubble's panel view of an article does not draw the slot, so a page holding the full article and the bubble has
+ * one id="video".
  */
 
 export interface VideoSlotProps {
-  video: HelpVideo | null;
+  video: HelpSlotVideo | null;
   /** The article's title: the video's screen-reader name. */
   title: string;
   copy?: Partial<VideoSlotCopy>;
   className?: string;
+}
+
+/**
+ * What the address's hash asks of the slot: `#video` → "slot"; `#video-<id>` → that chapter, or "slot" for an id we
+ * don't have (it lands on the video); anything else → null (not ours).
+ */
+function chapterFromHash(hash: string, chapters: readonly HelpVideoChapter[]): HelpVideoChapter | "slot" | null {
+  let h = hash.startsWith("#") ? hash.slice(1) : hash;
+  try {
+    h = decodeURIComponent(h);
+  } catch {
+    return null;
+  }
+  if (h === HELP_VIDEO_ANCHOR_ID) return "slot";
+  if (!h.startsWith(`${HELP_VIDEO_ANCHOR_ID}-`)) return null;
+  return chapters.find((c) => helpVideoChapterAnchorId(c.id) === h) ?? "slot";
 }
 
 export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotProps) {
@@ -33,11 +70,116 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
   const poster = ready && ready.poster !== undefined ? safeHelpHref(ready.poster) : null;
   const broken = !!ready && (!src || !captions);
   const unknown = !!video && typeof video === "object" && video.status !== "ready" && video.status !== "coming-soon";
+  const shown = !!ready && !broken;
+
+  const duration = readHelpVideoDuration(ready ? ready.durationSeconds : undefined);
+  const chapterRead = readHelpVideoChapters(ready ? ready.chapters : undefined, duration.status === "ok" ? duration.seconds : null);
+  /* Keyed on the list's content, so a parent re-render with an equal (new) array does not re-run the hash effect. */
+  const chaptersKey = chapterRead.status === "ok" ? JSON.stringify(chapterRead.chapters) : "";
+  const chapters = React.useMemo<HelpVideoChapter[]>(() => (chaptersKey ? (JSON.parse(chaptersKey) as HelpVideoChapter[]) : []), [chaptersKey]);
+  const durationStatus = duration.status;
+  const durationValue = duration.status === "invalid" ? duration.value : undefined;
+  const chapterProblem = chapterRead.status === "invalid" ? chapterRead.reason : null;
+
+  const videoRef = React.useRef<HTMLVideoElement>(null);
+  const rootRef = React.useRef<HTMLElement>(null);
+  /* A start asked for before the video has loaded: applied again once it has (the video has preload="none"). */
+  const pendingStart = React.useRef<number | null>(null);
+  /* The chapters are links until this runs (server render, no script); then they are buttons. */
+  const [enhanced, setEnhanced] = React.useState(false);
+  const logged = React.useRef(new Set<string>());
+  const uid = React.useId();
 
   React.useEffect(() => {
     if (broken) console.error("[rello-ui.video-slot] video or captions address not allowed; no video shown", { title });
     if (unknown) console.error("[rello-ui.video-slot] unknown video status; no video shown", { title, status: (video as { status?: unknown }).status });
   }, [broken, unknown, title, video]);
+
+  /* Logged once per slot and value: a running time that is missing or not usable, and a chapter list that was dropped. */
+  React.useEffect(() => {
+    if (!shown) return;
+    const once = (key: string, log: () => void) => {
+      if (logged.current.has(key)) return;
+      logged.current.add(key);
+      log();
+    };
+    if (durationStatus === "absent") once(`d:absent:${title}`, () => console.warn("[rello-ui.video-slot] no durationSeconds; no running time shown", { title }));
+    if (durationStatus === "invalid")
+      once(`d:invalid:${title}:${String(durationValue)}`, () =>
+        console.error("[rello-ui.video-slot] durationSeconds is not a whole number of seconds above 0; no running time shown", { title, durationSeconds: durationValue }),
+      );
+    if (chapterProblem !== null)
+      once(`c:${title}:${chapterProblem}`, () => console.error("[rello-ui.video-slot] chapters break the contract; chapter list dropped, video kept", { title, reason: chapterProblem }));
+  }, [shown, durationStatus, durationValue, chapterProblem, title]);
+
+  React.useEffect(() => {
+    setEnhanced(true);
+  }, []);
+
+  const seekTo = React.useCallback((start: number, focus: boolean) => {
+    const v = videoRef.current;
+    if (!v) return;
+    try {
+      v.currentTime = start;
+    } catch (err) {
+      console.error("[rello-ui.video-slot] could not move the video to a chapter", { start, err });
+    }
+    pendingStart.current = v.readyState >= 1 ? null : start;
+    if (focus) v.focus();
+  }, []);
+
+  /* Once the video loads, a start asked for before then is applied (some engines drop a seek made before loading). */
+  React.useEffect(() => {
+    const v = videoRef.current;
+    if (!shown || !v) return;
+    const onMeta = () => {
+      const start = pendingStart.current;
+      pendingStart.current = null;
+      if (start !== null && Math.abs(v.currentTime - start) > 0.25) {
+        try {
+          v.currentTime = start;
+        } catch (err) {
+          console.error("[rello-ui.video-slot] could not move the video to a chapter after loading", { start, err });
+        }
+      }
+    };
+    v.addEventListener("loadedmetadata", onMeta);
+    return () => v.removeEventListener("loadedmetadata", onMeta);
+  }, [shown]);
+
+  /* `#video-<chapter id>` on load (and when the hash changes): the video in view, at that chapter, not playing. An id we
+   * don't have lands on the video itself. `#video` alone is the browser's own jump to the slot, done here as well,
+   * because a browser does not always make that jump to a slot drawn after the page loaded (WebKit, measured). */
+  React.useEffect(() => {
+    if (!shown || typeof window === "undefined") return;
+    let frame = 0;
+    const scrollToVideo = () => {
+      const root = rootRef.current;
+      if (root && typeof root.scrollIntoView === "function") root.scrollIntoView({ block: "start" });
+    };
+    /* The browser's own jump to the chapter's anchor (the button, under the video) runs at the page's load event, after
+     * this effect, and would leave the video above the screen (Chrome, measured): so on a load-time hash, scroll again
+     * once the page has loaded. */
+    const afterLoad = () => {
+      if (typeof window.requestAnimationFrame === "function") frame = window.requestAnimationFrame(scrollToVideo);
+      else scrollToVideo();
+    };
+    const apply = () => {
+      const hit = chapterFromHash(window.location.hash, chapters);
+      if (hit === null) return;
+      scrollToVideo();
+      if (hit !== "slot") seekTo(hit.startSeconds, false);
+    };
+    apply();
+    const loading = document.readyState !== "complete" && chapterFromHash(window.location.hash, chapters) !== null;
+    if (loading) window.addEventListener("load", afterLoad, { once: true });
+    window.addEventListener("hashchange", apply);
+    return () => {
+      window.removeEventListener("hashchange", apply);
+      window.removeEventListener("load", afterLoad);
+      if (frame && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(frame);
+    };
+  }, [shown, chapters, seekTo]);
 
   if (!video || typeof video !== "object") return null;
   if (video.status === "coming-soon") {
@@ -54,12 +196,60 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
   }
   if (!ready || broken) return null;
   const transcript = Array.isArray(ready.transcript) ? ready.transcript : [];
+  const timed = duration.status === "ok" ? duration : null;
+  const listed = chapters.length > 0;
   return (
-    <figure className={cn("rha-video-ready", className)}>
+    <figure ref={rootRef} id={HELP_VIDEO_ANCHOR_ID} className={cn("rha-video-ready", className)}>
       <HelpStyles />
-      <video controls preload="none" src={src!} poster={poster ?? undefined} aria-label={copy.videoLabel(title)}>
+      {timed || listed ? <style data-rello-help-video-css="">{HELP_VIDEO_PLAYER_CSS}</style> : null}
+      {timed ? (
+        <p className="rha-vhead">
+          <b>{copy.readyTitle}</b>
+          <span aria-hidden="true">·</span>
+          <time className="rha-vtime" dateTime={`PT${timed.seconds}S`}>
+            <span aria-hidden="true">{timed.text}</span>
+            <span className="rha-sr">{copy.runningTimeLabel(timed.seconds)}</span>
+          </time>
+        </p>
+      ) : null}
+      <video ref={videoRef} controls preload="none" src={src!} poster={poster ?? undefined} aria-label={copy.videoLabel(title)}>
         <track kind="captions" src={captions!} srcLang="en" label={copy.captionsLabel} default />
       </video>
+      {listed ? (
+        <nav className="rha-vchaps" aria-labelledby={`${uid}-chapters`}>
+          <p className="rha-vchaps-h" id={`${uid}-chapters`}>
+            {copy.chapters}
+          </p>
+          <ol>
+            {chapters.map((c) => {
+              const at = formatHelpVideoTime(c.startSeconds) ?? "";
+              const id = helpVideoChapterAnchorId(c.id);
+              const label = copy.chapterLabel(c.title, at);
+              const inner = (
+                <>
+                  <span className="rha-vchap-t" aria-hidden="true">
+                    {at}
+                  </span>
+                  <span aria-hidden="true">{c.title}</span>
+                </>
+              );
+              return (
+                <li key={c.id}>
+                  {enhanced ? (
+                    <button type="button" id={id} className="rha-vchap" aria-label={label} onClick={() => seekTo(c.startSeconds, true)}>
+                      {inner}
+                    </button>
+                  ) : (
+                    <a id={id} className="rha-vchap" href={`#${id}`} aria-label={label}>
+                      {inner}
+                    </a>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+      ) : null}
       {transcript.length > 0 ? (
         <details>
           <summary>{copy.transcript}</summary>

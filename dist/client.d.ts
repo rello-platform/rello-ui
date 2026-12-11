@@ -10,12 +10,12 @@ import * as AvatarPrimitive from '@radix-ui/react-avatar';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import * as ProgressPrimitive from '@radix-ui/react-progress';
 import { AppSlug } from '@rello-platform/slugs';
+import { HelpVideo, HelpArticle as HelpArticle$1, HelpPlan, HelpImage, HelpGlossaryTerm, HelpBundle, HelpGoTo, HelpSearchHit, HelpStartHere, HelpFooterInfo, HelpTopic, HelpArticleRef } from '@rello-platform/help-content';
 import * as reactTooltip from '@radix-ui/react-tooltip';
 export { reactTooltip as Tooltip };
 import { BillingUsageSummary } from '@rello-platform/billing-client';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
-import { HelpArticle as HelpArticle$1, HelpPlan, HelpImage, HelpVideo, HelpGlossaryTerm, HelpBundle, HelpGoTo, HelpSearchHit, HelpStartHere, HelpFooterInfo, HelpTopic, HelpArticleRef } from '@rello-platform/help-content';
 
 declare const buttonVariants: (props?: ({
     variant?: "primary" | "secondary" | "accent" | "ghost" | "danger" | "outline" | "link" | null | undefined;
@@ -1048,6 +1048,14 @@ interface VideoSlotCopy {
     videoLabel: (title: string) => string;
     captionsLabel: string;
     transcript: string;
+    /** v2.69.0 (R-111): the line above a ready video that carries its running time ("Video walk-through · 2:41"). */
+    readyTitle: string;
+    /** The running time's screen-reader words, from whole seconds: "Running time: 2 minutes 41 seconds". */
+    runningTimeLabel: (seconds: number) => string;
+    /** The chapter list's heading and its screen-reader name. */
+    chapters: string;
+    /** A chapter button's screen-reader name, from its title and its start as shown ("0:42"). */
+    chapterLabel: (title: string, start: string) => string;
 }
 interface GlossaryTermCopy {
     /** The popover's screen-reader name. */
@@ -1105,6 +1113,30 @@ type HelpNoteResult = {
     ok: false;
     error: string;
 };
+/**
+ * One chapter of a ready video (R-111 point 3): id lowercase-hyphen and unique in the article, title plain text,
+ * startSeconds a whole number, the first 0, each later one larger, all before the end.
+ */
+interface HelpVideoChapter {
+    id: string;
+    title: string;
+    startSeconds: number;
+}
+/**
+ * A ready video as the help bundle carries it from R-111 on. `durationSeconds` (measured from the file by the build) and
+ * `chapters` are optional here: bundles built before R-111 have neither. The fields help-content already types come from
+ * its HelpVideo (one source); only the two new ones are added, until rello-ui's help-content pin carries them.
+ */
+type HelpReadyVideo = Extract<HelpVideo, {
+    status: "ready";
+}> & {
+    durationSeconds?: number;
+    chapters?: HelpVideoChapter[];
+};
+/** What VideoSlot takes: help-content's HelpVideo, with a ready video's running time and chapters. */
+type HelpSlotVideo = Exclude<HelpVideo, {
+    status: "ready";
+}> | HelpReadyVideo;
 
 /**
  * Help Center home, search, the bubble's Help tab and the way there: the pure contract (v2.66.0, HELP PAGES P-7;
@@ -2983,7 +3015,7 @@ interface ScreenshotLightboxProps {
 declare function ScreenshotLightbox({ image, open, onClose, caption, returnFocusRef, copy: copyIn }: ScreenshotLightboxProps): React.ReactPortal | null;
 
 interface VideoSlotProps {
-    video: HelpVideo | null;
+    video: HelpSlotVideo | null;
     /** The article's title: the video's screen-reader name. */
     title: string;
     copy?: Partial<VideoSlotCopy>;

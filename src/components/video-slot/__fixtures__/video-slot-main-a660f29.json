@@ -1,0 +1,9 @@
+{
+ "source": "rello-ui a660f29 dist/client.js (v2.68.0), VideoSlot rendered in jsdom by @testing-library/react; the help stylesheet text is replaced by [HELP_ARTICLE_CSS]",
+ "title": "Get started with Signature",
+ "cases": {
+  "coming-soon": "<div class=\"rha-video\" role=\"note\"><style data-rello-help-css=\"\">[HELP_ARTICLE_CSS]</style><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\" class=\"rha-ic\"><circle cx=\"12\" cy=\"12\" r=\"9\"></circle><path d=\"M10 8.5v7l6-3.5z\"></path></svg><div><b>Video coming soon</b><span>A short walk-through of these steps, with captions and a written transcript.</span></div></div>",
+  "ready-poster-transcript": "<figure class=\"rha-video-ready\"><style data-rello-help-css=\"\">[HELP_ARTICLE_CSS]</style><video controls=\"\" preload=\"none\" src=\"https://help.example/v.mp4\" poster=\"https://help.example/v.webp\" aria-label=\"Video: Get started with Signature\"><track kind=\"captions\" src=\"https://help.example/v.vtt\" srclang=\"en\" label=\"Captions\" default=\"\"></video><details><summary>Read the transcript</summary><div class=\"rha-body\"><p>First, open your account menu.</p><ol class=\"rha-steps\" role=\"list\" start=\"1\"><li class=\"rha-step\" id=\"help-step-1\"><h4 class=\"rha-step-h\"><span class=\"rha-stepnum\">1</span> Open Signature</h4><p>Click your name, then Email Signature.</p></li></ol></div></details></figure>",
+  "ready-bare": "<figure class=\"rha-video-ready\"><style data-rello-help-css=\"\">[HELP_ARTICLE_CSS]</style><video controls=\"\" preload=\"none\" src=\"https://help.example/v.mp4\" aria-label=\"Video: Get started with Signature\"><track kind=\"captions\" src=\"https://help.example/v.vtt\" srclang=\"en\" label=\"Captions\" default=\"\"></video></figure>"
+ }
+}
