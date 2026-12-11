@@ -6248,7 +6248,12 @@ function usableHelpPicture(image) {
 function dims(n) {
   return typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : void 0;
 }
-function HelpPicture({ image, phone = true, eager = false }) {
+function HelpPicture({
+  image,
+  phone = true,
+  eager = false,
+  numbers = false
+}) {
   const desk = usableHelpPicture(image);
   if (!desk) return null;
   const phoneSrc = phone && image.phone && typeof image.phone === "object" ? safeHelpHref(image.phone.src) : null;
@@ -6267,7 +6272,7 @@ function HelpPicture({ image, phone = true, eager = false }) {
   const markers = (Array.isArray(image.markers) ? image.markers.map(helpMarkerBox) : []).filter(
     (m) => m !== null
   );
-  const numbered = markers.length >= 2;
+  const numbered = numbers && markers.length >= 2;
   const places = numbered ? placeBadges(markers, aspect(desk.w, desk.h)) : [];
   return /* @__PURE__ */ jsxs37("span", { className: "rha-iw", "data-has-phone": phoneSrc ? "" : void 0, children: [
     phoneSrc ? /* @__PURE__ */ jsxs37("picture", { children: [
@@ -14901,7 +14906,7 @@ function ScreenshotLightbox({ image, open, onClose, caption, returnFocusRef, cop
         children: [
           /* @__PURE__ */ jsx98("style", { "data-rello-help-lightbox-css": "", children: HELP_ARTICLE_CSS }),
           /* @__PURE__ */ jsx98("button", { ref: closeRef, type: "button", className: "rha-lb-x", "aria-label": copy.close, onClick: requestClose, children: /* @__PURE__ */ jsx98(CloseIcon2, {}) }),
-          /* @__PURE__ */ jsx98("div", { className: "rha-lb-in", children: /* @__PURE__ */ jsx98(HelpPicture, { image, phone: false, eager: true }) }),
+          /* @__PURE__ */ jsx98("div", { className: "rha-lb-in", children: /* @__PURE__ */ jsx98(HelpPicture, { image, phone: false, eager: true, numbers: true }) }),
           caption ? /* @__PURE__ */ jsx98("p", { className: "rha-lb-cap", children: caption }) : null
         ]
       }

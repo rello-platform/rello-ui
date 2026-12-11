@@ -3,6 +3,8 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { HelpImage, HelpMarker } from "@rello-platform/help-content";
 import { HelpPicture } from "./help-picture";
+import { StepScreenshot } from "./StepScreenshot";
+import { ScreenshotLightbox } from "./ScreenshotLightbox";
 import { HELP_ARTICLE_CSS } from "../help-article/help-styles";
 
 /*
@@ -12,6 +14,9 @@ import { HELP_ARTICLE_CSS } from "../help-article/help-styles";
  *   (c) each number sits OUTSIDE its own box (never over what the box holds) and INSIDE the picture's edges, also for
  *       a box touching the top-left corner, at the panel's, the article's and the full-screen view's widths.
  * Markers stay aria-hidden.
+ *
+ * R-105b (KA, 2026-12-11): numbers only in the full-screen view. In the article and the Help tab panel every picture
+ * shows outlines and rings only; the placement tests below draw the picture as the full-screen view does.
  *
  * jsdom does no layout, so (c) evaluates the badge's position the way the browser does: the badge's --rha-x/--rha-y
  * (CSS math over the picture's percent and the sheet's px sizes) at a given picture width and height, and compares the
@@ -32,7 +37,9 @@ function picture(markers: HelpMarker[], w = 1280, h = 800): HelpImage {
   } as HelpImage;
 }
 
-const draw = (image: HelpImage) => render(<HelpPicture image={image} />).container.querySelector(".rha-iw") as HTMLElement;
+/** The picture as the full-screen view draws it: the only view with numbers (R-105b). */
+const draw = (image: HelpImage) =>
+  render(<HelpPicture image={image} numbers />).container.querySelector(".rha-iw") as HTMLElement;
 
 // ---------- a small evaluator for the CSS math the badge uses: calc / max / min / clamp, %, px, var(--x, fallback) ----
 
@@ -228,6 +235,63 @@ function expectPlaced(image: HelpImage) {
     }
   }
 }
+
+const TWO: HelpMarker[] = [
+  { n: 1, kind: "circle", x: 0.937, y: 0.0306 },
+  { n: 2, kind: "box", x: 0.1611, y: 0.1225, w: 0.6778, h: 0.4925 },
+];
+
+describe("numbers only in the full-screen view (R-105b)", () => {
+  it("a two-marker picture in the article shows its outline and ring, and no number", () => {
+    const { container } = render(
+      <div className="rha-root">
+        <StepScreenshot image={picture(TWO)} stepNumber={1} />
+      </div>,
+    );
+    const iw = container.querySelector(".rha-iw") as HTMLElement;
+    expect(iw.querySelectorAll(".rha-hl")).toHaveLength(1);
+    expect(iw.querySelectorAll(".rha-ring")).toHaveLength(1);
+    expect(iw.querySelectorAll(".rha-mk")).toHaveLength(0);
+    expect(iw.textContent).toBe("");
+  });
+
+  it("a two-marker picture in the Help tab panel shows its outline and ring, and no number", () => {
+    const { container } = render(
+      <div className="rha-root rha-panel">
+        <StepScreenshot image={picture(TWO)} stepNumber={1} />
+      </div>,
+    );
+    const iw = container.querySelector(".rha-iw") as HTMLElement;
+    expect(iw.querySelectorAll(".rha-hl")).toHaveLength(1);
+    expect(iw.querySelectorAll(".rha-ring")).toHaveLength(1);
+    expect(iw.querySelectorAll(".rha-mk")).toHaveLength(0);
+    expect(iw.textContent).toBe("");
+  });
+
+  it("an article figure (HelpPicture as the article draws it) shows no number", () => {
+    const iw = render(<HelpPicture image={picture(TWO)} />).container.querySelector(".rha-iw") as HTMLElement;
+    expect(iw.querySelectorAll(".rha-hl, .rha-ring")).toHaveLength(2);
+    expect(iw.querySelectorAll(".rha-mk")).toHaveLength(0);
+  });
+
+  it("the full-screen view still shows 1 and 2, aria-hidden, outside their markers", () => {
+    render(<ScreenshotLightbox image={picture(TWO)} open onClose={() => undefined} />);
+    const lb = document.querySelector(".rha-lb") as HTMLElement;
+    const badges = Array.from(lb.querySelectorAll<HTMLElement>(".rha-mk"));
+    expect(badges.map((b) => b.textContent)).toEqual(["1", "2"]);
+    for (const b of badges) {
+      expect(b).toHaveAttribute("aria-hidden", "true");
+      expect(b.closest(".rha-hl, .rha-ring")).toBeNull();
+    }
+  });
+
+  it("a one-marker picture shows no number in the full-screen view either", () => {
+    render(<ScreenshotLightbox image={picture([TWO[1]])} open onClose={() => undefined} />);
+    const lb = document.querySelector(".rha-lb") as HTMLElement;
+    expect(lb.querySelectorAll(".rha-hl")).toHaveLength(1);
+    expect(lb.querySelectorAll(".rha-mk")).toHaveLength(0);
+  });
+});
 
 describe("HelpPicture markers (R-105)", () => {
   it("(a) one box marker: the outline alone, no number", () => {

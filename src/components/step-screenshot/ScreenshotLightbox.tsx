@@ -120,7 +120,8 @@ export function ScreenshotLightbox({ image, open, onClose, caption, returnFocusR
         <CloseIcon />
       </button>
       <div className="rha-lb-in">
-        <HelpPicture image={image} phone={false} eager />
+        {/* R-105b: the full-screen view is the only one with numbers (2+ markers). */}
+        <HelpPicture image={image} phone={false} eager numbers />
       </div>
       {caption ? <p className="rha-lb-cap">{caption}</p> : null}
     </div>,

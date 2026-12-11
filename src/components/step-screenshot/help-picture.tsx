@@ -9,11 +9,12 @@ import { helpMarkerBox, safeHelpHref, type HelpMarkerBox } from "../../lib/help-
  * aria-hidden: the step's words carry the meaning. With a phone variant, phones get the phone picture and the desktop
  * markings are not laid over it (they were placed on the desktop picture).
  *
- * Numbers (R-105, Kelly 2026-12-11): a picture with one marker draws it with no number (the box outline alone, or the
- * circle alone). With two or more, each gets a small number badge drawn OUTSIDE its marker, so it never covers what the
- * box holds, and clamped inside the picture's edges. The badge is a sibling of the marker (not inside it) placed by
- * --rha-x/--rha-y: CSS math over the picture's percent and the sheet's px sizes (--rha-mk-s, --rha-mk-gap,
- * --rha-ring-r), so the same placement holds at the panel's, the article's and the full-screen view's widths.
+ * Numbers (R-105, Kelly 2026-12-11; R-105b): a picture with one marker draws it with no number (the box outline alone,
+ * or the circle alone). The article and the Help tab panel draw no numbers at all. Only the full-screen view
+ * (`numbers`) gives a picture with two or more markers a small number badge each, drawn OUTSIDE its marker, so it
+ * never covers what the box holds, and clamped inside the picture's edges. The badge is a sibling of the marker (not
+ * inside it) placed by --rha-x/--rha-y: CSS math over the picture's percent and the sheet's px sizes (--rha-mk-s,
+ * --rha-mk-gap, --rha-ring-r), checked clear at the real widths below.
  */
 
 type BadgeSide = "left" | "above" | "right" | "below";
@@ -202,7 +203,22 @@ function dims(n: unknown): number | undefined {
   return typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : undefined;
 }
 
-export function HelpPicture({ image, phone = true, eager = false }: { image: HelpImage; phone?: boolean; eager?: boolean }) {
+/**
+ * `numbers`: draw the number badges (pictures with two or more markers only). R-105b: only the full-screen view
+ * passes it; in the article and the Help tab panel a picture shows its outlines and rings with no numbers, because in
+ * a dense menu or tab bar no side of a marker is free of words at those widths. The step text carries the meaning.
+ */
+export function HelpPicture({
+  image,
+  phone = true,
+  eager = false,
+  numbers = false,
+}: {
+  image: HelpImage;
+  phone?: boolean;
+  eager?: boolean;
+  numbers?: boolean;
+}) {
   const desk = usableHelpPicture(image);
   if (!desk) return null;
   const phoneSrc = phone && image.phone && typeof image.phone === "object" ? safeHelpHref(image.phone.src) : null;
@@ -221,7 +237,7 @@ export function HelpPicture({ image, phone = true, eager = false }: { image: Hel
   const markers = (Array.isArray(image.markers) ? image.markers.map(helpMarkerBox) : []).filter(
     (m): m is HelpMarkerBox => m !== null,
   );
-  const numbered = markers.length >= 2;
+  const numbered = numbers && markers.length >= 2;
   const places = numbered ? placeBadges(markers, aspect(desk.w, desk.h)) : [];
   return (
     <span className="rha-iw" data-has-phone={phoneSrc ? "" : undefined}>

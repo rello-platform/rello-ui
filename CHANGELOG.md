@@ -7,13 +7,16 @@ guidance in `CLAUDE.md` § Publishing convention.
 
 ## v2.68.0 — 2026-12-11
 
-**Help pictures: numbers only when they help, and never over what a marker holds** (HELP PAGES; KA ruling R-105). Nearly every help picture carried an orange "1" (72 of 88 pictures in the help-content #25 manifest have one marker), and the 30 px badge, centred on the box's top-left corner, hid the first letters of the heading inside the box.
+**Help pictures: no numbers over words** (HELP PAGES; KA rulings R-105 and R-105b). Nearly every help picture carried an orange "1" (72 of 88 pictures in the help-content #25 manifest have one marker), and the 30 px badge, centred on the box's top-left corner, hid the first letters of the heading inside the box.
 
-- **One marker → no number.** A picture that draws one marker shows the box outline alone, or the circle alone. The count is of the markers actually drawn (after `helpMarkerBox` drops a marker the content checks would refuse).
-- **Two or more → small numbers outside the marker.** The badge is 22 px (18 px in the Help tab panel, as the panel already shrank it), white with a thin ring in the marker colour and a darker digit (`#B3401C` on white, 5.7:1; the old white digit on `#E4572E` was 3.7:1). It is drawn beside its marker, not inside it: the first place, from a fixed order of sides, that covers no marker and no earlier badge at every real width a picture is drawn with markers (the Help tab panel 320–380 px, the article 358–760 px, the full-screen view 1000–1400 px; phones show the phone picture without markers). A circle's badge prefers the space above the ring, then right of it, before the row's own label on its left. It is clamped inside the picture's edges, so a box at the top or left edge still shows its whole badge.
+- **The article and the Help tab panel show outlines and rings only, never a number** (R-105b). In a dense menu or tab bar no side of a marker is free of words at those widths; the step text carries the meaning.
+- **The full-screen view numbers pictures with two or more markers**, with a small badge beside each marker, never inside it. A picture with one marker shows no number there either (R-105).
+  - **Look:** 22 px, white, with a thin ring in the marker colour and a darker digit (`#B3401C` on white, 5.7:1; the old white digit on `#E4572E` was 3.7:1).
+  - **Place:** the first side, in a fixed order, that covers no marker and no earlier badge at the real picture widths (320–1400 px). A circle's badge tries above the ring, then right, before the row's own label on its left. It is clamped inside the picture's edges.
 - **A circle marker is now a ring** (the circle alone) instead of a filled numbered dot, so the spot it points at stays visible.
-- Same in the article page, the Help tab panel and the full-screen view. Phones with a phone picture still hide the desktop markers. Markers stay `aria-hidden`; alt text and step text are unchanged.
-- New optional CSS custom properties, each with a fallback: `--help-marker-badge` (badge background, `#FFFFFF`), `--help-marker-ink` (its digit, `#B3401C`), and the sizes `--rha-mk-s`, `--rha-mk-gap`, `--rha-ring-r`, which the panel sets for itself. No export, prop or manifest format changes.
+- Phones with a phone picture still hide the desktop markers in the article and the panel. Markers stay `aria-hidden`; alt text and step text are unchanged.
+- **New optional CSS custom properties**, each with a fallback: `--help-marker-badge` (badge background, `#FFFFFF`), `--help-marker-ink` (its digit, `#B3401C`), and the sizes `--rha-mk-s`, `--rha-mk-gap` and `--rha-ring-r`.
+- **No change** to any export, public prop or the manifest format. The internal `HelpPicture` gains `numbers`, which only `ScreenshotLightbox` passes.
 
 ## v2.67.0 — 2026-12-10
 
