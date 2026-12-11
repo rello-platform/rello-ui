@@ -6125,10 +6125,11 @@ var HELP_MARKER_SIZES = {
   panel: { badge: 18, gap: 4, ring: 10 }
 };
 var CHECK_AT = [
-  [HELP_MARKER_SIZES.panel, 300],
+  [HELP_MARKER_SIZES.panel, 320],
+  [HELP_MARKER_SIZES.panel, 348],
   [HELP_MARKER_SIZES.panel, 380],
-  [HELP_MARKER_SIZES.base, 300],
-  [HELP_MARKER_SIZES.base, 480],
+  [HELP_MARKER_SIZES.base, 358],
+  [HELP_MARKER_SIZES.base, 700],
   [HELP_MARKER_SIZES.base, 760],
   [HELP_MARKER_SIZES.base, 1e3],
   [HELP_MARKER_SIZES.base, 1400]

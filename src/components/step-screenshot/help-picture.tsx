@@ -33,15 +33,18 @@ export const HELP_MARKER_SIZES = {
 type Sizes = { readonly badge: number; readonly gap: number; readonly ring: number };
 
 /**
- * The picture widths, px, a placement must be clear at: the Help tab panel (~348), a narrow phone with no phone
- * picture, the article column, and the full-screen view. Between them the badge is a smaller share of the picture,
- * so a placement clear at these is clear in between in practice; the CSS clamps keep it inside the picture always.
+ * The picture widths, px, a placement must be clear at: the real places a picture is drawn WITH markers (KA ruling
+ * R-105, prompt 258). The Help tab panel is the narrowest (320–380); the article column 358–760; the full-screen view
+ * 1000–1400. Phones get the phone picture, which hides the desktop markers, so no narrower width is checked: a
+ * narrower reference would push a badge off empty space and onto a label for a width nobody sees. The CSS clamps
+ * still keep the badge inside the picture at any width.
  */
 const CHECK_AT: readonly (readonly [Sizes, number])[] = [
-  [HELP_MARKER_SIZES.panel, 300],
+  [HELP_MARKER_SIZES.panel, 320],
+  [HELP_MARKER_SIZES.panel, 348],
   [HELP_MARKER_SIZES.panel, 380],
-  [HELP_MARKER_SIZES.base, 300],
-  [HELP_MARKER_SIZES.base, 480],
+  [HELP_MARKER_SIZES.base, 358],
+  [HELP_MARKER_SIZES.base, 700],
   [HELP_MARKER_SIZES.base, 760],
   [HELP_MARKER_SIZES.base, 1000],
   [HELP_MARKER_SIZES.base, 1400],
@@ -61,7 +64,10 @@ const BOX_CANDIDATES: readonly Candidate[] = [
   ["right", "end"],
   ["below", "end"],
 ];
-/** A circle points at a spot whose label is usually beside it, so its badge tries above the ring first. */
+/**
+ * A circle points at a spot whose label is usually beside it (a menu row's words sit to its left), so its badge prefers
+ * the empty space above the ring, then right of it, and only then left.
+ */
 const CIRCLE_CANDIDATES: readonly Candidate[] = [
   ["above", "center"],
   ["right", "center"],

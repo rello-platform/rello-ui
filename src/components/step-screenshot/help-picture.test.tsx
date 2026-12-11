@@ -143,7 +143,7 @@ function contextVars(selector: string | null): Vars {
 }
 
 const CONTEXTS: { name: string; vars: Vars; widths: number[] }[] = [
-  { name: "Help tab panel", vars: contextVars(".rha-panel"), widths: [320, 348] },
+  { name: "Help tab panel", vars: contextVars(".rha-panel"), widths: [320, 348, 380] },
   { name: "article page", vars: contextVars(null), widths: [358, 700, 760] },
   { name: "full-screen view", vars: contextVars(null), widths: [1000, 1400] },
 ];
@@ -324,6 +324,31 @@ describe("HelpPicture markers (R-105)", () => {
     for (const [w, h, markers] of shots) {
       expectPlaced(picture(markers, w, h));
       cleanup();
+    }
+  });
+
+  it("a ring's badge prefers the empty space above or right over the row's own label on its left (R-105 rule 3, prompt 258)", () => {
+    // pfp.account-menu.open (help-content #25 manifest, b206432e): ring 2 sits just right of the "Rate Widget" menu
+    // label. Above it is clear at every real width, so badge 2 must not land on the label left of the ring.
+    const iw = draw(
+      picture(
+        [
+          { n: 1, kind: "circle", x: 0.937, y: 0.0306 },
+          { n: 2, kind: "circle", x: 0.9111, y: 0.3078 },
+        ],
+        2880,
+        1800,
+      ),
+    );
+    const ring = iw.querySelector<HTMLElement>('[data-marker="2"]')!;
+    const badge = Array.from(iw.querySelectorAll<HTMLElement>(".rha-mk")).find((b) => b.textContent === "2")!;
+    for (const ctx of CONTEXTS) {
+      for (const W of ctx.widths) {
+        const H = (W * 1800) / 2880;
+        const b = badgeRect(badge, W, H, ctx.vars);
+        const r = markRect(ring, W, H, ctx.vars);
+        expect(b.x1 > r.x0, `${ctx.name} @${W}px: badge 2 ${fmt(b)} sits left of its ring ${fmt(r)}, on the row's label`).toBe(true);
+      }
     }
   });
 
