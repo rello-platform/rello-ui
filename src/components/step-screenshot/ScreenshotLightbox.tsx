@@ -6,7 +6,7 @@ import type { HelpImage } from "@rello-platform/help-content";
 import { STEP_SCREENSHOT_DEFAULT_COPY, resolveHelpCopy, type StepScreenshotCopy } from "../../lib/help-article";
 import { HELP_ARTICLE_CSS } from "../help-article/help-styles";
 import { CloseIcon } from "../help-article/help-icons";
-import { HelpPicture, usableHelpPicture } from "./help-picture";
+import { HELP_PICTURE_NUMBERS_ON, HelpPicture, usableHelpPicture } from "./help-picture";
 
 /*
  * ScreenshotLightbox (v2.65.0, HELP PAGES P-6; platform spec §4.5). A step's picture, full screen (M2 "03-lightbox").
@@ -120,7 +120,8 @@ export function ScreenshotLightbox({ image, open, onClose, caption, returnFocusR
         <CloseIcon />
       </button>
       <div className="rha-lb-in">
-        <HelpPicture image={image} phone={false} eager />
+        {/* R-105d: no numbers in any view (outlines and rings only); the switch is HELP_PICTURE_NUMBERS_ON. */}
+        <HelpPicture image={image} phone={false} eager numbers={HELP_PICTURE_NUMBERS_ON} />
       </div>
       {caption ? <p className="rha-lb-cap">{caption}</p> : null}
     </div>,

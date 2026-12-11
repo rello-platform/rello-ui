@@ -5,6 +5,21 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v2.68.0 — 2026-12-11
+
+**Help pictures: no numbers over words** (HELP PAGES; KA rulings R-105, R-105b, R-105c, R-105d). Nearly every help picture carried an orange "1" (72 of 88 pictures in the help-content #25 manifest have one marker), and the 30 px badge, centred on the box's top-left corner, hid the first letters of the heading inside the box.
+
+- **No picture shows a number, in any view** (R-105d): the article, the Help tab panel and the full-screen view all show the outlines and rings alone. The step text carries the meaning.
+  - In dense menus and tab bars, no side of a marker stays clear of words at every width. Even in full screen at 1280–1400 px, one account-menu badge met the first letter of the name its ring circles. Moved below the ring, it pushed the other badge onto a menu row.
+- **A circle marker is now a ring** (the circle alone) instead of a filled numbered dot, so the spot it points at stays visible.
+- Phones with a phone picture still hide the desktop markers in the article and the panel. Markers stay `aria-hidden`; alt text and step text are unchanged.
+- **The badge machinery stays, switched off:**
+  - `HELP_PICTURE_NUMBERS_ON = false` is internal, in `help-picture.tsx`.
+  - Turned on, the full-screen view numbers pictures with two or more markers, and only on viewports of at least 1280 px (`HELP_FULLSCREEN_NUMBERS_MIN_VIEWPORT`).
+  - Badges sit beside a marker, never inside it: 22 px, white, with a `#B3401C` digit.
+- **New optional CSS custom properties**, each with a fallback: `--help-marker-badge`, `--help-marker-ink`, `--rha-mk-s`, `--rha-mk-gap`, `--rha-ring-r`.
+- **No change** to any export, public prop or the manifest format.
+
 ## v2.67.0 — 2026-12-10
 
 **`WayThere`: a close button on the note** (HELP PAGES; KA ruling R-96). The "Take me there" highlight could only be cleared with Escape or by leaving the page, and nothing on screen said so.

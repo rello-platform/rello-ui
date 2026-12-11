@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { HELP_FULLSCREEN_NUMBERS_MIN_VIEWPORT, HELP_MARKER_SIZES } from "../step-screenshot/help-picture";
 
 /*
  * One stylesheet for every help article piece (v2.65.0, P-6), shipped as a <style> the way HelpBubble ships its own
@@ -21,6 +22,15 @@ const BORDER = "var(--card-border, #E5E7EB)";
 const SOFT = "var(--row-background, #F9FAFB)";
 const HEAD = "var(--font-heading, Montserrat), system-ui, sans-serif";
 const MARK = "var(--help-marker, #E4572E)";
+/* The number badge (R-105): white with the marker's colour as a thin ring and a darker ink for the digit, 5.7:1 on the
+ * white (the old white-on-#E4572E digit was 3.7:1). */
+const MARK_BG = "var(--help-marker-badge, #FFFFFF)";
+const MARK_INK = "var(--help-marker-ink, #B3401C)";
+/* Badge and ring sizes come from the placement code's own numbers, so the sheet and the placement cannot disagree. */
+const MK = HELP_MARKER_SIZES.base;
+const MK_PANEL = HELP_MARKER_SIZES.panel;
+const MK_S = `var(--rha-mk-s, ${MK.badge}px)`;
+const RING_D = `calc(var(--rha-ring-r, ${MK.ring}px) * 2)`;
 const RING = `outline:2px solid ${BRAND};outline-offset:2px`;
 /* Tinted panels (Quick answer, the pill) and the soft feedback box: M2's colours, which an app may override with
  * --help-tint, --help-tint-border and --help-soft. A mix of a dark brand colour into white reads grey, not M2's blue. */
@@ -84,13 +94,13 @@ export const HELP_ARTICLE_CSS = `
 .rha-shotbtn{position:relative;display:block;width:100%;padding:0;border:1px solid ${BORDER};border-radius:10px;overflow:hidden;background:${CARD};cursor:zoom-in;min-height:44px}
 .rha-iw{position:relative;display:block;line-height:0}
 .rha-iw img{display:block;width:100%;height:auto}
-.rha-mk{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:999px;background:${MARK};color:#FFFFFF;font:700 15px/30px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 3px #FFFFFF,0 2px 6px rgba(0,0,0,.3);pointer-events:none}
-.rha-hl{position:absolute;border:3px solid ${MARK};border-radius:8px;box-shadow:0 0 0 4px rgba(228,87,46,.18);pointer-events:none}
-.rha-hl .rha-mk{left:0;top:0}
+.rha-hl{position:absolute;box-sizing:border-box;border:3px solid ${MARK};border-radius:8px;box-shadow:0 0 0 4px rgba(228,87,46,.18);pointer-events:none}
+.rha-ring{position:absolute;box-sizing:border-box;transform:translate(-50%,-50%);width:${RING_D};height:${RING_D};border:3px solid ${MARK};border-radius:999px;box-shadow:0 0 0 4px rgba(228,87,46,.18);pointer-events:none}
+.rha-mk{position:absolute;box-sizing:border-box;left:var(--rha-x, 0px);top:var(--rha-y, 0px);width:${MK_S};height:${MK_S};border:1.5px solid ${MARK};border-radius:999px;background:${MARK_BG};color:${MARK_INK};font:600 12px/1 system-ui,sans-serif;line-height:calc(${MK_S} - 3px);text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.22);pointer-events:none}
 .rha-zoomhint{position:absolute;right:10px;bottom:10px;display:inline-flex;gap:6px;align-items:center;background:rgba(17,24,39,.78);color:#FFFFFF;font:600 13px/1 system-ui,sans-serif;padding:8px 10px;border-radius:8px;pointer-events:none}
 .rha-shot figcaption,.rha-figure figcaption{font-size:14px;color:${MUTED};margin-top:6px;line-height:1.45}
 .rha-standin{display:inline-block;font-size:12px;font-weight:700;line-height:1.4;color:var(--help-standin-fg, #92400E);background:var(--help-standin-bg, #FEF3C7);border-radius:4px;padding:1px 6px}
-.rha-iw[data-has-phone] .rha-mk,.rha-iw[data-has-phone] .rha-hl{display:var(--rha-phone-markers, block)}
+.rha-iw[data-has-phone] .rha-mk,.rha-iw[data-has-phone] .rha-hl,.rha-iw[data-has-phone] .rha-ring{display:var(--rha-phone-markers, block)}
 .rha-figure{margin:12px 0}
 .rha-figure .rha-iw{border:1px solid ${BORDER};border-radius:10px;overflow:hidden;background:${CARD}}
 .rha-video{display:flex;gap:14px;align-items:center;margin:28px 0 0;padding:16px 18px;border:1px dashed var(--neutral-400, #94A3B8);border-radius:12px;background:${SOFT}}
@@ -163,8 +173,9 @@ export const HELP_ARTICLE_CSS = `
 .rha-panel .rha-stepnum::after{content:"."}
 .rha-panel .rha-step-h{font-family:inherit;font-weight:700;font-size:14px;line-height:1.4;margin:0}
 .rha-panel .rha-shotbtn{border-radius:8px;margin-top:6px}
-.rha-panel .rha-mk{width:20px;height:20px;font-size:11px;line-height:20px;box-shadow:0 0 0 2px #FFFFFF}
-.rha-panel .rha-hl{border-width:2px}
+.rha-panel{--rha-mk-s:${MK_PANEL.badge}px;--rha-mk-gap:${MK_PANEL.gap}px;--rha-ring-r:${MK_PANEL.ring}px}
+.rha-panel .rha-mk{font-size:11px}
+.rha-panel .rha-hl,.rha-panel .rha-ring{border-width:2px}
 .rha-panel .rha-zoomhint{display:none}
 .rha-panel .rha-fold summary{font-size:15px;min-height:48px}
 .rha-panel .rha-planline{font-size:14px}
@@ -188,6 +199,8 @@ export const HELP_ARTICLE_CSS = `
 }
 /* the phone picture (<picture> media below) has its own layout, so the desktop markers are not laid on it */
 @media (max-width: 639.98px){.rha-iw[data-has-phone]{--rha-phone-markers:none}}
+/* R-105c: the full-screen view's numbers only on wide screens; narrower, the outlines and rings alone */
+@media (max-width: ${HELP_FULLSCREEN_NUMBERS_MIN_VIEWPORT - 0.02}px){.rha-lb .rha-mk{display:none}}
 @media (prefers-reduced-motion: reduce){.rha-root *,.rha-lb *{transition:none!important}}
 `;
 
