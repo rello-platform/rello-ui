@@ -44,6 +44,7 @@ import { HelpStyleScope, HelpStyles } from "./help-styles";
  *
  * R-19: a step with `goTo` shows "Take me there" only when the app passes `onGoTo`; it calls `onGoTo(goTo)`.
  * R-20 item 2: the reader without the article's plan still gets the whole article; PlanBadge adds the plan line.
+ * v3.0.0: `showFeedback={false}` leaves "Was this helpful?" out of the page, for an app that records no answers.
  * R-5: takes everything as props; fetches nothing, reads no env, decides no plan.
  * R-15: no brand word here; every word is a copy key.
  */
@@ -63,6 +64,12 @@ export interface HelpArticleProps {
   onFeedback: (helpful: boolean, meta: HelpEventMeta) => void;
   /** After "No": send "What were you looking for?". Omitted: "No" just thanks the person. v2.66.0: `meta` as above. */
   onNote?: (note: string, meta: HelpEventMeta) => Promise<HelpNoteResult>;
+  /**
+   * v3.0.0. Page: `false` leaves "Was this helpful?" out (the heading, the buttons, the note box and the status line are
+   * not rendered), for an app that records no answers; `onFeedback` and `onNote` are then never called. Default: shown.
+   * The panel never shows it.
+   */
+  showFeedback?: boolean;
   onMessageUs: () => void;
   variant: "page" | "panel";
   /**
@@ -100,6 +107,7 @@ export function HelpArticle(props: HelpArticleProps) {
     articleHref,
     onFeedback,
     onNote,
+    showFeedback = true,
     onMessageUs,
     variant,
     onGoTo,
@@ -301,18 +309,20 @@ export function HelpArticle(props: HelpArticleProps) {
               <QuickAnswer article={article} copy={quickAnswerCopy} headingLevel={2} />
               <HelpBlocks blocks={body} settings={settings} insertAfter={lastSteps >= 0 && video ? { index: lastSteps, node: video } : undefined} />
               {lastSteps < 0 ? video : null}
-              <section className="rha-fb" aria-labelledby={`${uid}-fb`}>
-                <HelpFeedback
-                  onFeedback={feedback}
-                  onNote={typeof onNote === "function" ? onNote : undefined}
-                  copy={noteCopy}
-                  heading={
-                    <h2 id={`${uid}-fb`} className="rha-fb-h">
-                      {copy.feedbackHeading}
-                    </h2>
-                  }
-                />
-              </section>
+              {showFeedback !== false ? (
+                <section className="rha-fb" aria-labelledby={`${uid}-fb`}>
+                  <HelpFeedback
+                    onFeedback={feedback}
+                    onNote={typeof onNote === "function" ? onNote : undefined}
+                    copy={noteCopy}
+                    heading={
+                      <h2 id={`${uid}-fb`} className="rha-fb-h">
+                        {copy.feedbackHeading}
+                      </h2>
+                    }
+                  />
+                </section>
+              ) : null}
               {related.length > 0 ? (
                 <>
                   <h2 className="rha-h2">{copy.related}</h2>

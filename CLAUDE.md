@@ -13,7 +13,7 @@ This is a **library, not an app.** No business logic lives here. Breaking change
 ## Stack & commands
 
 - **Framework / runtime:** React 19 + TypeScript 5 (peer deps: React 18 or 19, Tailwind 4); Node `>=22 <23`
-- **Bundler:** tsup (ESM only, dual entry — see § Two-entry split)
+- **Bundler:** tsup (ESM only, several entries — see § Two-entry split)
 - **Package manager:** npm
 - **Dev:** `npm run dev` (tsup `--watch`)
 - **Build:** `npm run compile` (tsup ESM bundle → `dist/`)
@@ -26,12 +26,13 @@ This is a **library, not an app.** No business logic lives here. Breaking change
 
 ## Two-entry split (LEAD ARCHITECTURAL CALLOUT)
 
-`tsup.config.ts` emits **two** dist entries from `src/index.ts` and `src/client.ts`:
+`tsup.config.ts` emits a server-safe root entry and client entries, one dist file each:
 
 | Entry | Source | Banner | What it carries | Consumers |
 |---|---|---|---|---|
 | `@rello-platform/ui` (root) | `src/index.ts` | NONE | Pure functions, types, CVA class-builders, data constants. NO React components. | RSC server components, Next API route handlers, Node scripts, build-time code |
-| `@rello-platform/ui/client` | `src/client.ts` | `"use client";` (tsup-injected) | Re-exports `./components` + `./icons`. Every React component + SVG icon renderer. | Client components, browser-only code |
+| `@rello-platform/ui/client` | `src/client.ts` | `"use client";` (tsup-injected) | Re-exports `./components` + `./icons`. Every React component + SVG icon renderer, except the help components. | Client components, browser-only code |
+| `@rello-platform/ui/help` (v3.0.0) | `src/help.ts` | `"use client";` (tsup-injected) | The help components: `HelpArticle`, `HelpCenterHome`, `HelpSearch`, `HelpTab`, `HelpUnavailable`, `WasThisHelpful` and their pieces. | A Help page; the code an opened Help tab loads |
 | `@rello-platform/ui/email` (v2.32.0) | `src/email/index.ts` | NONE | The transactional email shell: `renderRelloEmail()` and its types/constants. Pure TS, no React, no DOM, no env. | Spoke send paths (route handlers, Trigger.dev tasks, Node scripts) |
 
 **Why this split exists** — locked architectural invariant per `DISCOVERED-RELLO-UI-RUNTIME-IMPORT-FAILURE-ON-RAILWAY-041726`. Before v2.0.0 every export was bundled into a single `dist/index.js` with a global `"use client"` banner. Server components that imported pure utilities (catalog functions, `cn`, stage constants) got React-Server-Components client-reference proxies and crashed at call time in production with `TypeError: t is not a function`. The split is the structural fix; it is **non-negotiable**.
@@ -40,6 +41,8 @@ This is a **library, not an app.** No business logic lives here. Breaking change
 
 - New pure function / type / data constant / CVA variants → export from `src/index.ts` (root entry). Server-safe by construction.
 - New React component / SVG renderer → live under `src/components/<name>/` (or `src/icons/`), export via `src/components/index.ts`, **and** the new export auto-flows through `src/client.ts` (which re-exports `./components`). Do NOT add components to `src/index.ts`.
+- New help component (used only by a Help page or the bubble's Help tab) → `src/help.ts`, **not** `src/components/index.ts`. `dist/client.js` is one file, carried by every page that shows any component; `src/client-entry-size.test.ts` refuses a help component in it and holds its size under a ceiling.
+- `splitting` is off, so a module that both client entries import is copied into both files. They may share pure code, never a React context, a module-level store or a counter (`src/help-entry-shared-state.test.ts`).
 - A pure function that's only ever consumed alongside a component MAY still belong in `src/index.ts` — server-safety is the test, not "is it adjacent to a component."
 
 **Tests of either entry's bundle should exercise the absence/presence of the `"use client"` banner** — that's the load-bearing invariant.
@@ -167,7 +170,7 @@ Rello-UI ships two ways, and each needs its own proof:
 A green npm publish (`publish.yml`) says nothing about the Railway build: the publish has the whole checkout, while the image has only what the Dockerfile's `COPY` lines name. Every Railway deploy listed from 2026-10-29 to 2026-11-27 failed (20 of 20; the two build logs read show this missing-COPY cause), while publishes stayed green.
 
 1. **Local (axis 1):** the husky pre-push hook (`.husky/pre-push`) runs `npx tsc --noEmit`, `npm run compile`, `npm test` and the lockfile and tag gates. Strict TypeScript; every component exports a typed prop interface that consumers import.
-2. **`npm run compile`:** `dist/` regenerates cleanly. Both entries (`dist/index.js`, `dist/client.js`) emit; only `dist/client.js` carries the `"use client"` banner. No regression vs prior `dist/`.
+2. **`npm run compile`:** `dist/` regenerates cleanly. All entries (`dist/index.js`, `dist/client.js`, `dist/help.js`, `dist/email.js`) emit; only `dist/client.js` and `dist/help.js` carry the `"use client"` banner. No regression vs prior `dist/`.
 3. **Railway deploy (axis 2), after every merge to `main`:** from `~/rello-ui` (the Railway-linked checkout), watch `railway deployment list --json` in the background to a terminal state. The `SUCCESS` row's `meta.commitHash` must equal the merge SHA. Check it at deploy time, because a superseded row is relabelled `REMOVED`. On `FAILED`, read `railway logs <deployment-id> --build --lines 400` and act on it as universal CLAUDE.md §Build verification says. Report `deployment id · terminal status · time`.
 4. **Health (axis 3):** `GET https://rello-ui-production.up.railway.app/api/health` returns `commit`, which must equal the merge SHA.
 5. **Consumer-install verification (for the library):** in a temp worktree of any sibling spoke (e.g. `~/The-Drumbeat-rui-test/`), update the spoke's `package.json` to pin `github:rello-platform/rello-ui#<NEW-SHA>` (the SHA your push will produce — known after `git push` SHA-match). Run `npm install`. Confirm clean resolve, no peer-dep warnings beyond known noise. If the spoke's `next build` is also reasonable to run (Drumbeat is a good candidate — uses many Rello-UI components), run it. Any consumer-install regression → halt.

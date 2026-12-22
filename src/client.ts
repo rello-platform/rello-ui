@@ -2,7 +2,8 @@
  * @rello-platform/ui/client
  *
  * Client-only entry. Every React component and SVG icon renderer in the
- * library lives here. Importing from this subpath marks the binding as a
+ * library lives here, except the help components, which are in
+ * `@rello-platform/ui/help` (src/help.ts, v3.0.0). Importing from this subpath marks the binding as a
  * React Server Components client boundary (tsup emits `"use client"` at
  * the top of this entry's dist bundle).
  *

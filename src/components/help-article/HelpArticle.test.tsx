@@ -106,6 +106,41 @@ describe("HelpArticle, page (M2)", () => {
     expect(onNote.mock.calls[0]![1].clientEventId).not.toBe(onFeedback.mock.calls[0]![1].clientEventId);
   });
 
+  it.each([
+    ["left out", {}],
+    ["true", { showFeedback: true }],
+    ["undefined", { showFeedback: undefined }],
+  ])("showFeedback %s: the section shows, as before v3.0.0", (_what, over) => {
+    render(<HelpArticle {...props(over)} />);
+    const fb = screen.getByRole("region", { name: "Was this helpful?" });
+    expect(within(fb).getAllByRole("button").map((b) => b.textContent)).toEqual(["Yes", "No"]);
+    // The status line is in the page, empty (and so not shown) until there is something to say.
+    expect(within(fb).getByRole("status", { hidden: true })).toBeInTheDocument();
+  });
+
+  it("showFeedback={false}: the heading, buttons, note box and status line are not in the page at all; the rest is unchanged", () => {
+    // React's ids count every useId call, so the section's own would shift them: compare without the ids.
+    const plain = (el: Element) => el.outerHTML.replace(/_r_[0-9a-z]+_|«r[0-9a-z]+»|:r[0-9a-z]+:/g, "ID");
+    const shown = render(<HelpArticle {...props({ articleTitle: (s) => TITLES[s], onNote: vi.fn() })} />);
+    const section = shown.container.querySelector("section.rha-fb")!;
+    expect(section).not.toBeNull();
+    section.remove();
+    const expected = plain(shown.container);
+    // The section is gone from this render by hand, so React must not unmount it.
+    document.body.removeChild(shown.container);
+
+    const { container } = render(<HelpArticle {...props({ articleTitle: (s) => TITLES[s], onNote: vi.fn(), showFeedback: false })} />);
+    expect(container.querySelector("[data-help-feedback]")).toBeNull();
+    expect(container.querySelector(".rha-fb, .rha-fb-h, .rha-fbk-row, .rha-fbk-status")).toBeNull();
+    // Hidden would still be found here; gone is not.
+    expect(screen.queryByRole("region", { name: "Was this helpful?", hidden: true })).toBeNull();
+    expect(screen.queryByText("Was this helpful?")).toBeNull();
+    for (const name of ["Yes", "No"]) expect(screen.queryByRole("button", { name, hidden: true })).toBeNull();
+    // The one status line left is Copy link's.
+    expect(screen.getAllByRole("status", { hidden: true }).map((s) => s.className)).toEqual(["rha-status"]);
+    expect(plain(container)).toBe(expected);
+  });
+
   it("'Still need help? Message us' calls onMessageUs; Copy link copies the article's address", async () => {
     const onMessageUs = vi.fn();
     const writeText = vi.fn(async () => undefined);
