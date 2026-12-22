@@ -65,6 +65,9 @@ const Page = (p: HelpArticleProps) => (
 /** M2 "As it opens": the full page, on the Rates plan. Compare at 1440 and 390 wide. */
 export const ArticlePage: Story = { render: () => <Page {...base()} /> };
 
+/** v3.0.0: an app that records no answers leaves "Was this helpful?" out. */
+export const ArticlePageNoFeedback: Story = { render: () => <Page {...base({ showFeedback: false })} /> };
+
 /** R-20 item 2: the reader is on Signature. The whole article shows; the plan line sits under the title. */
 export const ArticlePageNotOnPlan: Story = { render: () => <Page {...base({ userPlanKeys: ["signature"] })} /> };
 

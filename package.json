@@ -1,6 +1,6 @@
 {
   "name": "@rello-platform/ui",
-  "version": "2.69.0",
+  "version": "3.0.0",
   "description": "Shared UI component library for Rello applications",
   "type": "module",
   "main": "./dist/index.js",
@@ -16,6 +16,11 @@
       "types": "./dist/client.d.ts",
       "import": "./dist/client.js",
       "default": "./dist/client.js"
+    },
+    "./help": {
+      "types": "./dist/help.d.ts",
+      "import": "./dist/help.js",
+      "default": "./dist/help.js"
     },
     "./email": {
       "types": "./dist/email.d.ts",

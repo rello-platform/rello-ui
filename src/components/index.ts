@@ -40,7 +40,6 @@ export * from "./mini-kanban";
 export * from "./conversion-score";
 export * from "./decision-explanation-card";
 export * from "./behavioral-tag";
-export * from "./was-this-helpful";
 export * from "./tag-selector";
 export * from "./insight-card";
 export * from "./address-autocomplete";
@@ -120,22 +119,10 @@ export * from "./builder-top-card";
 // screenshot rule, the corner placement) lives in the root entry.
 export * from "./help-bubble";
 
-// v2.65.0 — HELP PAGES P-6: the help article pieces (approved M2 page / M3 panel). Data in as props (types from
-// @rello-platform/help-content, import type only); they fetch nothing, read no env, decide no plan (R-5). Their words,
-// plan reading and link rules (copy defaults, readHelpPlans, safeHelpHref, …) live in the root entry.
-export * from "./quick-answer";
-export * from "./plan-badge";
-export * from "./step-screenshot";
-export * from "./video-slot";
-export * from "./glossary-term";
-export * from "./help-article";
-export * from "./help-unavailable";
-
-// v2.66.0 — HELP PAGES P-7: the Help Center home (approved M1), the help search, the bubble's Help tab (approved M3) and
-// the way there (R-19: the Setup Guide's outline, fade, note and scroll cue, shared with SetupGuide, one copy). Data in
-// as props; they fetch nothing, read no env, decide no plan (R-5). Their words, the event-id minting and the search
-// helpers live in the root entry.
-export * from "./help-search";
-export * from "./help-center-home";
-export * from "./help-tab";
+// v2.66.0 — HELP PAGES P-7: the way there (R-19: the Setup Guide's outline, fade, note and scroll cue, shared with
+// SetupGuide, one copy). Its words live in the root entry.
 export * from "./way-there";
+
+// v3.0.0 — the help components (HelpArticle, HelpCenterHome, HelpSearch, HelpTab, HelpUnavailable, WasThisHelpful and
+// their pieces) are NOT here: they are in src/help.ts, the `@rello-platform/ui/help` entry, so that pages which show no
+// help don't carry them. src/client-entry-size.test.ts refuses one that comes back, by export or by import.

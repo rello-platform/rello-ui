@@ -1,7 +1,7 @@
 import { defineConfig } from "tsup";
 
 /**
- * Two-entry build:
+ * The entries:
  *
  *   dist/index.js   — server-safe root entry. No "use client" banner.
  *                     Pure utilities, types, constants only.
@@ -13,6 +13,11 @@ import { defineConfig } from "tsup";
  *   dist/client.js  — client-only entry. "use client" banner at top
  *                     marks all exports as RSC client boundaries.
  *                     React components and SVG icon renderers live here.
+ *
+ *   dist/help.js    — `@rello-platform/ui/help` (v3.0.0): the help components,
+ *                     with the same "use client" banner. Apart from client.js
+ *                     because that file is one chunk on every page of an app,
+ *                     and only a Help page and an opened Help tab use these.
  *
  * See DISCOVERED-RELLO-UI-RUNTIME-IMPORT-FAILURE-ON-RAILWAY-041726 for
  * the reason this split exists. Before v2.0.0 everything was a single
@@ -45,6 +50,21 @@ export default defineConfig([
   },
   {
     entry: { client: "src/client.ts" },
+    format: ["esm"],
+    dts: true,
+    splitting: false,
+    sourcemap: true,
+    clean: false,
+    external: ["react", "react-dom", "next", "next/link"],
+    noExternal: BUNDLED,
+    banner: { js: '"use client";' },
+  },
+  {
+    // dist/help.js — `@rello-platform/ui/help`. `splitting` stays off, so a
+    // module this entry and client.js both import is copied into both files:
+    // they may share pure code, never a React context or module-level state
+    // (src/help-entry-shared-state.test.ts).
+    entry: { help: "src/help.ts" },
     format: ["esm"],
     dts: true,
     splitting: false,

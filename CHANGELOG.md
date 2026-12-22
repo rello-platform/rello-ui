@@ -5,6 +5,32 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v3.0.0 — 2026-12-22
+
+**The help components have their own entry, `@rello-platform/ui/help`** (HELP PAGES 342). `dist/client.js` is one file, so every page that shows any component carries all of it. The help components had taken it from 90,058 bytes (v2.63.0, minified and compressed) to 119,607 (v2.69.0), for a Help page and an opened Help tab. It is now 91,977.
+
+**Breaking:** these left `@rello-platform/ui/client`. Import them, and their `…Props` types, from `@rello-platform/ui/help`:
+
+- `HelpArticle`, `HelpCenterHome`, `HelpSearch`, `HelpTab`, `HelpUnavailable`, `WasThisHelpful`
+- the pieces only they use: `GlossaryTerm`, `PlanBadge`, `QuickAnswer`, `ScreenshotLightbox`, `StepScreenshot`, `VideoSlot`
+
+```diff
+-import { HelpBubble, HelpTab } from "@rello-platform/ui/client";
++import { HelpBubble } from "@rello-platform/ui/client";
++import { HelpTab } from "@rello-platform/ui/help";
+```
+
+- **Stay in `/client`:** `HelpBubble` (it imports no help component; the app hands it one through `tabs`), `WayThere` and `SetupGuide` (they draw with the same pieces), and everything else.
+- **Stay in the root entry:** every help type, default word and pure helper.
+- **A page still loads what it imports.** An app whose bubble is on every page keeps the help code off those pages only if it loads the Help tab when it is opened (`next/dynamic` or `React.lazy` over `@rello-platform/ui/help`).
+- **No compatibility alias in `/client`:** an alias would put the code back in the file. Of the apps, only PathfinderPro imports any of these from `/client`; help-content's preview tool (`scripts/preview-app.ts`) imports three and changes its import when it next upgrades.
+
+**New:** `HelpArticle` takes `showFeedback` (default `true`, as before). `false` leaves "Was this helpful?" out of the page, heading, buttons, note box and status line, for an app that records no answers.
+
+**Guards:** `src/client-entry-size.test.ts` refuses a help component in the built client file, whether exported or imported by another component, and holds the file's size under a ceiling. `src/help-entry-shared-state.test.ts` refuses a React context, module-level store or counter in a module both files carry (`splitting` is off, so each file has its own copy). `src/help-entry-built-files.test.tsx` runs the two built files together.
+
+No component looks or behaves differently apart from the new prop.
+
 ## v2.69.0 — 2026-12-11
 
 **Help videos: a link to the video, its running time and chapters** (HELP PAGES; KA ruling R-111 points 3 and 4). Growth's First win emails send people to a guide's video with a Watch button and a still, and quote its running time; Kelly's doc also wants chapters. `VideoSlot` had no anchor, no running time and no chapters.
