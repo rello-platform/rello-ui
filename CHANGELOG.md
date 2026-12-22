@@ -23,7 +23,7 @@ guidance in `CLAUDE.md` § Publishing convention.
 - **Stay in `/client`:** `HelpBubble` (it imports no help component; the app hands it one through `tabs`), `WayThere` and `SetupGuide` (they draw with the same pieces), and everything else.
 - **Stay in the root entry:** every help type, default word and pure helper.
 - **A page still loads what it imports.** An app whose bubble is on every page keeps the help code off those pages only if it loads the Help tab when it is opened (`next/dynamic` or `React.lazy` over `@rello-platform/ui/help`).
-- **No compatibility alias in `/client`:** an alias would put the code back in the file. PathfinderPro is the one app that imports any of these.
+- **No compatibility alias in `/client`:** an alias would put the code back in the file. Of the apps, only PathfinderPro imports any of these from `/client`; help-content's preview tool (`scripts/preview-app.ts`) imports three and changes its import when it next upgrades.
 
 **New:** `HelpArticle` takes `showFeedback` (default `true`, as before). `false` leaves "Was this helpful?" out of the page, heading, buttons, note box and status line, for an app that records no answers.
 
