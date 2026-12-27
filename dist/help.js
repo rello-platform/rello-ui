@@ -1,7 +1,7 @@
 "use client";
 
 // src/components/help-article/HelpArticle.tsx
-import * as React11 from "react";
+import * as React12 from "react";
 
 // src/lib/help-article.ts
 function helpOrList(names) {
@@ -999,7 +999,7 @@ function QuickAnswer({ article, copy: copyIn, headingLevel = 2, className }) {
 }
 
 // src/components/video-slot/VideoSlot.tsx
-import * as React9 from "react";
+import * as React10 from "react";
 
 // src/components/help-article/help-blocks.tsx
 import * as React8 from "react";
@@ -1285,6 +1285,66 @@ function HelpSteps({ items, settings: s }) {
   }) });
 }
 
+// src/components/video-slot/use-caption-file.ts
+import * as React9 from "react";
+var CAPTION_READ_LIMIT_MS = 15e3;
+var WEBVTT = /^WEBVTT(?:[ \t\r\n]|$)/;
+function isOwnSite(address) {
+  try {
+    return new URL(address, window.location.href).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+async function readCaptionFile(address, signal) {
+  const response = await fetch(address, { mode: "cors", credentials: "omit", cache: "reload", signal });
+  if (!response.ok) throw new Error(`the host answered ${response.status}`);
+  const text = await response.text();
+  if (!WEBVTT.test(text)) throw new Error(text.trim() === "" ? "the file is empty" : "the file is not WebVTT");
+  return new Blob([text], { type: "text/vtt" });
+}
+var FIRST_TRACK = "first";
+function useCaptionFile(address, title) {
+  const [read, setRead] = React9.useState(null);
+  const titleRef = React9.useRef(title);
+  React9.useEffect(() => {
+    titleRef.current = title;
+  }, [title]);
+  React9.useEffect(() => {
+    if (address === null || isOwnSite(address)) return;
+    const abort = new AbortController();
+    let objectUrl = null;
+    let over = false;
+    const fail = (reason) => {
+      if (over) return;
+      over = true;
+      clearTimeout(limit);
+      console.error("[rello-ui.video-slot] the caption file could not be read", { title: titleRef.current, captions: address, reason });
+      if (reason instanceof TypeError) setRead({ address, track: { key: "own-load", src: address } });
+    };
+    const limit = setTimeout(() => {
+      fail(`no whole file after ${CAPTION_READ_LIMIT_MS / 1e3} seconds`);
+      abort.abort();
+    }, CAPTION_READ_LIMIT_MS);
+    setRead({ address, track: { key: FIRST_TRACK, src: void 0 } });
+    readCaptionFile(address, abort.signal).then((file) => {
+      if (over) return;
+      objectUrl = URL.createObjectURL(file);
+      over = true;
+      clearTimeout(limit);
+      setRead({ address, track: { key: objectUrl, src: objectUrl } });
+    }).catch(fail);
+    return () => {
+      over = true;
+      clearTimeout(limit);
+      abort.abort();
+      if (objectUrl !== null) URL.revokeObjectURL(objectUrl);
+      setRead(null);
+    };
+  }, [address]);
+  return read !== null && read.address === address ? read.track : { key: FIRST_TRACK, src: address ?? void 0 };
+}
+
 // src/components/video-slot/VideoSlot.tsx
 import { Fragment as Fragment7, jsx as jsx12, jsxs as jsxs10 } from "react/jsx-runtime";
 function chapterFromHash(hash, chapters) {
@@ -1310,21 +1370,22 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
   const duration = readHelpVideoDuration(ready ? ready.durationSeconds : void 0);
   const chapterRead = readHelpVideoChapters(ready ? ready.chapters : void 0, duration.status === "ok" ? duration.seconds : null);
   const chaptersKey = chapterRead.status === "ok" ? JSON.stringify(chapterRead.chapters) : "";
-  const chapters = React9.useMemo(() => chaptersKey ? JSON.parse(chaptersKey) : [], [chaptersKey]);
+  const chapters = React10.useMemo(() => chaptersKey ? JSON.parse(chaptersKey) : [], [chaptersKey]);
   const durationStatus = duration.status;
   const durationValue = duration.status === "invalid" ? duration.value : void 0;
   const chapterProblem = chapterRead.status === "invalid" ? chapterRead.reason : null;
-  const videoRef = React9.useRef(null);
-  const rootRef = React9.useRef(null);
-  const pendingStart = React9.useRef(null);
-  const [enhanced, setEnhanced] = React9.useState(false);
-  const logged = React9.useRef(/* @__PURE__ */ new Set());
-  const uid = React9.useId();
-  React9.useEffect(() => {
+  const captionTrack = useCaptionFile(shown ? captions : null, title);
+  const videoRef = React10.useRef(null);
+  const rootRef = React10.useRef(null);
+  const pendingStart = React10.useRef(null);
+  const [enhanced, setEnhanced] = React10.useState(false);
+  const logged = React10.useRef(/* @__PURE__ */ new Set());
+  const uid = React10.useId();
+  React10.useEffect(() => {
     if (broken) console.error("[rello-ui.video-slot] video or captions address not allowed; no video shown", { title });
     if (unknown) console.error("[rello-ui.video-slot] unknown video status; no video shown", { title, status: video.status });
   }, [broken, unknown, title, video]);
-  React9.useEffect(() => {
+  React10.useEffect(() => {
     if (!shown) return;
     const once = (key, log) => {
       if (logged.current.has(key)) return;
@@ -1339,10 +1400,10 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
     if (chapterProblem !== null)
       once(`c:${title}:${chapterProblem}`, () => console.error("[rello-ui.video-slot] chapters break the contract; chapter list dropped, video kept", { title, reason: chapterProblem }));
   }, [shown, durationStatus, durationValue, chapterProblem, title]);
-  React9.useEffect(() => {
+  React10.useEffect(() => {
     setEnhanced(true);
   }, []);
-  const seekTo = React9.useCallback((start, focus) => {
+  const seekTo = React10.useCallback((start, focus) => {
     const v = videoRef.current;
     if (!v) return;
     try {
@@ -1353,7 +1414,7 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
     pendingStart.current = v.readyState >= 1 ? null : start;
     if (focus) v.focus();
   }, []);
-  React9.useEffect(() => {
+  React10.useEffect(() => {
     const v = videoRef.current;
     if (!shown || !v) return;
     const onMeta = () => {
@@ -1370,7 +1431,7 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
     v.addEventListener("loadedmetadata", onMeta);
     return () => v.removeEventListener("loadedmetadata", onMeta);
   }, [shown]);
-  React9.useEffect(() => {
+  React10.useEffect(() => {
     if (!shown || typeof window === "undefined") return;
     let frame = 0;
     const scrollToVideo = () => {
@@ -1423,7 +1484,7 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
         /* @__PURE__ */ jsx12("span", { className: "rha-sr", children: copy.runningTimeLabel(timed.seconds) })
       ] })
     ] }) : null,
-    /* @__PURE__ */ jsx12("video", { ref: videoRef, controls: true, preload: "none", src, poster: poster ?? void 0, "aria-label": copy.videoLabel(title), children: /* @__PURE__ */ jsx12("track", { kind: "captions", src: captions, srcLang: "en", label: copy.captionsLabel, default: true }) }),
+    /* @__PURE__ */ jsx12("video", { ref: videoRef, controls: true, preload: "none", src, poster: poster ?? void 0, "aria-label": copy.videoLabel(title), children: /* @__PURE__ */ jsx12("track", { kind: "captions", src: captionTrack.src, srcLang: "en", label: copy.captionsLabel, default: true }, captionTrack.key) }),
     listed ? /* @__PURE__ */ jsxs10("nav", { className: "rha-vchaps", "aria-labelledby": `${uid}-chapters`, children: [
       /* @__PURE__ */ jsx12("p", { className: "rha-vchaps-h", id: `${uid}-chapters`, children: copy.chapters }),
       /* @__PURE__ */ jsx12("ol", { children: chapters.map((c) => {
@@ -1458,7 +1519,7 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
 }
 
 // src/components/was-this-helpful/help-feedback.tsx
-import * as React10 from "react";
+import * as React11 from "react";
 
 // src/lib/help-home.ts
 var HELP_CLIENT_EVENT_ID_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
@@ -1621,24 +1682,24 @@ function focusInside(root) {
 }
 function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, className }) {
   const copy = resolveHelpCopy(WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY, copyIn);
-  const id = React10.useId();
-  const [phase, setPhase] = React10.useState("idle");
-  const [note, setNote] = React10.useState("");
-  const [error, setError] = React10.useState("");
-  const textRef = React10.useRef(null);
-  const rootRef = React10.useRef(null);
-  const statusRef = React10.useRef(null);
-  const focusStatus = React10.useRef(false);
-  const inFlight = React10.useRef(false);
-  const noteEvent = React10.useRef(null);
-  const mounted = React10.useRef(true);
-  React10.useEffect(() => {
+  const id = React11.useId();
+  const [phase, setPhase] = React11.useState("idle");
+  const [note, setNote] = React11.useState("");
+  const [error, setError] = React11.useState("");
+  const textRef = React11.useRef(null);
+  const rootRef = React11.useRef(null);
+  const statusRef = React11.useRef(null);
+  const focusStatus = React11.useRef(false);
+  const inFlight = React11.useRef(false);
+  const noteEvent = React11.useRef(null);
+  const mounted = React11.useRef(true);
+  React11.useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  React10.useEffect(() => {
+  React11.useEffect(() => {
     if (phase === "no") textRef.current?.focus();
     if (phase === "yes" || phase === "no-thanks" || phase === "sent") {
       const move = focusStatus.current;
@@ -1779,10 +1840,10 @@ function HelpArticle(props) {
   } = props;
   const copy = resolveHelpCopy(HELP_ARTICLE_DEFAULT_COPY, copyIn);
   const panel = variant === "panel";
-  const uid = React11.useId();
+  const uid = React12.useId();
   const titleId = `${uid}-title`;
   const warnOnce = useWarnOnce();
-  const inline = React11.useMemo(
+  const inline = React12.useMemo(
     () => ({
       glossary: Array.isArray(glossary) ? glossary : [],
       articleHref: typeof articleHref === "function" ? articleHref : null,
@@ -1793,12 +1854,12 @@ function HelpArticle(props) {
     [glossary, articleHref, copy.opensInNewTab, glossaryCopy, warnOnce]
   );
   const valid = !!article && typeof article === "object" && typeof article.slug === "string" && typeof article.title === "string";
-  React11.useEffect(() => {
+  React12.useEffect(() => {
     if (!valid) console.error("[rello-ui.help-article] article is missing its slug or title; nothing shown", { slug: article?.slug });
   }, [valid, article]);
-  const [copyStatus, setCopyStatus] = React11.useState("");
-  const statusTimer = React11.useRef(null);
-  React11.useEffect(() => () => {
+  const [copyStatus, setCopyStatus] = React12.useState("");
+  const statusTimer = React12.useRef(null);
+  React12.useEffect(() => () => {
     if (statusTimer.current) clearTimeout(statusTimer.current);
   }, []);
   if (!valid) return null;
@@ -1958,13 +2019,13 @@ function HelpArticle(props) {
 }
 
 // src/components/help-center-home/HelpCenterHome.tsx
-import * as React14 from "react";
+import * as React15 from "react";
 
 // src/components/help-search/HelpSearch.tsx
-import * as React13 from "react";
+import * as React14 from "react";
 
 // src/components/help-center-home/help-home-styles.tsx
-import * as React12 from "react";
+import * as React13 from "react";
 import { jsx as jsx15, jsxs as jsxs13 } from "react/jsx-runtime";
 var BRAND2 = "var(--brand-primary, #3B5998)";
 var ON_BRAND2 = "var(--brand-primary-foreground, #FFFFFF)";
@@ -2078,9 +2139,9 @@ var HELP_HOME_CSS = `
 .rht-msg{position:sticky;bottom:0;margin:auto -16px 0;padding:10px 16px;background:${CARD2};border-top:1px solid ${BORDER2}}
 .rht-msg .rha-btn{width:100%}
 `;
-var HelpHomeStyleContext = React12.createContext(false);
+var HelpHomeStyleContext = React13.createContext(false);
 function HelpHomeStyles() {
-  const inside = React12.useContext(HelpHomeStyleContext);
+  const inside = React13.useContext(HelpHomeStyleContext);
   if (inside) return null;
   return /* @__PURE__ */ jsx15("style", { "data-rello-help-home-css": "", children: HELP_HOME_CSS });
 }
@@ -2113,17 +2174,17 @@ function HelpSearch({
   inputRef
 }) {
   const copy = resolveHelpCopy(HELP_SEARCH_DEFAULT_COPY, copyIn);
-  const id = React13.useId();
+  const id = React14.useId();
   const listId = `${id}-list`;
   const inline = layout === "inline";
-  const [query, setQuery] = React13.useState("");
-  const [open, setOpen] = React13.useState(false);
-  const [inlineClosed, setInlineClosed] = React13.useState(false);
-  const [active, setActive] = React13.useState(-1);
-  const rootRef = React13.useRef(null);
-  const boxRef = React13.useRef(null);
-  const reported = React13.useRef(/* @__PURE__ */ new Set());
-  const found = React13.useMemo(() => {
+  const [query, setQuery] = React14.useState("");
+  const [open, setOpen] = React14.useState(false);
+  const [inlineClosed, setInlineClosed] = React14.useState(false);
+  const [active, setActive] = React14.useState(-1);
+  const rootRef = React14.useRef(null);
+  const boxRef = React14.useRef(null);
+  const reported = React14.useRef(/* @__PURE__ */ new Set());
+  const found = React14.useMemo(() => {
     if (!helpSearchCanRun(query)) return { hits: [], reason: "too-short" };
     if (typeof search !== "function") {
       console.error("[rello-ui.help-search] no search function; nothing can be searched");
@@ -2241,7 +2302,7 @@ function HelpSearch({
           onClick: () => pick(h),
           children: [
             /* @__PURE__ */ jsxs14("span", { className: "rhs-opt-text", children: [
-              /* @__PURE__ */ jsx16("span", { className: "rhs-opt-title", children: helpHighlight(h.title, h.matchedTerms).map((piece, k) => piece.mark ? /* @__PURE__ */ jsx16("mark", { children: piece.text }, k) : /* @__PURE__ */ jsx16(React13.Fragment, { children: piece.text }, k)) }),
+              /* @__PURE__ */ jsx16("span", { className: "rhs-opt-title", children: helpHighlight(h.title, h.matchedTerms).map((piece, k) => piece.mark ? /* @__PURE__ */ jsx16("mark", { children: piece.text }, k) : /* @__PURE__ */ jsx16(React14.Fragment, { children: piece.text }, k)) }),
               topic ? /* @__PURE__ */ jsx16("span", { className: "rhs-opt-topic", children: topic }) : null
             ] }),
             inline ? /* @__PURE__ */ jsx16(ChevronRight, {}) : null
@@ -2328,16 +2389,16 @@ function HelpCenterHome(props) {
     className
   } = props;
   const copy = resolveHelpCopy(HELP_CENTER_HOME_DEFAULT_COPY, copyIn);
-  const uid = React14.useId();
-  const [openTopics, setOpenTopics] = React14.useState(() => /* @__PURE__ */ new Set());
+  const uid = React15.useId();
+  const [openTopics, setOpenTopics] = React15.useState(() => /* @__PURE__ */ new Set());
   const names = bundle && typeof bundle === "object" && bundle.names && typeof bundle.names === "object" ? bundle.names : null;
-  const articles = React14.useMemo(() => Array.isArray(bundle?.articles) ? bundle.articles.filter(isArticle2) : [], [bundle]);
-  const bySlug = React14.useMemo(() => new Map(articles.map((a) => [a.slug, a])), [articles]);
-  const topics = React14.useMemo(
+  const articles = React15.useMemo(() => Array.isArray(bundle?.articles) ? bundle.articles.filter(isArticle2) : [], [bundle]);
+  const bySlug = React15.useMemo(() => new Map(articles.map((a) => [a.slug, a])), [articles]);
+  const topics = React15.useMemo(
     () => (Array.isArray(bundle?.topics) ? bundle.topics : []).filter((t) => !!t && typeof t.key === "string" && typeof t.title === "string").sort((a, b) => (Number.isFinite(a.order) ? a.order : 0) - (Number.isFinite(b.order) ? b.order : 0)),
     [bundle]
   );
-  const topicTitle = React14.useCallback((key) => topics.find((t) => t.key === key)?.title ?? null, [topics]);
+  const topicTitle = React15.useCallback((key) => topics.find((t) => t.key === key)?.title ?? null, [topics]);
   const href = (slug) => {
     try {
       return safeHelpHref(articleHref(slug));
@@ -2458,7 +2519,7 @@ function HelpCenterHome(props) {
   const words = (Array.isArray(bundle?.glossary) ? bundle.glossary : []).filter((g) => !!g && typeof g.term === "string" && typeof g.meaning === "string").slice(0, 4);
   const supportName = names && typeof names.supportName === "string" && names.supportName.trim() !== "" ? names.supportName : null;
   const supportEmail = helpSupportEmail(names?.supportEmail);
-  React14.useEffect(() => {
+  React15.useEffect(() => {
     if (!supportEmail) console.error("[rello-ui.help-center-home] the bundle's names.supportEmail is not an address; it is left out", { supportEmail: names?.supportEmail });
   }, [supportEmail, names?.supportEmail]);
   const sha7 = helpSha7(footer?.commit);
@@ -2502,7 +2563,7 @@ function HelpCenterHome(props) {
         ] }) : null,
         words.length > 0 ? /* @__PURE__ */ jsxs15("section", { className: "rhh-card", "aria-labelledby": `${uid}-words`, children: [
           /* @__PURE__ */ jsx17("h2", { id: `${uid}-words`, children: copy.wordsTitle }),
-          /* @__PURE__ */ jsx17("dl", { className: "rhh-words", children: words.map((g) => /* @__PURE__ */ jsxs15(React14.Fragment, { children: [
+          /* @__PURE__ */ jsx17("dl", { className: "rhh-words", children: words.map((g) => /* @__PURE__ */ jsxs15(React15.Fragment, { children: [
             /* @__PURE__ */ jsx17("dt", { children: g.term }),
             /* @__PURE__ */ jsx17("dd", { children: g.meaning })
           ] }, g.term)) })
@@ -2534,7 +2595,7 @@ function HelpCenterHome(props) {
 HelpCenterHome.displayName = "HelpCenterHome";
 
 // src/components/help-tab/HelpTab.tsx
-import * as React15 from "react";
+import * as React16 from "react";
 import { jsx as jsx18, jsxs as jsxs16 } from "react/jsx-runtime";
 var isArticle3 = (a) => !!a && typeof a === "object" && typeof a.slug === "string" && typeof a.title === "string";
 function HelpTab(props) {
@@ -2568,30 +2629,30 @@ function HelpTab(props) {
     className
   } = props;
   const copy = resolveHelpCopy(HELP_TAB_DEFAULT_COPY, copyIn);
-  const uid = React15.useId();
+  const uid = React16.useId();
   const controlled = openSlug !== void 0;
-  const [ownSlug, setOwnSlug] = React15.useState(null);
-  const [searching, setSearching] = React15.useState(false);
-  const rootRef = React15.useRef(null);
-  const searchRef = React15.useRef(null);
-  const pressed = React15.useRef(null);
-  const openedFrom = React15.useRef(null);
-  const settledView = React15.useRef(void 0);
-  const warned = React15.useRef(/* @__PURE__ */ new Set());
-  const pageList = React15.useMemo(() => Array.isArray(articles) ? articles.filter(isArticle3) : [], [articles]);
-  const all = React15.useMemo(() => {
+  const [ownSlug, setOwnSlug] = React16.useState(null);
+  const [searching, setSearching] = React16.useState(false);
+  const rootRef = React16.useRef(null);
+  const searchRef = React16.useRef(null);
+  const pressed = React16.useRef(null);
+  const openedFrom = React16.useRef(null);
+  const settledView = React16.useRef(void 0);
+  const warned = React16.useRef(/* @__PURE__ */ new Set());
+  const pageList = React16.useMemo(() => Array.isArray(articles) ? articles.filter(isArticle3) : [], [articles]);
+  const all = React16.useMemo(() => {
     const m = /* @__PURE__ */ new Map();
     for (const a of Array.isArray(allArticles) ? allArticles : []) if (isArticle3(a)) m.set(a.slug, a);
     for (const a of pageList) if (!m.has(a.slug)) m.set(a.slug, a);
     return m;
   }, [allArticles, pageList]);
-  const topicTitle = React15.useCallback(
+  const topicTitle = React16.useCallback(
     (key) => Array.isArray(topics) ? topics.find((t) => t && t.key === key)?.title ?? null : null,
     [topics]
   );
   const wanted = controlled ? typeof openSlug === "string" && openSlug !== "" ? openSlug : null : ownSlug;
   const shown = wanted ? all.get(wanted) ?? null : null;
-  React15.useEffect(() => {
+  React16.useEffect(() => {
     if (wanted && !shown && !warned.current.has(wanted)) {
       warned.current.add(wanted);
       console.warn("[rello-ui.help-tab] no article has this slug; showing the list", { slug: wanted });
@@ -2647,7 +2708,7 @@ function HelpTab(props) {
     }
   };
   const view = shown ? shown.slug : null;
-  React15.useEffect(() => {
+  React16.useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     const before = settledView.current;
@@ -2750,14 +2811,14 @@ function HelpTab(props) {
 HelpTab.displayName = "HelpTab";
 
 // src/components/help-unavailable/HelpUnavailable.tsx
-import * as React16 from "react";
+import * as React17 from "react";
 import { jsx as jsx19, jsxs as jsxs17 } from "react/jsx-runtime";
 function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, className }) {
   const copy = resolveHelpCopy(HELP_UNAVAILABLE_DEFAULT_COPY, copyIn);
-  const [retrying, setRetrying] = React16.useState(false);
-  const busy = React16.useRef(false);
-  const mounted = React16.useRef(true);
-  React16.useEffect(() => {
+  const [retrying, setRetrying] = React17.useState(false);
+  const busy = React17.useRef(false);
+  const mounted = React17.useRef(true);
+  React17.useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -2765,7 +2826,7 @@ function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, cla
   }, []);
   const address = typeof onMessageUs === "function" ? null : helpSupportEmail(supportEmail);
   const noWayToWrite = typeof onMessageUs !== "function" && address === null;
-  React16.useEffect(() => {
+  React17.useEffect(() => {
     if (noWayToWrite) console.error("[rello-ui.help-unavailable] neither onMessageUs nor a valid supportEmail; only Try again shows", { supportEmail });
   }, [noWayToWrite, supportEmail]);
   const retry = () => {
@@ -2804,7 +2865,7 @@ function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, cla
 }
 
 // src/components/was-this-helpful/WasThisHelpful.tsx
-import * as React17 from "react";
+import * as React18 from "react";
 import { jsx as jsx20, jsxs as jsxs18 } from "react/jsx-runtime";
 function ThumbsUpIcon({ className }) {
   return /* @__PURE__ */ jsxs18("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", strokeWidth: "1.5", className, children: [
@@ -2857,9 +2918,9 @@ function LegacyWasThisHelpful({
   className,
   ...props
 }) {
-  const [state, setState] = React17.useState("idle");
-  const timer = React17.useRef(null);
-  React17.useEffect(() => () => {
+  const [state, setState] = React18.useState("idle");
+  const timer = React18.useRef(null);
+  React18.useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
   const handleFeedback = (helpful) => {
