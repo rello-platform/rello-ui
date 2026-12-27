@@ -1,4 +1,5 @@
 import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VideoSlot } from "./VideoSlot";
@@ -8,7 +9,8 @@ import main from "./__fixtures__/video-slot-main-a660f29.json";
  * v2.69.0 (R-111): a bundle built before R-111 (no durationSeconds, no chapters) renders as it did on main a660f29
  * (v2.68.0). The fixture is main's own VideoSlot, rendered from its dist. The one intended difference: a ready video's
  * slot now carries id="video" (R-111 point 4: every ready video is the target of /…#video). The coming-soon card is
- * unchanged byte for byte. The help stylesheet's text is compared as a placeholder (it has its own tests).
+ * unchanged byte for byte. A ready video is compared as the server writes it: since v3.0.1 the page then changes the
+ * track's address to what it has read (VideoSlot.captions.test.tsx). The help stylesheet's text is compared as a placeholder (it has its own tests).
  */
 
 afterEach(() => {
@@ -36,7 +38,8 @@ describe("an older bundle renders as on main", () => {
   it.each(["ready-poster-transcript", "ready-bare"] as const)("%s: byte for byte, plus id=\"video\" on the slot and nothing else", (name) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { container } = render(<Slot video={CASES[name]} title={main.title} />);
+    const container = document.createElement("div");
+    container.innerHTML = renderToStaticMarkup(<Slot video={CASES[name]} title={main.title} />);
     const head = css(container.innerHTML);
     expect(head).toBe(main.cases[name].replace('<figure class="rha-video-ready">', '<figure id="video" class="rha-video-ready">'));
     expect(head).not.toContain("rha-vhead");

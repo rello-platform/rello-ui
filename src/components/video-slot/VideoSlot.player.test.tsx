@@ -29,6 +29,8 @@ let focused: Element[] = [];
 beforeEach(() => {
   scrolled = [];
   focused = [];
+  // The page reads the caption file itself (VideoSlot.captions.test.tsx); here no host answers.
+  vi.stubGlobal("fetch", () => new Promise(() => undefined));
   Element.prototype.scrollIntoView = function (this: Element) {
     scrolled.push(this);
   };
@@ -40,6 +42,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   window.history.replaceState(null, "", "/");
 });

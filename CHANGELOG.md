@@ -5,6 +5,20 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v3.0.1 — 2026-12-27
+
+**`VideoSlot` reads a caption file from another site itself** (HELP PAGES 540). A browser may refuse a `<track>` from another site unless its `<video>` is marked `crossorigin`, and a film marked so needs the header on its own answer too. The page now fetches the `.vtt` (no credentials) and gives the track an object URL. The `<video>` has no `crossorigin`, and it plays whatever happens to the captions.
+
+- **The host of the caption file sends `Access-Control-Allow-Origin`** on it. The film needs no header.
+- **Captions are on by default**, also when the reader presses play or a chapter before the file has arrived: they show once it is there.
+- **Every view asks the host for the file** (`cache: "reload"`), one request of about 1 KB, so a copy that a browser kept from an answer without the header is not used.
+- **A film doesn't wait for its captions.** While the file is read the track has no address.
+- **A file that can't be used** (an error status, no answer within 15 seconds, empty, not WebVTT): no captions, the film and the transcript as they are, and one `console.error` with the article's title. If the browser refuses the read, the track gets the file's address, as before.
+- **A caption file on the page's own site** is loaded by the track, as before, and the server's HTML is unchanged.
+- **An app with a Content-Security-Policy** allows the caption host in `connect-src` and `blob:` in `media-src`.
+
+No prop, export or label changes.
+
 ## v3.0.0 — 2026-12-22
 
 **The help components have their own entry, `@rello-platform/ui/help`** (HELP PAGES 342). `dist/client.js` is one file, so every page that shows any component carries all of it. The help components had taken it from 90,058 bytes (v2.63.0, minified and compressed) to 119,607 (v2.69.0), for a Help page and an opened Help tab. It is now 91,977.

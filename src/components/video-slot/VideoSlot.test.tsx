@@ -1,13 +1,19 @@
 import * as React from "react";
+import { renderToString } from "react-dom/server";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VideoSlot } from "./VideoSlot";
 
 /* v2.65.0 (HELP PAGES P-6), VideoSlot: coming-soon card, a captioned video with a transcript, or nothing. */
 
+beforeEach(() => {
+  // The page reads the caption file itself (VideoSlot.captions.test.tsx); here no host answers.
+  vi.stubGlobal("fetch", () => new Promise(() => undefined));
+});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 const TITLE = "Put your rates on your website";
 
@@ -20,7 +26,9 @@ describe("VideoSlot", () => {
   });
 
   it("ready → <video controls preload=none> with captions on by default and a 'Read the transcript' fold", () => {
-    const { container } = render(
+    // As the server writes it: in the page, the track's address then changes to what the page has read.
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(
       <VideoSlot
         video={{
           status: "ready",

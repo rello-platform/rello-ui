@@ -19,6 +19,7 @@ import { PlayIcon } from "../help-article/help-icons";
 import { HelpBlocks, numberHelpSteps } from "../help-article/help-blocks";
 import { HELP_ARTICLE_DEFAULT_COPY } from "../../lib/help-article";
 import { cn } from "../../lib/cn";
+import { useCaptionFile } from "./use-caption-file";
 
 /*
  * VideoSlot (v2.65.0, HELP PAGES P-6; platform spec §4.5; v2.69.0 running time, chapters and anchor, R-111 point 4).
@@ -35,6 +36,8 @@ import { cn } from "../../lib/cn";
  *     absent is a normal state (R-4: absent and invalid are told apart). One that is present but not usable shows no time
  *     and is logged once (console.error); a chapter list that breaks the contract is dropped whole (the video stays) and is
  *     logged once. An empty or missing list is allowed and silent.
+ *     The page reads a caption file from another site itself and hands it to the track (use-caption-file.ts); the <video>
+ *     has no `crossorigin`, and it plays whatever happens to the captions.
  *   - `null` → nothing.
  * The bubble's panel view of an article does not draw the slot, so a page holding the full article and the bubble has
  * one id="video".
@@ -83,6 +86,7 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
   const durationValue = duration.status === "invalid" ? duration.value : undefined;
   const chapterProblem = chapterRead.status === "invalid" ? chapterRead.reason : null;
 
+  const captionTrack = useCaptionFile(shown ? captions : null, title);
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const rootRef = React.useRef<HTMLElement>(null);
   /* A start asked for before the video has loaded: applied again once it has (the video has preload="none"). */
@@ -217,7 +221,7 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
         </p>
       ) : null}
       <video ref={videoRef} controls preload="none" src={src!} poster={poster ?? undefined} aria-label={copy.videoLabel(title)}>
-        <track kind="captions" src={captions!} srcLang="en" label={copy.captionsLabel} default />
+        <track key={captionTrack.key} kind="captions" src={captionTrack.src} srcLang="en" label={copy.captionsLabel} default />
       </video>
       {listed ? (
         <nav className="rha-vchaps" aria-labelledby={`${uid}-chapters`}>

@@ -61,7 +61,7 @@ Typed from `@rello-platform/help-content`; everything comes in as props (no fetc
 - **HelpTab** - the HelpBubble's Help tab, controlled (`openSlug`) or uncontrolled, with the hand-off to Message us (v2.66.0)
 - **WayThere** (`/client`) - outlines a `data-guide` target after "Take me there", shared with SetupGuide (v2.66.0); close button on its note (v2.67.0)
 - **HelpArticle** - one article, `variant="page" | "panel"` (v2.65.0); `showFeedback={false}` leaves out "Was this helpful?" (v3.0.0)
-- **QuickAnswer**, **PlanBadge**, **StepScreenshot** / **ScreenshotLightbox**, **VideoSlot**, **GlossaryTerm**, **HelpUnavailable** (v2.65.0); pictures show outlines and rings only, no numbers in any view (v2.68.0); a ready video has an `#video` anchor, its running time and chapter buttons (v2.69.0)
+- **QuickAnswer**, **PlanBadge**, **StepScreenshot** / **ScreenshotLightbox**, **VideoSlot**, **GlossaryTerm**, **HelpUnavailable** (v2.65.0); pictures show outlines and rings only, no numbers in any view (v2.68.0); a ready video has an `#video` anchor, its running time and chapter buttons (v2.69.0); captions from another site are read by the page, and that host sends `Access-Control-Allow-Origin` (v3.0.1)
 - **WasThisHelpful** (with `onNote`); **HelpBubble**, **SetupGuide** (`/client`)
 
 Their words and pure helpers (`HELP_*_DEFAULT_COPY`, `mintHelpClientEventId`, `helpSearchCanRun`, …) are in the root entry.

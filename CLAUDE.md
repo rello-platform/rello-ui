@@ -213,7 +213,7 @@ Platform Class-Level Rules (A–L) auto-bind via universal CLAUDE.md. Rules most
 - **No env-var consumption.** Configuration enters via props, not `process.env.*`. The spoke owns env reads.
 - **No Tailwind config.** Consumers own their `tailwind.config.*`; Rello-UI uses CSS variables (`design-tokens.css`) referenced from Tailwind utility classes (`bg-[var(--brand-primary)]`). Adding a Tailwind plugin or theme override here = scope violation.
 - **No database access, no server-runtime requirements.** The root entry (`src/index.ts`) is pure utilities; the client entry (`src/client.ts`) is browser components. Neither requires a Node runtime feature beyond what tsup/ESM provides.
-- **No fetch / no service-to-service calls.** If a component needs server data, the spoke fetches in a parent component and passes via props.
+- **No fetch / no service-to-service calls.** If a component needs server data, the spoke fetches in a parent component and passes via props. One exception: `VideoSlot` reads the public `.vtt` file it was given the address of (`src/components/video-slot/use-caption-file.ts`), because a browser may refuse a `<track>` from another site.
 
 ## Trigger-routed pointers
 
