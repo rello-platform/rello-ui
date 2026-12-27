@@ -8,7 +8,8 @@ import * as React from "react";
  * track an object URL, which is the page's own.
  *
  *   - `cache: "reload"` asks the host every time. A caption file is kept for a year, and a copy kept from an answer that
- *     had no Access-Control-Allow-Origin would be refused for as long. Cost: one request of about 1 KB per view.
+ *     had no Access-Control-Allow-Origin would be refused for as long. Cost: one read of about 1 KB each time the slot is
+ *     put on a page or gets another address (not on a re-render). The browser's own first load of the track may add one.
  *   - While the file is read the track has no address. WebKit holds the film until its track has loaded or failed, so an
  *     address that never answers would hold it too. The track itself stays: taken away while WebKit waits for it, it leaves
  *     the film waiting for good.
@@ -69,7 +70,7 @@ export function useCaptionFile(address: string | null, title: string): CaptionTr
       if (over) return;
       over = true;
       clearTimeout(limit);
-      console.error("[rello-ui.video-slot] captions could not be read; the video plays without them", { title: titleRef.current, captions: address, reason });
+      console.error("[rello-ui.video-slot] the caption file could not be read", { title: titleRef.current, captions: address, reason });
       if (reason instanceof TypeError) setRead({ address, track: { key: "own-load", src: address } });
     };
     const limit = setTimeout(() => {

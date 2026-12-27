@@ -1319,7 +1319,7 @@ function useCaptionFile(address, title) {
       if (over) return;
       over = true;
       clearTimeout(limit);
-      console.error("[rello-ui.video-slot] captions could not be read; the video plays without them", { title: titleRef.current, captions: address, reason });
+      console.error("[rello-ui.video-slot] the caption file could not be read", { title: titleRef.current, captions: address, reason });
       if (reason instanceof TypeError) setRead({ address, track: { key: "own-load", src: address } });
     };
     const limit = setTimeout(() => {

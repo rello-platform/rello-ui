@@ -1,7 +1,7 @@
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VideoSlot } from "./VideoSlot";
 import main from "./__fixtures__/video-slot-main-a660f29.json";
 
@@ -9,13 +9,19 @@ import main from "./__fixtures__/video-slot-main-a660f29.json";
  * v2.69.0 (R-111): a bundle built before R-111 (no durationSeconds, no chapters) renders as it did on main a660f29
  * (v2.68.0). The fixture is main's own VideoSlot, rendered from its dist. The one intended difference: a ready video's
  * slot now carries id="video" (R-111 point 4: every ready video is the target of /…#video). The coming-soon card is
- * unchanged byte for byte. A ready video is compared as the server writes it: since v3.0.1 the page then changes the
- * track's address to what it has read (VideoSlot.captions.test.tsx). The help stylesheet's text is compared as a placeholder (it has its own tests).
+ * unchanged byte for byte. A ready video is compared twice: as the server writes it, and in the page after its effects,
+ * where since v3.0.1 the track has no address while the page reads the caption file (VideoSlot.captions.test.tsx); that
+ * one attribute is taken out of what is expected, never out of what was drawn. The help stylesheet's text is compared as
+ * a placeholder (it has its own tests).
  */
 
+beforeEach(() => {
+  vi.stubGlobal("fetch", () => new Promise(() => undefined)); // the caption file is still being read
+});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const TRANSCRIPT = [
@@ -35,13 +41,25 @@ describe("an older bundle renders as on main", () => {
     const { container } = render(<Slot video={CASES["coming-soon"]} title={main.title} />);
     expect(css(container.innerHTML)).toBe(main.cases["coming-soon"]);
   });
-  it.each(["ready-poster-transcript", "ready-bare"] as const)("%s: byte for byte, plus id=\"video\" on the slot and nothing else", (name) => {
+  const TRACK_SRC = ' src="https://help.example/v.vtt"';
+  const onServer = (slot: React.ReactElement) => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToStaticMarkup(slot);
+    return container;
+  };
+  it.each([
+    ["ready-poster-transcript", "in the page"],
+    ["ready-bare", "in the page"],
+    ["ready-poster-transcript", "on the server"],
+    ["ready-bare", "on the server"],
+  ] as const)("%s, %s: byte for byte, plus id=\"video\" on the slot and nothing else", (name, where) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const container = document.createElement("div");
-    container.innerHTML = renderToStaticMarkup(<Slot video={CASES[name]} title={main.title} />);
-    const head = css(container.innerHTML);
-    expect(head).toBe(main.cases[name].replace('<figure class="rha-video-ready">', '<figure id="video" class="rha-video-ready">'));
+    const slot = <Slot video={CASES[name]} title={main.title} />;
+    const head = css((where === "in the page" ? render(slot).container : onServer(slot)).innerHTML);
+    const expected = main.cases[name].replace('<figure class="rha-video-ready">', '<figure id="video" class="rha-video-ready">');
+    expect(expected.split(TRACK_SRC)).toHaveLength(2); // the track's address, once
+    expect(head).toBe(where === "in the page" ? expected.replace(TRACK_SRC, "") : expected);
     expect(head).not.toContain("rha-vhead");
     expect(head).not.toContain("rha-vchaps");
     expect(head).not.toContain("data-rello-help-video-css");

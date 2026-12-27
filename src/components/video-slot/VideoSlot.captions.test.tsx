@@ -130,10 +130,10 @@ describe("reading the caption file", () => {
   });
 });
 
-describe("a file that can't be used: no captions, the film and transcript as they are, one line in the console", () => {
+describe("a file that can't be read or used: the film and transcript as they are, one line in the console", () => {
   const once = (reason: RegExp) => {
     expect(errors).toHaveBeenCalledTimes(1);
-    expect(String(errors.mock.calls[0]![0])).toContain("captions could not be read");
+    expect(String(errors.mock.calls[0]![0])).toBe("[rello-ui.video-slot] the caption file could not be read");
     expect(errors.mock.calls[0]![1]).toMatchObject({ title: TITLE, captions: FILE });
     expect(String((errors.mock.calls[0]![1] as { reason: unknown }).reason)).toMatch(reason);
   };

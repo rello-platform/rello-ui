@@ -54,7 +54,7 @@ function MyComponent() {
 
 Their own entry since v3.0.0, so that pages which show no help don't carry them. In an app with the bubble on every page, load **HelpTab** when the tab is opened (`next/dynamic` or `React.lazy`), or every page carries them again. **HelpBubble**, **WayThere** and **SetupGuide** are in `@rello-platform/ui/client`.
 
-Typed from `@rello-platform/help-content`; everything comes in as props (no fetching, no env, no plan decisions).
+Typed from `@rello-platform/help-content`; everything comes in as props (no env, no plan decisions, and no fetching but one: **VideoSlot** reads the public caption file whose address it was given).
 
 - **HelpCenterHome** - the Help Center home: search, Start here, Popular this week, topics, Recently updated, Words to know, Still stuck, footer (v2.66.0)
 - **HelpSearch** - the combobox search with `onZeroResults` once per distinct "no-match" query (v2.66.0)

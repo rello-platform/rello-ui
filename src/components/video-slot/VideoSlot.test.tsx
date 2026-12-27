@@ -25,21 +25,19 @@ describe("VideoSlot", () => {
     expect(note).toHaveTextContent("A short walk-through of these steps, with captions and a written transcript.");
   });
 
-  it("ready → <video controls preload=none> with captions on by default and a 'Read the transcript' fold", () => {
-    // As the server writes it: in the page, the track's address then changes to what the page has read.
-    const container = document.createElement("div");
-    container.innerHTML = renderToString(
-      <VideoSlot
-        video={{
-          status: "ready",
-          src: "https://help.example/v.mp4",
-          captions: "https://help.example/v.vtt",
-          poster: "https://help.example/v.jpg",
-          transcript: [{ t: "p", c: [{ t: "text", v: "First, open your account menu." }] }],
-        }}
-        title={TITLE}
-      />,
-    );
+  const READY = (
+    <VideoSlot
+      video={{
+        status: "ready",
+        src: "https://help.example/v.mp4",
+        captions: "https://help.example/v.vtt",
+        poster: "https://help.example/v.jpg",
+        transcript: [{ t: "p", c: [{ t: "text", v: "First, open your account menu." }] }],
+      }}
+      title={TITLE}
+    />
+  );
+  const isReady = (container: HTMLElement, trackSrc: string | null) => {
     const video = container.querySelector("video")!;
     expect(video).toHaveAttribute("controls");
     expect(video).toHaveAttribute("preload", "none");
@@ -47,11 +45,21 @@ describe("VideoSlot", () => {
     expect(video).toHaveAttribute("aria-label", `Video: ${TITLE}`);
     const track = video.querySelector("track")!;
     expect(track).toHaveAttribute("kind", "captions");
-    expect(track).toHaveAttribute("src", "https://help.example/v.vtt");
+    expect(track.getAttribute("src")).toBe(trackSrc);
     expect(track.hasAttribute("default")).toBe(true);
     const details = container.querySelector("details")!;
     expect(details.querySelector("summary")).toHaveTextContent("Read the transcript");
     expect(details).toHaveTextContent("First, open your account menu.");
+  };
+
+  it("ready → <video controls preload=none> with captions on by default and a 'Read the transcript' fold", () => {
+    isReady(render(READY).container, null); // in the page, after its effects: the caption file is still being read
+  });
+
+  it("ready, as the server writes it → the same, with the caption file's own address on the track", () => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(READY);
+    isReady(container, "https://help.example/v.vtt");
   });
 
   it("null → nothing", () => {

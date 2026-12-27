@@ -11,7 +11,7 @@ guidance in `CLAUDE.md` § Publishing convention.
 
 - **The host of the caption file sends `Access-Control-Allow-Origin`** on it. The film needs no header.
 - **Captions are on by default**, also when the reader presses play or a chapter before the file has arrived: they show once it is there.
-- **Every view asks the host for the file** (`cache: "reload"`), one request of about 1 KB, so a copy that a browser kept from an answer without the header is not used.
+- **The page reads the file once each time the slot is put on a page or gets another address** (`cache: "reload"`, about 1 KB; a re-render reads nothing), so a copy that a browser kept from an answer without the header is not used. The browser's own first load of the track may add one request.
 - **A film doesn't wait for its captions.** While the file is read the track has no address.
 - **A file that can't be used** (an error status, no answer within 15 seconds, empty, not WebVTT): no captions, the film and the transcript as they are, and one `console.error` with the article's title. If the browser refuses the read, the track gets the file's address, as before.
 - **A caption file on the page's own site** is loaded by the track, as before, and the server's HTML is unchanged.
