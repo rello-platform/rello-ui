@@ -396,6 +396,89 @@ describe("full screen", () => {
   });
 });
 
+describe("our full screen turns a phone sideways for a film that is wider than high", () => {
+  let turns: string[];
+  const phone = (lock: () => unknown = () => Promise.resolve()) => {
+    turns = [];
+    browserWithFullScreen();
+    define(window.screen, "orientation", { value: { lock: (to: string) => (turns.push(`lock ${to}`), lock()), unlock: () => void turns.push("unlock") } });
+  };
+  const sized = (width: number, height: number) => {
+    define(film(), "videoWidth", { get: () => width });
+    define(film(), "videoHeight", { get: () => height });
+  };
+  afterEach(() => {
+    delete (window.screen as unknown as Record<string, unknown>).orientation;
+  });
+
+  it("asks once the stage is in full screen, and lets go when it is left by the button or Escape", async () => {
+    phone();
+    render(slot());
+    sized(1440, 900);
+    await flush(() => fireEvent.click(screen.getByRole("button", { name: "Full screen" })));
+    expect(turns).toEqual([]); // not there yet
+    await goFull(stage());
+    expect(turns).toEqual(["lock landscape"]);
+    await goFull(null);
+    expect(turns).toEqual(["lock landscape", "unlock"]);
+  });
+
+  it("lets go when the film's own button leaves, and when the slot goes away", async () => {
+    phone();
+    const { unmount } = render(slot());
+    sized(1440, 900);
+    await goFull(stage());
+    await goFull(film());
+    expect(turns).toEqual(["lock landscape", "unlock"]);
+    await goFull(null);
+    await goFull(stage());
+    unmount();
+    expect(turns).toEqual(["lock landscape", "unlock", "lock landscape", "unlock"]);
+  });
+
+  it("a film not loaded yet: asks when its size is known, if it is still in full screen", async () => {
+    phone();
+    render(slot());
+    sized(0, 0);
+    await goFull(stage());
+    expect(turns).toEqual([]);
+    sized(1440, 900);
+    await flush(() => fireEvent(film(), new Event("loadedmetadata")));
+    expect(turns).toEqual(["lock landscape"]);
+    await goFull(null);
+    await flush(() => fireEvent(film(), new Event("loadedmetadata")));
+    expect(turns).toEqual(["lock landscape", "unlock"]);
+  });
+
+  it("not for a film that is higher than wide, nor in the film's own full screen; and nothing to let go", async () => {
+    phone();
+    browserWithPopovers();
+    render(slot());
+    sized(900, 1440);
+    await goFull(stage());
+    await goFull(null);
+    sized(1440, 900);
+    await goFull(film());
+    await goFull(null);
+    expect(turns).toEqual([]);
+  });
+
+  it.each<[string, (() => unknown) | null]>([
+    ["refuses", () => Promise.reject(new DOMException("not here", "NotSupportedError"))],
+    ["throws", () => { throw new Error("not here"); }],
+    ["has no such function", null],
+  ])("a browser that %s: full screen as it is, nothing thrown, nothing logged", async (_name, lock) => {
+    phone(lock ?? undefined);
+    if (lock === null) define(window.screen, "orientation", { value: {} });
+    render(slot());
+    sized(1440, 900);
+    await goFull(stage());
+    expect(stage()).toHaveAttribute("data-full", "stage");
+    await goFull(null);
+    expect(errors).not.toHaveBeenCalled();
+  });
+});
+
 describe("the server's HTML", () => {
   const written = () => {
     const host = document.createElement("div");

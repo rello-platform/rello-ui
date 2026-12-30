@@ -13,6 +13,7 @@ guidance in `CLAUDE.md` § Publishing convention.
 - **Off and on** by the strip's button (44 px, `aria-pressed`, its state in words) or the browser's own captions menu. Both turn the same switch.
 - **Full screen takes the strip along.**
   - Our button puts film and strip in full screen together. Escape leaves, and the focus is back on the button.
+  - On a phone that can, it also turns the screen sideways for a film that is wider than high, and lets go on the way out. The captions are 16 px there, so that the film has most of the height.
   - In Chrome and Edge it takes the place of the browser's own button, which is switched off (`controlslist="nofullscreen"`) while there is a strip.
   - In Safari and Firefox the film's own button stays. It brings the strip too: at the foot of the screen, with the film above it and without the two buttons.
   - Where the film plays in a phone's own player, or the browser has no popovers, the captions there are the browser's own.

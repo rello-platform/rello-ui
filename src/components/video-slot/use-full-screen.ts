@@ -12,6 +12,8 @@ import * as React from "react";
  *   - "leaving": the film's own button pressed on the stage leaves full screen, as it does without us.
  *   - "film": the film alone fills the screen and nothing of ours can be there (an iPhone's own player, a browser without
  *     popovers): the captions are the browser's own, on the picture.
+ *   - On the stage a phone is asked to turn sideways for a film that is wider than high, as Chrome's own button does on
+ *     Android. A computer, an iPhone and Firefox refuse or have no such thing: that is their normal answer, not a fault.
  *   - After the stage, left by a button or by Escape, the focus is back on our button.
  */
 
@@ -51,6 +53,26 @@ function leave(): void {
   }
 }
 
+/** TypeScript's DOM types have no `lock`, and not every browser has one. */
+type Turnable = { lock?: (to: "landscape") => Promise<void>; unlock?: () => void };
+
+/** Asks the phone to stay sideways. Refused is as good as granted here, so neither answer is looked at. */
+function turnSideways(): void {
+  try {
+    (window.screen.orientation as Turnable | undefined)?.lock?.("landscape").catch(() => undefined);
+  } catch {
+    // no turning on this device: the film stays as the reader holds it
+  }
+}
+
+function turnFreely(): void {
+  try {
+    (window.screen.orientation as Turnable | undefined)?.unlock?.();
+  } catch {
+    // nothing was held
+  }
+}
+
 export interface FullScreen {
   /** The browser can put the film and its strip in full screen together. */
   can: boolean;
@@ -81,8 +103,17 @@ export function useFullScreen(parts: FullScreenParts, shown: boolean): FullScree
     setCan(canFill(stage));
     let now: Full = "no";
     let putBack: (() => void) | null = null;
+    let sideways = false;
+    const turn = () => {
+      const wanted = now === "stage" && video.videoWidth > video.videoHeight;
+      if (wanted === sideways) return;
+      sideways = wanted;
+      if (wanted) turnSideways();
+      else turnFreely();
+    };
     const set = (next: Full) => {
       now = next;
+      turn();
       setFull(next);
     };
     const stripToFilm = (): boolean => {
@@ -124,15 +155,17 @@ export function useFullScreen(parts: FullScreenParts, shown: boolean): FullScree
     };
     document.addEventListener("fullscreenchange", onChange);
     document.addEventListener("webkitfullscreenchange", onChange);
+    video.addEventListener("loadedmetadata", turn); // before it, the film's size is not known
     video.addEventListener("webkitbeginfullscreen", onOwnPlayer);
     video.addEventListener("webkitendfullscreen", onOwnPlayerOver);
     return () => {
+      set("no");
+      video.removeEventListener("loadedmetadata", turn);
       document.removeEventListener("fullscreenchange", onChange);
       document.removeEventListener("webkitfullscreenchange", onChange);
       video.removeEventListener("webkitbeginfullscreen", onOwnPlayer);
       video.removeEventListener("webkitendfullscreen", onOwnPlayerOver);
       putBack?.();
-      setFull("no");
     };
   }, [parts, shown]);
 

@@ -714,6 +714,7 @@ var HELP_VIDEO_STRIP_CSS = `
 .rha-vbar[popover]{position:fixed;inset:auto 0 0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;overflow:visible}
 @media (min-width: 1000px){.rha-vstage[data-full] .rha-vcap{font-size:30px}}
 @media (orientation: landscape){.rha-vstage[data-full] .rha-vbar{flex-wrap:nowrap}.rha-vstage[data-full] .rha-vcap{flex:1 1 0}}
+@media (orientation: landscape) and (max-height: 480px){.rha-vstage[data-full] .rha-vbar{padding-top:8px;padding-bottom:8px}.rha-vstage[data-full] .rha-vcap{min-height:2.7em;font-size:16px}}
 `;
 var HelpStyleContext = React2.createContext(false);
 function HelpStyles() {
@@ -1491,6 +1492,18 @@ function leave() {
     refused("leave", err);
   }
 }
+function turnSideways() {
+  try {
+    window.screen.orientation?.lock?.("landscape").catch(() => void 0);
+  } catch {
+  }
+}
+function turnFreely() {
+  try {
+    window.screen.orientation?.unlock?.();
+  } catch {
+  }
+}
 function useFullScreen(parts, shown) {
   const [can, setCan] = React11.useState(false);
   const [full, setFull] = React11.useState("no");
@@ -1501,8 +1514,17 @@ function useFullScreen(parts, shown) {
     setCan(canFill(stage));
     let now = "no";
     let putBack = null;
+    let sideways = false;
+    const turn = () => {
+      const wanted = now === "stage" && video.videoWidth > video.videoHeight;
+      if (wanted === sideways) return;
+      sideways = wanted;
+      if (wanted) turnSideways();
+      else turnFreely();
+    };
     const set = (next) => {
       now = next;
+      turn();
       setFull(next);
     };
     const stripToFilm = () => {
@@ -1544,15 +1566,17 @@ function useFullScreen(parts, shown) {
     };
     document.addEventListener("fullscreenchange", onChange);
     document.addEventListener("webkitfullscreenchange", onChange);
+    video.addEventListener("loadedmetadata", turn);
     video.addEventListener("webkitbeginfullscreen", onOwnPlayer);
     video.addEventListener("webkitendfullscreen", onOwnPlayerOver);
     return () => {
+      set("no");
+      video.removeEventListener("loadedmetadata", turn);
       document.removeEventListener("fullscreenchange", onChange);
       document.removeEventListener("webkitfullscreenchange", onChange);
       video.removeEventListener("webkitbeginfullscreen", onOwnPlayer);
       video.removeEventListener("webkitendfullscreen", onOwnPlayerOver);
       putBack?.();
-      setFull("no");
     };
   }, [parts, shown]);
   const toggle = React11.useCallback(() => {

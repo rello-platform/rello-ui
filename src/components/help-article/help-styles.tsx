@@ -257,6 +257,7 @@ export const HELP_VIDEO_STRIP_CSS = `
 .rha-vbar[popover]{position:fixed;inset:auto 0 0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;overflow:visible}
 @media (min-width: 1000px){.rha-vstage[data-full] .rha-vcap{font-size:30px}}
 @media (orientation: landscape){.rha-vstage[data-full] .rha-vbar{flex-wrap:nowrap}.rha-vstage[data-full] .rha-vcap{flex:1 1 0}}
+@media (orientation: landscape) and (max-height: 480px){.rha-vstage[data-full] .rha-vbar{padding-top:8px;padding-bottom:8px}.rha-vstage[data-full] .rha-vcap{min-height:2.7em;font-size:16px}}
 `;
 
 const HelpStyleContext = React.createContext(false);
