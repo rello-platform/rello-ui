@@ -14,12 +14,14 @@ import {
   type HelpVideoChapter,
   type VideoSlotCopy,
 } from "../../lib/help-article";
-import { HELP_VIDEO_PLAYER_CSS, HelpStyles } from "../help-article/help-styles";
+import { HELP_VIDEO_PLAYER_CSS, HELP_VIDEO_STRIP_CSS, HelpStyles } from "../help-article/help-styles";
 import { PlayIcon } from "../help-article/help-icons";
 import { HelpBlocks, numberHelpSteps } from "../help-article/help-blocks";
 import { HELP_ARTICLE_DEFAULT_COPY } from "../../lib/help-article";
 import { cn } from "../../lib/cn";
 import { useCaptionFile } from "./use-caption-file";
+import { useCaptionStrip, useIsoLayoutEffect } from "./use-caption-strip";
+import { useFullScreen } from "./use-full-screen";
 
 /*
  * VideoSlot (v2.65.0, HELP PAGES P-6; platform spec §4.5; v2.69.0 running time, chapters and anchor, R-111 point 4).
@@ -38,6 +40,11 @@ import { useCaptionFile } from "./use-caption-file";
  *     logged once. An empty or missing list is allowed and silent.
  *     The page reads a caption file from another site itself and hands it to the track (use-caption-file.ts); the <video>
  *     has no `crossorigin`, and it plays whatever happens to the captions.
+ *     The captions stand in a strip under the film, never on the picture (v3.1.0, use-caption-strip.ts), with a button
+ *     that turns them off and on and, where the browser can do it, one that puts film and strip in full screen together
+ *     (use-full-screen.ts). The server writes the strip, so nothing moves when the script starts; the buttons show once
+ *     they work. When it is known that no captions come, the strip goes and the film is as it is without one. Before the
+ *     script runs, or with none, the browser draws the captions itself.
  *   - `null` → nothing.
  * The bubble's panel view of an article does not draw the slot, so a page holding the full article and the bubble has
  * one id="video".
@@ -67,6 +74,27 @@ function chapterFromHash(hash: string, chapters: readonly HelpVideoChapter[]): H
   return chapters.find((c) => helpVideoChapterAnchorId(c.id) === h) ?? "slot";
 }
 
+interface StripButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  film: React.RefObject<HTMLVideoElement | null>;
+  buttonRef?: React.RefObject<HTMLButtonElement | null>;
+}
+
+/** A button of the strip. When it goes away while it has the focus, the focus goes to the film, not to the top of the page. */
+function StripButton({ film, buttonRef, ...rest }: StripButtonProps) {
+  const own = React.useRef<HTMLButtonElement>(null);
+  const ref = buttonRef ?? own;
+  useIsoLayoutEffect(() => {
+    const button = ref.current;
+    return () => {
+      if (document.activeElement === button) film.current?.focus({ preventScroll: true });
+    };
+  }, [film, ref]);
+  return <button ref={ref} type="button" className="rha-vbtn" {...rest} />;
+}
+
+/** Each caption on a line of its own; a line break inside one stays a line break. */
+const captionLines = (lines: readonly string[]) => lines.map((line, i) => <span key={i}>{line}</span>);
+
 export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotProps) {
   const copy = resolveHelpCopy(VIDEO_SLOT_DEFAULT_COPY, copyIn);
   const ready = video && typeof video === "object" && video.status === "ready" ? video : null;
@@ -86,9 +114,18 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
   const durationValue = duration.status === "invalid" ? duration.value : undefined;
   const chapterProblem = chapterRead.status === "invalid" ? chapterRead.reason : null;
 
-  const captionTrack = useCaptionFile(shown ? captions : null, title);
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const rootRef = React.useRef<HTMLElement>(null);
+  const stageRef = React.useRef<HTMLDivElement>(null);
+  const stripRef = React.useRef<HTMLDivElement>(null);
+  const fullButtonRef = React.useRef<HTMLButtonElement>(null);
+  const parts = React.useMemo(() => ({ stage: stageRef, video: videoRef, strip: stripRef, button: fullButtonRef }), []);
+  const captionFile = useCaptionFile(shown ? captions : null, title);
+  const full = useFullScreen(parts, shown);
+  const strip = useCaptionStrip(videoRef, captionFile.track, full.filmAlone);
+  const noCaptions = captionFile.state === "failed" || (captionFile.state === "given" && strip.empty);
+  /* In full screen the strip stays until the reader leaves: it has the button that does. */
+  const hasStrip = !noCaptions || full.withStrip !== null;
   /* A start asked for before the video has loaded: applied again once it has (the video has preload="none"). */
   const pendingStart = React.useRef<number | null>(null);
   /* The chapters are links until this runs (server render, no script); then they are buttons. */
@@ -220,9 +257,48 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
           </time>
         </p>
       ) : null}
-      <video ref={videoRef} controls preload="none" src={src!} poster={poster ?? undefined} aria-label={copy.videoLabel(title)}>
-        <track key={captionTrack.key} kind="captions" src={captionTrack.src} srcLang="en" label={copy.captionsLabel} default />
-      </video>
+      <style data-rello-help-strip-css="">{HELP_VIDEO_STRIP_CSS}</style>
+      <noscript>
+        <style>{".rha-vbar{display:none}"}</style>
+      </noscript>
+      <div ref={stageRef} className="rha-vstage" data-strip={hasStrip ? "" : undefined} data-full={full.withStrip ?? undefined}>
+        <video
+          ref={videoRef}
+          controls
+          controlsList={hasStrip && full.can ? "nofullscreen" : undefined}
+          playsInline
+          preload="none"
+          src={src!}
+          poster={poster ?? undefined}
+          aria-label={copy.videoLabel(title)}
+        >
+          <track key={captionFile.track.key} kind="captions" src={captionFile.track.src} srcLang="en" label={copy.captionsLabel} default={strip.on} />
+        </video>
+        {hasStrip ? (
+          <div ref={stripRef} className="rha-vbar">
+            <div className="rha-vcap">
+              <p className="rha-vcap-now">{captionLines(strip.on ? strip.due : [])}</p>
+              {strip.groups.map((lines, i) => (
+                <p key={i} className="rha-vcap-room" aria-hidden="true">
+                  {captionLines(lines)}
+                </p>
+              ))}
+            </div>
+            {full.withStrip === "film-and-strip" ? null : (
+              <div className="rha-vbtns" style={enhanced ? undefined : { visibility: "hidden" }}>
+                <StripButton film={videoRef} aria-pressed={strip.on} onClick={strip.toggle}>
+                  {strip.on ? copy.captionsOn : copy.captionsOff}
+                </StripButton>
+                {full.can || !enhanced ? (
+                  <StripButton film={videoRef} buttonRef={fullButtonRef} onClick={full.toggle}>
+                    {full.withStrip ? copy.exitFullScreen : copy.fullScreen}
+                  </StripButton>
+                ) : null}
+              </div>
+            )}
+          </div>
+        ) : null}
+      </div>
       {listed ? (
         <nav className="rha-vchaps" aria-labelledby={`${uid}-chapters`}>
           <p className="rha-vchaps-h" id={`${uid}-chapters`}>

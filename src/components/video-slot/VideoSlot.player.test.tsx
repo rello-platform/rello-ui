@@ -184,10 +184,16 @@ describe("the chapters", () => {
     ["not a list", "open-signature"],
   ])("%s → the chapter list is dropped, the video and its time stay, logged once (invalid, not empty)", (_name, chapters) => {
     const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: true });
+    Object.defineProperty(Element.prototype, "requestFullscreen", { configurable: true, value: () => Promise.resolve() });
     const { container, rerender } = render(<Slot video={{ ...FULL, chapters }} title={TITLE} />);
     rerender(<Slot video={{ ...FULL, chapters }} title={TITLE} />);
+    delete (document as unknown as Record<string, unknown>).fullscreenEnabled;
+    delete (Element.prototype as unknown as Record<string, unknown>).requestFullscreen;
     expect(container.querySelector("nav")).toBeNull();
-    expect(container.querySelectorAll("button")).toHaveLength(0);
+    expect(container.querySelectorAll(".rha-vchap")).toHaveLength(0);
+    // Nothing on the slot can be pressed but the strip's own two (HA-2310).
+    expect([...container.querySelectorAll("button, a, [role=button], [role=link]")].map((b) => b.textContent)).toEqual(["Captions on", "Full screen"]);
     expect(videoOf(container)).not.toBeNull();
     expect(container.querySelector(".rha-vhead time")).toHaveTextContent("2:41");
     const logs = err.mock.calls.filter((c) => String(c[0]).includes("chapters break the contract"));

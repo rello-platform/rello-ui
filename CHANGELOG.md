@@ -5,6 +5,31 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v3.1.0 — 2026-12-29
+
+**`VideoSlot` draws the captions in a strip under the film** (HELP PAGES 576), so the words never lie on what the film is showing. A dark strip with large text and two buttons, "Captions on" and "Full screen".
+
+- **Captions are on by default**, from the same `<track>`. The strip is in the server's HTML and has its height from the start: room for a caption of 113 characters at every width, and for a longer one as soon as the file is in. Nothing on the page moves when a caption comes or goes.
+- **Off and on** by the strip's button (44 px, `aria-pressed`, its state in words) or the browser's own captions menu. Both turn the same switch.
+  - While the file loads, the strip is there and empty, and its button works. Chrome's own menu reads "Off" for that moment, so to turn captions off then, use the strip's button. Turned off while the file loads and on again later, by either, the captions are in the strip like any others.
+  - Another captions address gets a `<track>` of its own.
+- **Full screen takes the strip along.**
+  - Our button puts film and strip in full screen together. Escape leaves, and the focus is back on the button.
+  - On a phone that can, it also turns the screen sideways for a film that is wider than high, and lets go on the way out. The captions are 16 px there, so that the film has most of the height.
+  - In Chrome and Edge it takes the place of the browser's own button, which is switched off (`controlslist="nofullscreen"`) while there is a strip.
+  - When the browser refuses our full screen, our button goes and the browser's own is there again.
+  - In Safari and Firefox the film's own button stays. It brings the strip too: at the foot of the screen, with the film above it and without the two buttons.
+  - Where the film plays in a phone's own player, or the browser has no popovers, the captions there are the browser's own.
+- **The film plays in the page on an iPhone** (`playsinline`), with the strip under it.
+- **No captions to come** (no file, a file that fails, a file with none in it): the strip goes, and the film and its own buttons are as they are without one. In full screen it stays until the reader leaves, because it has the button that does.
+- **Focus:** when a button of the strip goes away while it has the focus, the focus goes to the film.
+- **Before the page's script runs, or without it,** the browser draws the captions itself, if it can load the file from its address. A file on another site needs the script in browsers that refuse such a `<track>`, as in v3.0.1.
+- **Screen readers:** the caption is plain text in the page, not a live region.
+- **`VideoSlotCopy` gains** `captionsOn`, `captionsOff`, `fullScreen` and `exitFullScreen`, each with a default and overridable like the rest. They are optional, so a whole copy object from before still fits; `VIDEO_SLOT_DEFAULT_COPY` has all of them.
+- **New optional CSS custom properties**, each with a fallback: `--help-strip-bg`, `--help-strip-text`, `--help-strip-border`, `--help-strip-hover`.
+
+No prop or export changes. Chapters, `#video`, the running time, the poster, the transcript and the reading of the caption file are as in v3.0.1, and the page never starts a film by itself.
+
 ## v3.0.1 — 2026-12-27
 
 **`VideoSlot` reads a caption file from another site itself** (HELP PAGES 540). A browser may refuse a `<track>` from another site unless its `<video>` is marked `crossorigin`, and a film marked so needs the header on its own answer too. The page now fetches the `.vtt` (no credentials) and gives the track an object URL. The `<video>` has no `crossorigin`, and it plays whatever happens to the captions.

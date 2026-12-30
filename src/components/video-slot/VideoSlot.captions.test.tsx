@@ -253,11 +253,24 @@ describe("leaving, and another address", () => {
     expect(live.size).toBe(0);
     const set = vi.spyOn(Element.prototype, "setAttribute");
     rerender(slot(FILE));
-    const given = set.mock.calls.filter(([name]) => name === "src").map(([, value]) => value);
-    expect(given).toContain(FILE); // the first render of an address, as on the server
-    expect(given).not.toContain("blob:page/1");
     await settle(() => last().answer(new Response(VTT)));
     expect(track(container)).toHaveAttribute("src", "blob:page/2");
+    // v3.1.0: a track gets nothing but the address of what was read, once.
+    expect(set.mock.calls.filter(([name]) => name === "src").map(([, value]) => value)).toEqual(["blob:page/2"]);
+  });
+
+  it("the track the server wrote stays while its file is read, and when that fails: WebKit's film may be waiting for it", async () => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = renderToString(slot());
+    const written = track(container);
+    let root!: ReturnType<typeof hydrateRoot>;
+    await settle(() => void (root = hydrateRoot(container, slot())));
+    expect(track(container)).toBe(written);
+    expect(written.hasAttribute("src")).toBe(false);
+    await settle(() => last().answer(new Response("", { status: 404 })));
+    expect(track(container)).toBe(written);
+    await settle(() => root.unmount());
+    container.remove();
   });
 
   it("React's double run of effects: the first read is aborted, and leaving leaves no object URL", async () => {
