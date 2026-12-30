@@ -187,7 +187,7 @@ describe("the chapters", () => {
     const { container, rerender } = render(<Slot video={{ ...FULL, chapters }} title={TITLE} />);
     rerender(<Slot video={{ ...FULL, chapters }} title={TITLE} />);
     expect(container.querySelector("nav")).toBeNull();
-    expect(container.querySelectorAll("button")).toHaveLength(0);
+    expect(container.querySelectorAll(".rha-vchap")).toHaveLength(0);
     expect(videoOf(container)).not.toBeNull();
     expect(container.querySelector(".rha-vhead time")).toHaveTextContent("2:41");
     const logs = err.mock.calls.filter((c) => String(c[0]).includes("chapters break the contract"));

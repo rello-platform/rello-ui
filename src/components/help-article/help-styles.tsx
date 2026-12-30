@@ -222,6 +222,43 @@ export const HELP_VIDEO_PLAYER_CSS = `
 .rha-vchap-t{flex:none;min-width:3.5em;font-variant-numeric:tabular-nums;font-weight:700;color:${BRAND}}
 `;
 
+/*
+ * The strip under a ready video, with the caption that is due and its two buttons (v3.1.0). A dark strip in light and
+ * dark alike, as a part of the player; an app may set --help-strip-*. The reserve (min-height, in lines) holds 113
+ * characters at every width, so the strip has its height before the caption file is in; a file with a longer caption
+ * makes it as tall as that one needs (.rha-vcap-room, laid out in the same cell and never seen). Sizes follow the
+ * player's own width.
+ */
+const STRIP_BG = "var(--help-strip-bg, #111827)";
+const STRIP_TEXT = "var(--help-strip-text, #FFFFFF)";
+export const HELP_VIDEO_STRIP_CSS = `
+.rha-vstage{container:rha-v/inline-size}
+.rha-vstage[data-strip] video{border-radius:12px 12px 0 0}
+.rha-vbar{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border-radius:0 0 12px 12px;background:${STRIP_BG};color:${STRIP_TEXT}}
+.rha-vcap{flex:1 1 100%;min-width:0;display:grid;align-items:center;min-height:6.75em;font-size:18px;line-height:1.35;text-align:left}
+.rha-vstage .rha-vcap p{grid-area:1/1;min-width:0;margin:0;overflow-wrap:anywhere}
+.rha-vcap .rha-vcap-room{visibility:hidden}
+.rha-vcap span{display:block;white-space:pre-line}
+.rha-vbtns{flex:none;display:flex;flex-wrap:wrap;gap:10px}
+.rha-vbtn{min-height:44px;min-width:44px;margin:0;padding:0 14px;border:1px solid var(--help-strip-border, #6B7280);border-radius:8px;background:transparent;color:${STRIP_TEXT};font:inherit;font-size:14px;line-height:1.2;white-space:nowrap;cursor:pointer}
+.rha-vbtn:hover{background:var(--help-strip-hover, #1F2937)}
+.rha-vstage .rha-vbtn:focus-visible{outline:2px solid ${STRIP_TEXT};outline-offset:2px}
+@container rha-v (min-width: 340px){.rha-vcap{min-height:5.4em}}
+@container rha-v (min-width: 480px){.rha-vbar{padding:10px 16px}.rha-vcap{min-height:4.05em}}
+@container rha-v (min-width: 700px){.rha-vbar{flex-wrap:nowrap}.rha-vcap{flex:1 1 0;font-size:20px}}
+@container rha-v (min-width: 900px){.rha-vcap{font-size:22px}}
+@container rha-v (min-width: 1000px){.rha-vcap{min-height:2.7em}}
+.rha-vstage[data-full] .rha-vbar{border-radius:0}
+.rha-vstage[data-full] video{border-radius:0;background:${STRIP_BG};object-fit:contain}
+.rha-vstage[data-full] video:focus-visible{outline-offset:-2px}
+.rha-vstage[data-full="stage"]{display:flex;flex-direction:column;background:${STRIP_BG}}
+.rha-vstage[data-full="stage"] video{flex:1 1 0;min-height:0}
+.rha-vstage[data-full="stage"] .rha-vbar{flex:none}
+.rha-vbar[popover]{position:fixed;inset:auto 0 0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;overflow:visible}
+@media (min-width: 1000px){.rha-vstage[data-full] .rha-vcap{font-size:30px}}
+@media (orientation: landscape){.rha-vstage[data-full] .rha-vbar{flex-wrap:nowrap}.rha-vstage[data-full] .rha-vcap{flex:1 1 0}}
+`;
+
 const HelpStyleContext = React.createContext(false);
 
 /** Prints the help stylesheet unless an enclosing HelpArticle already did. */

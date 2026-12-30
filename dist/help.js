@@ -1,7 +1,7 @@
 "use client";
 
 // src/components/help-article/HelpArticle.tsx
-import * as React12 from "react";
+import * as React14 from "react";
 
 // src/lib/help-article.ts
 function helpOrList(names) {
@@ -11,9 +11,9 @@ function helpAndList(names) {
   return joinList(names, "and");
 }
 function joinList(names, word) {
-  const list = names.filter((n) => typeof n === "string" && n.trim() !== "");
-  if (list.length <= 1) return list[0] ?? "";
-  return `${list.slice(0, -1).join(", ")} ${word} ${list[list.length - 1]}`;
+  const list2 = names.filter((n) => typeof n === "string" && n.trim() !== "");
+  if (list2.length <= 1) return list2[0] ?? "";
+  return `${list2.slice(0, -1).join(", ")} ${word} ${list2[list2.length - 1]}`;
 }
 var QUICK_ANSWER_DEFAULT_COPY = {
   heading: "Quick answer",
@@ -37,6 +37,10 @@ var VIDEO_SLOT_DEFAULT_COPY = {
   comingSoonBody: "A short walk-through of these steps, with captions and a written transcript.",
   videoLabel: (title) => `Video: ${title}`,
   captionsLabel: "Captions",
+  captionsOn: "Captions on",
+  captionsOff: "Captions off",
+  fullScreen: "Full screen",
+  exitFullScreen: "Exit full screen",
   transcript: "Read the transcript",
   readyTitle: "Video walk-through",
   runningTimeLabel: (seconds) => `Running time: ${helpSpokenDuration(seconds)}`,
@@ -131,8 +135,8 @@ function readHelpPlans(articlePlans, userPlanKeys, allPlans) {
   };
 }
 function namesFor(keys, allPlans, fallback) {
-  const list = (Array.isArray(allPlans) ? allPlans : fallback).filter(isPlan);
-  const byKey = new Map(list.map((p) => [p.key, p.name.trim()]));
+  const list2 = (Array.isArray(allPlans) ? allPlans : fallback).filter(isPlan);
+  const byKey = new Map(list2.map((p) => [p.key, p.name.trim()]));
   const names = [];
   for (const k of keys) {
     const n = byKey.get(k);
@@ -682,6 +686,35 @@ var HELP_VIDEO_PLAYER_CSS = `
 .rha-vchap:focus-visible,.rha-video-ready video:focus-visible{${RING}}
 .rha-vchap-t{flex:none;min-width:3.5em;font-variant-numeric:tabular-nums;font-weight:700;color:${BRAND}}
 `;
+var STRIP_BG = "var(--help-strip-bg, #111827)";
+var STRIP_TEXT = "var(--help-strip-text, #FFFFFF)";
+var HELP_VIDEO_STRIP_CSS = `
+.rha-vstage{container:rha-v/inline-size}
+.rha-vstage[data-strip] video{border-radius:12px 12px 0 0}
+.rha-vbar{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border-radius:0 0 12px 12px;background:${STRIP_BG};color:${STRIP_TEXT}}
+.rha-vcap{flex:1 1 100%;min-width:0;display:grid;align-items:center;min-height:6.75em;font-size:18px;line-height:1.35;text-align:left}
+.rha-vstage .rha-vcap p{grid-area:1/1;min-width:0;margin:0;overflow-wrap:anywhere}
+.rha-vcap .rha-vcap-room{visibility:hidden}
+.rha-vcap span{display:block;white-space:pre-line}
+.rha-vbtns{flex:none;display:flex;flex-wrap:wrap;gap:10px}
+.rha-vbtn{min-height:44px;min-width:44px;margin:0;padding:0 14px;border:1px solid var(--help-strip-border, #6B7280);border-radius:8px;background:transparent;color:${STRIP_TEXT};font:inherit;font-size:14px;line-height:1.2;white-space:nowrap;cursor:pointer}
+.rha-vbtn:hover{background:var(--help-strip-hover, #1F2937)}
+.rha-vstage .rha-vbtn:focus-visible{outline:2px solid ${STRIP_TEXT};outline-offset:2px}
+@container rha-v (min-width: 340px){.rha-vcap{min-height:5.4em}}
+@container rha-v (min-width: 480px){.rha-vbar{padding:10px 16px}.rha-vcap{min-height:4.05em}}
+@container rha-v (min-width: 700px){.rha-vbar{flex-wrap:nowrap}.rha-vcap{flex:1 1 0;font-size:20px}}
+@container rha-v (min-width: 900px){.rha-vcap{font-size:22px}}
+@container rha-v (min-width: 1000px){.rha-vcap{min-height:2.7em}}
+.rha-vstage[data-full] .rha-vbar{border-radius:0}
+.rha-vstage[data-full] video{border-radius:0;background:${STRIP_BG};object-fit:contain}
+.rha-vstage[data-full] video:focus-visible{outline-offset:-2px}
+.rha-vstage[data-full="stage"]{display:flex;flex-direction:column;background:${STRIP_BG}}
+.rha-vstage[data-full="stage"] video{flex:1 1 0;min-height:0}
+.rha-vstage[data-full="stage"] .rha-vbar{flex:none}
+.rha-vbar[popover]{position:fixed;inset:auto 0 0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;overflow:visible}
+@media (min-width: 1000px){.rha-vstage[data-full] .rha-vcap{font-size:30px}}
+@media (orientation: landscape){.rha-vstage[data-full] .rha-vbar{flex-wrap:nowrap}.rha-vstage[data-full] .rha-vcap{flex:1 1 0}}
+`;
 var HelpStyleContext = React2.createContext(false);
 function HelpStyles() {
   const inside = React2.useContext(HelpStyleContext);
@@ -999,7 +1032,7 @@ function QuickAnswer({ article, copy: copyIn, headingLevel = 2, className }) {
 }
 
 // src/components/video-slot/VideoSlot.tsx
-import * as React10 from "react";
+import * as React12 from "react";
 
 // src/components/help-article/help-blocks.tsx
 import * as React8 from "react";
@@ -1136,8 +1169,8 @@ function StepScreenshot({ image, stepNumber, onOpen, title, imageId, copy: copyI
 import { Fragment as Fragment6, jsx as jsx11, jsxs as jsxs9 } from "react/jsx-runtime";
 function numberHelpSteps(blocks) {
   const out = /* @__PURE__ */ new Map();
-  const walk = (list) => {
-    for (const b of list) {
+  const walk = (list2) => {
+    for (const b of list2) {
       if (!b || typeof b !== "object") continue;
       if (b.t === "steps" && Array.isArray(b.items)) {
         for (const st of b.items) if (st && typeof st.title === "string" && !out.has(st)) out.set(st, out.size + 1);
@@ -1311,7 +1344,11 @@ function useCaptionFile(address, title) {
     titleRef.current = title;
   }, [title]);
   React9.useEffect(() => {
-    if (address === null || isOwnSite(address)) return;
+    if (address === null) return;
+    if (isOwnSite(address)) {
+      setRead({ address, track: { key: FIRST_TRACK, src: address }, state: "given" });
+      return;
+    }
     const abort = new AbortController();
     let objectUrl = null;
     let over = false;
@@ -1320,19 +1357,20 @@ function useCaptionFile(address, title) {
       over = true;
       clearTimeout(limit);
       console.error("[rello-ui.video-slot] the caption file could not be read", { title: titleRef.current, captions: address, reason });
-      if (reason instanceof TypeError) setRead({ address, track: { key: "own-load", src: address } });
+      const ownLoad = reason instanceof TypeError;
+      setRead({ address, track: ownLoad ? { key: "own-load", src: address } : { key: FIRST_TRACK, src: void 0 }, state: ownLoad ? "given" : "failed" });
     };
     const limit = setTimeout(() => {
       fail(`no whole file after ${CAPTION_READ_LIMIT_MS / 1e3} seconds`);
       abort.abort();
     }, CAPTION_READ_LIMIT_MS);
-    setRead({ address, track: { key: FIRST_TRACK, src: void 0 } });
+    setRead({ address, track: { key: FIRST_TRACK, src: void 0 }, state: "reading" });
     readCaptionFile(address, abort.signal).then((file) => {
       if (over) return;
       objectUrl = URL.createObjectURL(file);
       over = true;
       clearTimeout(limit);
-      setRead({ address, track: { key: objectUrl, src: objectUrl } });
+      setRead({ address, track: { key: objectUrl, src: objectUrl }, state: "given" });
     }).catch(fail);
     return () => {
       over = true;
@@ -1342,7 +1380,186 @@ function useCaptionFile(address, title) {
       setRead(null);
     };
   }, [address]);
-  return read !== null && read.address === address ? read.track : { key: FIRST_TRACK, src: address ?? void 0 };
+  return read !== null && read.address === address ? read : { track: { key: FIRST_TRACK, src: address ?? void 0 }, state: "reading" };
+}
+
+// src/components/video-slot/use-caption-strip.ts
+import * as React10 from "react";
+var useIsoLayoutEffect = typeof window !== "undefined" ? React10.useLayoutEffect : React10.useEffect;
+var NO_LINES = [];
+var list = (cues) => Array.from(cues ?? []);
+var same = (a, b) => a.length === b.length && a.every((line, i) => line === b[i]);
+var wordsOf = (cue) => (cue.getCueAsHTML().textContent ?? "").trim();
+function useCaptionStrip(videoRef, file, filmAlone) {
+  const [on, setOn] = React10.useState(true);
+  const [due, setDue] = React10.useState(NO_LINES);
+  const [groups, setGroups] = React10.useState([]);
+  const [empty, setEmpty] = React10.useState(false);
+  const onRef = React10.useRef(true);
+  const aloneRef = React10.useRef(filmAlone);
+  const track = React10.useRef(null);
+  const turn = React10.useCallback((next) => {
+    onRef.current = next;
+    setOn(next);
+    track.current?.setMode();
+  }, []);
+  const { key, src } = file;
+  useIsoLayoutEffect(() => {
+    const video = videoRef.current;
+    const element = video?.querySelector("track");
+    const text = element?.track;
+    if (!video || !element || !text) return;
+    const kept = /* @__PURE__ */ new Map();
+    let loaded = false;
+    const show = () => {
+      const lines = list(text.activeCues).flatMap((cue) => kept.get(cue)?.words || []);
+      setDue((was) => same(was, lines) ? was : lines);
+    };
+    const setMode = () => {
+      const mode = !onRef.current ? "disabled" : loaded ? "showing" : "hidden";
+      if (text.mode !== mode) text.mode = mode;
+      show();
+    };
+    const setWords = () => kept.forEach(({ raw }, cue) => void (cue.text = aloneRef.current ? raw : ""));
+    const onLoad = () => {
+      const cues = list(text.cues);
+      for (const cue of cues) if (!kept.has(cue)) kept.set(cue, { raw: cue.text, words: wordsOf(cue) });
+      loaded = true;
+      setWords();
+      setMode();
+      const at = (t) => cues.filter((c) => c.startTime <= t && t < c.endTime).flatMap((c) => kept.get(c)?.words || []);
+      const all = new Map(cues.map((cue) => at(cue.startTime)).map((lines) => [JSON.stringify(lines), lines]));
+      all.delete("[]");
+      setGroups([...all.values()]);
+      setEmpty(all.size === 0);
+    };
+    const onError = () => setEmpty(true);
+    const onChange = () => {
+      if (text.mode !== "hidden") turn(text.mode === "showing");
+    };
+    track.current = { setMode, setWords };
+    if (element.readyState === 2) onLoad();
+    else if (element.readyState === 3) onError();
+    else setMode();
+    element.addEventListener("load", onLoad);
+    element.addEventListener("error", onError);
+    text.addEventListener("cuechange", show);
+    video.textTracks.addEventListener("change", onChange);
+    return () => {
+      element.removeEventListener("load", onLoad);
+      element.removeEventListener("error", onError);
+      text.removeEventListener("cuechange", show);
+      video.textTracks.removeEventListener("change", onChange);
+      track.current = null;
+      kept.forEach(({ raw }, cue) => void (cue.text = raw));
+      setDue(NO_LINES);
+      setGroups([]);
+      setEmpty(false);
+    };
+  }, [videoRef, key, src, turn]);
+  useIsoLayoutEffect(() => {
+    aloneRef.current = filmAlone;
+    track.current?.setWords();
+  }, [filmAlone]);
+  return { on, toggle: React10.useCallback(() => turn(!onRef.current), [turn]), due, groups, empty };
+}
+
+// src/components/video-slot/use-full-screen.ts
+import * as React11 from "react";
+var page = () => document;
+var inFullScreen = () => page().fullscreenElement ?? page().webkitFullscreenElement ?? null;
+function canFill(el) {
+  if (!(page().fullscreenEnabled ?? page().webkitFullscreenEnabled)) return false;
+  return typeof (el.requestFullscreen ?? el.webkitRequestFullscreen) === "function";
+}
+function refused(what, err) {
+  console.error("[rello-ui.video-slot] the browser refused a full-screen change", { what, err });
+}
+function enter(el) {
+  try {
+    if (el.requestFullscreen) el.requestFullscreen().catch((err) => refused("enter", err));
+    else el.webkitRequestFullscreen?.();
+  } catch (err) {
+    refused("enter", err);
+  }
+}
+function leave() {
+  try {
+    if (page().exitFullscreen) page().exitFullscreen().catch((err) => refused("leave", err));
+    else page().webkitExitFullscreen?.();
+  } catch (err) {
+    refused("leave", err);
+  }
+}
+function useFullScreen(parts, shown) {
+  const [can, setCan] = React11.useState(false);
+  const [full, setFull] = React11.useState("no");
+  React11.useEffect(() => {
+    const stage = parts.stage.current;
+    const video = parts.video.current;
+    if (!shown || !stage || !video) return;
+    setCan(canFill(stage));
+    let now = "no";
+    let putBack = null;
+    const set = (next) => {
+      now = next;
+      setFull(next);
+    };
+    const stripToFilm = () => {
+      const strip = parts.strip.current;
+      if (!strip || typeof strip.showPopover !== "function") return false;
+      const room = () => void (video.style.paddingBottom = `${strip.offsetHeight}px`);
+      const size = new ResizeObserver(room);
+      putBack = () => {
+        size.disconnect();
+        video.style.paddingBottom = "";
+        strip.removeAttribute("popover");
+      };
+      strip.setAttribute("popover", "manual");
+      strip.showPopover();
+      room();
+      size.observe(strip);
+      return true;
+    };
+    const onChange = () => {
+      const el = inFullScreen();
+      const was = now;
+      putBack?.();
+      putBack = null;
+      if (el === video && was === "stage" || el === stage && was === "leaving") {
+        set("leaving");
+        leave();
+      } else if (el === stage) set("stage");
+      else if (el === video) set(stripToFilm() ? "film-and-strip" : "film");
+      else {
+        set("no");
+        if (was === "stage" || was === "leaving") parts.button.current?.focus();
+      }
+    };
+    const onOwnPlayer = () => {
+      if (now === "no") set("film");
+    };
+    const onOwnPlayerOver = () => {
+      if (now === "film") set("no");
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    document.addEventListener("webkitfullscreenchange", onChange);
+    video.addEventListener("webkitbeginfullscreen", onOwnPlayer);
+    video.addEventListener("webkitendfullscreen", onOwnPlayerOver);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      document.removeEventListener("webkitfullscreenchange", onChange);
+      video.removeEventListener("webkitbeginfullscreen", onOwnPlayer);
+      video.removeEventListener("webkitendfullscreen", onOwnPlayerOver);
+      putBack?.();
+      setFull("no");
+    };
+  }, [parts, shown]);
+  const toggle = React11.useCallback(() => {
+    if (inFullScreen()) leave();
+    else if (parts.stage.current) enter(parts.stage.current);
+  }, [parts]);
+  return { can, withStrip: full === "stage" || full === "film-and-strip" ? full : null, filmAlone: full === "film", toggle };
 }
 
 // src/components/video-slot/VideoSlot.tsx
@@ -1358,6 +1575,7 @@ function chapterFromHash(hash, chapters) {
   if (!h.startsWith(`${HELP_VIDEO_ANCHOR_ID}-`)) return null;
   return chapters.find((c) => helpVideoChapterAnchorId(c.id) === h) ?? "slot";
 }
+var captionLines = (lines) => lines.map((line, i) => /* @__PURE__ */ jsx12("span", { children: line }, i));
 function VideoSlot({ video, title, copy: copyIn, className }) {
   const copy = resolveHelpCopy(VIDEO_SLOT_DEFAULT_COPY, copyIn);
   const ready = video && typeof video === "object" && video.status === "ready" ? video : null;
@@ -1370,22 +1588,30 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
   const duration = readHelpVideoDuration(ready ? ready.durationSeconds : void 0);
   const chapterRead = readHelpVideoChapters(ready ? ready.chapters : void 0, duration.status === "ok" ? duration.seconds : null);
   const chaptersKey = chapterRead.status === "ok" ? JSON.stringify(chapterRead.chapters) : "";
-  const chapters = React10.useMemo(() => chaptersKey ? JSON.parse(chaptersKey) : [], [chaptersKey]);
+  const chapters = React12.useMemo(() => chaptersKey ? JSON.parse(chaptersKey) : [], [chaptersKey]);
   const durationStatus = duration.status;
   const durationValue = duration.status === "invalid" ? duration.value : void 0;
   const chapterProblem = chapterRead.status === "invalid" ? chapterRead.reason : null;
-  const captionTrack = useCaptionFile(shown ? captions : null, title);
-  const videoRef = React10.useRef(null);
-  const rootRef = React10.useRef(null);
-  const pendingStart = React10.useRef(null);
-  const [enhanced, setEnhanced] = React10.useState(false);
-  const logged = React10.useRef(/* @__PURE__ */ new Set());
-  const uid = React10.useId();
-  React10.useEffect(() => {
+  const videoRef = React12.useRef(null);
+  const rootRef = React12.useRef(null);
+  const stageRef = React12.useRef(null);
+  const stripRef = React12.useRef(null);
+  const fullButtonRef = React12.useRef(null);
+  const parts = React12.useMemo(() => ({ stage: stageRef, video: videoRef, strip: stripRef, button: fullButtonRef }), []);
+  const captionFile = useCaptionFile(shown ? captions : null, title);
+  const full = useFullScreen(parts, shown);
+  const strip = useCaptionStrip(videoRef, captionFile.track, full.filmAlone);
+  const noCaptions = captionFile.state === "failed" || captionFile.state === "given" && strip.empty;
+  const hasStrip = !noCaptions || full.withStrip !== null;
+  const pendingStart = React12.useRef(null);
+  const [enhanced, setEnhanced] = React12.useState(false);
+  const logged = React12.useRef(/* @__PURE__ */ new Set());
+  const uid = React12.useId();
+  React12.useEffect(() => {
     if (broken) console.error("[rello-ui.video-slot] video or captions address not allowed; no video shown", { title });
     if (unknown) console.error("[rello-ui.video-slot] unknown video status; no video shown", { title, status: video.status });
   }, [broken, unknown, title, video]);
-  React10.useEffect(() => {
+  React12.useEffect(() => {
     if (!shown) return;
     const once = (key, log) => {
       if (logged.current.has(key)) return;
@@ -1400,10 +1626,10 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
     if (chapterProblem !== null)
       once(`c:${title}:${chapterProblem}`, () => console.error("[rello-ui.video-slot] chapters break the contract; chapter list dropped, video kept", { title, reason: chapterProblem }));
   }, [shown, durationStatus, durationValue, chapterProblem, title]);
-  React10.useEffect(() => {
+  React12.useEffect(() => {
     setEnhanced(true);
   }, []);
-  const seekTo = React10.useCallback((start, focus) => {
+  const seekTo = React12.useCallback((start, focus) => {
     const v = videoRef.current;
     if (!v) return;
     try {
@@ -1414,7 +1640,7 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
     pendingStart.current = v.readyState >= 1 ? null : start;
     if (focus) v.focus();
   }, []);
-  React10.useEffect(() => {
+  React12.useEffect(() => {
     const v = videoRef.current;
     if (!shown || !v) return;
     const onMeta = () => {
@@ -1431,7 +1657,7 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
     v.addEventListener("loadedmetadata", onMeta);
     return () => v.removeEventListener("loadedmetadata", onMeta);
   }, [shown]);
-  React10.useEffect(() => {
+  React12.useEffect(() => {
     if (!shown || typeof window === "undefined") return;
     let frame = 0;
     const scrollToVideo = () => {
@@ -1484,7 +1710,34 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
         /* @__PURE__ */ jsx12("span", { className: "rha-sr", children: copy.runningTimeLabel(timed.seconds) })
       ] })
     ] }) : null,
-    /* @__PURE__ */ jsx12("video", { ref: videoRef, controls: true, preload: "none", src, poster: poster ?? void 0, "aria-label": copy.videoLabel(title), children: /* @__PURE__ */ jsx12("track", { kind: "captions", src: captionTrack.src, srcLang: "en", label: copy.captionsLabel, default: true }, captionTrack.key) }),
+    /* @__PURE__ */ jsx12("style", { "data-rello-help-strip-css": "", children: HELP_VIDEO_STRIP_CSS }),
+    /* @__PURE__ */ jsx12("noscript", { children: /* @__PURE__ */ jsx12("style", { children: ".rha-vbar{display:none}" }) }),
+    /* @__PURE__ */ jsxs10("div", { ref: stageRef, className: "rha-vstage", "data-strip": hasStrip ? "" : void 0, "data-full": full.withStrip ?? void 0, children: [
+      /* @__PURE__ */ jsx12(
+        "video",
+        {
+          ref: videoRef,
+          controls: true,
+          controlsList: hasStrip && full.can ? "nofullscreen" : void 0,
+          playsInline: true,
+          preload: "none",
+          src,
+          poster: poster ?? void 0,
+          "aria-label": copy.videoLabel(title),
+          children: /* @__PURE__ */ jsx12("track", { kind: "captions", src: captionFile.track.src, srcLang: "en", label: copy.captionsLabel, default: strip.on }, captionFile.track.key)
+        }
+      ),
+      hasStrip ? /* @__PURE__ */ jsxs10("div", { ref: stripRef, className: "rha-vbar", children: [
+        /* @__PURE__ */ jsxs10("div", { className: "rha-vcap", children: [
+          /* @__PURE__ */ jsx12("p", { className: "rha-vcap-now", children: captionLines(strip.on ? strip.due : []) }),
+          strip.groups.map((lines, i) => /* @__PURE__ */ jsx12("p", { className: "rha-vcap-room", "aria-hidden": "true", children: captionLines(lines) }, i))
+        ] }),
+        full.withStrip === "film-and-strip" ? null : /* @__PURE__ */ jsxs10("div", { className: "rha-vbtns", style: enhanced ? void 0 : { visibility: "hidden" }, children: [
+          /* @__PURE__ */ jsx12("button", { type: "button", className: "rha-vbtn", "aria-pressed": strip.on, onClick: strip.toggle, children: strip.on ? copy.captionsOn : copy.captionsOff }),
+          full.can || !enhanced ? /* @__PURE__ */ jsx12("button", { ref: fullButtonRef, type: "button", className: "rha-vbtn", onClick: full.toggle, children: full.withStrip ? copy.exitFullScreen : copy.fullScreen }) : null
+        ] })
+      ] }) : null
+    ] }),
     listed ? /* @__PURE__ */ jsxs10("nav", { className: "rha-vchaps", "aria-labelledby": `${uid}-chapters`, children: [
       /* @__PURE__ */ jsx12("p", { className: "rha-vchaps-h", id: `${uid}-chapters`, children: copy.chapters }),
       /* @__PURE__ */ jsx12("ol", { children: chapters.map((c) => {
@@ -1519,7 +1772,7 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
 }
 
 // src/components/was-this-helpful/help-feedback.tsx
-import * as React11 from "react";
+import * as React13 from "react";
 
 // src/lib/help-home.ts
 var HELP_CLIENT_EVENT_ID_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
@@ -1649,12 +1902,12 @@ function isArticle(a) {
   return !!a && typeof a === "object" && typeof a.slug === "string" && typeof a.title === "string";
 }
 function helpRecentArticles(articles, n = 5) {
-  const list = (Array.isArray(articles) ? articles : []).filter(isArticle);
+  const list2 = (Array.isArray(articles) ? articles : []).filter(isArticle);
   const time = (a) => {
     const t = Date.parse(typeof a.updatedAt === "string" ? a.updatedAt : "");
     return Number.isFinite(t) ? t : -Infinity;
   };
-  return [...list].sort((a, b) => time(b) - time(a) || a.title.localeCompare(b.title)).slice(0, Math.max(0, n));
+  return [...list2].sort((a, b) => time(b) - time(a) || a.title.localeCompare(b.title)).slice(0, Math.max(0, n));
 }
 function helpPopularArticles(popular, articles, n = 5) {
   if (!Array.isArray(popular)) return null;
@@ -1682,24 +1935,24 @@ function focusInside(root) {
 }
 function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, className }) {
   const copy = resolveHelpCopy(WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY, copyIn);
-  const id = React11.useId();
-  const [phase, setPhase] = React11.useState("idle");
-  const [note, setNote] = React11.useState("");
-  const [error, setError] = React11.useState("");
-  const textRef = React11.useRef(null);
-  const rootRef = React11.useRef(null);
-  const statusRef = React11.useRef(null);
-  const focusStatus = React11.useRef(false);
-  const inFlight = React11.useRef(false);
-  const noteEvent = React11.useRef(null);
-  const mounted = React11.useRef(true);
-  React11.useEffect(() => {
+  const id = React13.useId();
+  const [phase, setPhase] = React13.useState("idle");
+  const [note, setNote] = React13.useState("");
+  const [error, setError] = React13.useState("");
+  const textRef = React13.useRef(null);
+  const rootRef = React13.useRef(null);
+  const statusRef = React13.useRef(null);
+  const focusStatus = React13.useRef(false);
+  const inFlight = React13.useRef(false);
+  const noteEvent = React13.useRef(null);
+  const mounted = React13.useRef(true);
+  React13.useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  React11.useEffect(() => {
+  React13.useEffect(() => {
     if (phase === "no") textRef.current?.focus();
     if (phase === "yes" || phase === "no-thanks" || phase === "sent") {
       const move = focusStatus.current;
@@ -1840,10 +2093,10 @@ function HelpArticle(props) {
   } = props;
   const copy = resolveHelpCopy(HELP_ARTICLE_DEFAULT_COPY, copyIn);
   const panel = variant === "panel";
-  const uid = React12.useId();
+  const uid = React14.useId();
   const titleId = `${uid}-title`;
   const warnOnce = useWarnOnce();
-  const inline = React12.useMemo(
+  const inline = React14.useMemo(
     () => ({
       glossary: Array.isArray(glossary) ? glossary : [],
       articleHref: typeof articleHref === "function" ? articleHref : null,
@@ -1854,12 +2107,12 @@ function HelpArticle(props) {
     [glossary, articleHref, copy.opensInNewTab, glossaryCopy, warnOnce]
   );
   const valid = !!article && typeof article === "object" && typeof article.slug === "string" && typeof article.title === "string";
-  React12.useEffect(() => {
+  React14.useEffect(() => {
     if (!valid) console.error("[rello-ui.help-article] article is missing its slug or title; nothing shown", { slug: article?.slug });
   }, [valid, article]);
-  const [copyStatus, setCopyStatus] = React12.useState("");
-  const statusTimer = React12.useRef(null);
-  React12.useEffect(() => () => {
+  const [copyStatus, setCopyStatus] = React14.useState("");
+  const statusTimer = React14.useRef(null);
+  React14.useEffect(() => () => {
     if (statusTimer.current) clearTimeout(statusTimer.current);
   }, []);
   if (!valid) return null;
@@ -2019,13 +2272,13 @@ function HelpArticle(props) {
 }
 
 // src/components/help-center-home/HelpCenterHome.tsx
-import * as React15 from "react";
+import * as React17 from "react";
 
 // src/components/help-search/HelpSearch.tsx
-import * as React14 from "react";
+import * as React16 from "react";
 
 // src/components/help-center-home/help-home-styles.tsx
-import * as React13 from "react";
+import * as React15 from "react";
 import { jsx as jsx15, jsxs as jsxs13 } from "react/jsx-runtime";
 var BRAND2 = "var(--brand-primary, #3B5998)";
 var ON_BRAND2 = "var(--brand-primary-foreground, #FFFFFF)";
@@ -2139,9 +2392,9 @@ var HELP_HOME_CSS = `
 .rht-msg{position:sticky;bottom:0;margin:auto -16px 0;padding:10px 16px;background:${CARD2};border-top:1px solid ${BORDER2}}
 .rht-msg .rha-btn{width:100%}
 `;
-var HelpHomeStyleContext = React13.createContext(false);
+var HelpHomeStyleContext = React15.createContext(false);
 function HelpHomeStyles() {
-  const inside = React13.useContext(HelpHomeStyleContext);
+  const inside = React15.useContext(HelpHomeStyleContext);
   if (inside) return null;
   return /* @__PURE__ */ jsx15("style", { "data-rello-help-home-css": "", children: HELP_HOME_CSS });
 }
@@ -2174,17 +2427,17 @@ function HelpSearch({
   inputRef
 }) {
   const copy = resolveHelpCopy(HELP_SEARCH_DEFAULT_COPY, copyIn);
-  const id = React14.useId();
+  const id = React16.useId();
   const listId = `${id}-list`;
   const inline = layout === "inline";
-  const [query, setQuery] = React14.useState("");
-  const [open, setOpen] = React14.useState(false);
-  const [inlineClosed, setInlineClosed] = React14.useState(false);
-  const [active, setActive] = React14.useState(-1);
-  const rootRef = React14.useRef(null);
-  const boxRef = React14.useRef(null);
-  const reported = React14.useRef(/* @__PURE__ */ new Set());
-  const found = React14.useMemo(() => {
+  const [query, setQuery] = React16.useState("");
+  const [open, setOpen] = React16.useState(false);
+  const [inlineClosed, setInlineClosed] = React16.useState(false);
+  const [active, setActive] = React16.useState(-1);
+  const rootRef = React16.useRef(null);
+  const boxRef = React16.useRef(null);
+  const reported = React16.useRef(/* @__PURE__ */ new Set());
+  const found = React16.useMemo(() => {
     if (!helpSearchCanRun(query)) return { hits: [], reason: "too-short" };
     if (typeof search !== "function") {
       console.error("[rello-ui.help-search] no search function; nothing can be searched");
@@ -2278,7 +2531,7 @@ function HelpSearch({
     }
   };
   const live = !canRun ? "" : found.reason === "unavailable" ? copy.unavailable : hits.length > 0 ? copy.resultsCount(hits.length) : copy.zeroResults(query.trim());
-  const list = /* @__PURE__ */ jsxs14("div", { className: cn("rhs-results", inline ? "rhs-results--inline" : "rhs-results--popup"), hidden: !showing, children: [
+  const list2 = /* @__PURE__ */ jsxs14("div", { className: cn("rhs-results", inline ? "rhs-results--inline" : "rhs-results--popup"), hidden: !showing, children: [
     inline && hits.length > 0 ? /* @__PURE__ */ jsx16("p", { className: "rhs-results-h", id: `${id}-h`, children: copy.resultsHeading }) : null,
     /* @__PURE__ */ jsx16("ul", { id: listId, role: "listbox", "aria-label": copy.resultsHeading, className: "rhs-list", hidden: !expanded, children: hits.map((h, i) => {
       const topic = (() => {
@@ -2302,7 +2555,7 @@ function HelpSearch({
           onClick: () => pick(h),
           children: [
             /* @__PURE__ */ jsxs14("span", { className: "rhs-opt-text", children: [
-              /* @__PURE__ */ jsx16("span", { className: "rhs-opt-title", children: helpHighlight(h.title, h.matchedTerms).map((piece, k) => piece.mark ? /* @__PURE__ */ jsx16("mark", { children: piece.text }, k) : /* @__PURE__ */ jsx16(React14.Fragment, { children: piece.text }, k)) }),
+              /* @__PURE__ */ jsx16("span", { className: "rhs-opt-title", children: helpHighlight(h.title, h.matchedTerms).map((piece, k) => piece.mark ? /* @__PURE__ */ jsx16("mark", { children: piece.text }, k) : /* @__PURE__ */ jsx16(React16.Fragment, { children: piece.text }, k)) }),
               topic ? /* @__PURE__ */ jsx16("span", { className: "rhs-opt-topic", children: topic }) : null
             ] }),
             inline ? /* @__PURE__ */ jsx16(ChevronRight, {}) : null
@@ -2344,7 +2597,7 @@ function HelpSearch({
           onBlur
         }
       ),
-      list
+      list2
     ] }),
     chips.length > 0 ? /* @__PURE__ */ jsxs14("div", { className: "rhs-try", children: [
       /* @__PURE__ */ jsx16("span", { children: copy.tryLabel }),
@@ -2389,16 +2642,16 @@ function HelpCenterHome(props) {
     className
   } = props;
   const copy = resolveHelpCopy(HELP_CENTER_HOME_DEFAULT_COPY, copyIn);
-  const uid = React15.useId();
-  const [openTopics, setOpenTopics] = React15.useState(() => /* @__PURE__ */ new Set());
+  const uid = React17.useId();
+  const [openTopics, setOpenTopics] = React17.useState(() => /* @__PURE__ */ new Set());
   const names = bundle && typeof bundle === "object" && bundle.names && typeof bundle.names === "object" ? bundle.names : null;
-  const articles = React15.useMemo(() => Array.isArray(bundle?.articles) ? bundle.articles.filter(isArticle2) : [], [bundle]);
-  const bySlug = React15.useMemo(() => new Map(articles.map((a) => [a.slug, a])), [articles]);
-  const topics = React15.useMemo(
+  const articles = React17.useMemo(() => Array.isArray(bundle?.articles) ? bundle.articles.filter(isArticle2) : [], [bundle]);
+  const bySlug = React17.useMemo(() => new Map(articles.map((a) => [a.slug, a])), [articles]);
+  const topics = React17.useMemo(
     () => (Array.isArray(bundle?.topics) ? bundle.topics : []).filter((t) => !!t && typeof t.key === "string" && typeof t.title === "string").sort((a, b) => (Number.isFinite(a.order) ? a.order : 0) - (Number.isFinite(b.order) ? b.order : 0)),
     [bundle]
   );
-  const topicTitle = React15.useCallback((key) => topics.find((t) => t.key === key)?.title ?? null, [topics]);
+  const topicTitle = React17.useCallback((key) => topics.find((t) => t.key === key)?.title ?? null, [topics]);
   const href = (slug) => {
     try {
       return safeHelpHref(articleHref(slug));
@@ -2519,7 +2772,7 @@ function HelpCenterHome(props) {
   const words = (Array.isArray(bundle?.glossary) ? bundle.glossary : []).filter((g) => !!g && typeof g.term === "string" && typeof g.meaning === "string").slice(0, 4);
   const supportName = names && typeof names.supportName === "string" && names.supportName.trim() !== "" ? names.supportName : null;
   const supportEmail = helpSupportEmail(names?.supportEmail);
-  React15.useEffect(() => {
+  React17.useEffect(() => {
     if (!supportEmail) console.error("[rello-ui.help-center-home] the bundle's names.supportEmail is not an address; it is left out", { supportEmail: names?.supportEmail });
   }, [supportEmail, names?.supportEmail]);
   const sha7 = helpSha7(footer?.commit);
@@ -2563,7 +2816,7 @@ function HelpCenterHome(props) {
         ] }) : null,
         words.length > 0 ? /* @__PURE__ */ jsxs15("section", { className: "rhh-card", "aria-labelledby": `${uid}-words`, children: [
           /* @__PURE__ */ jsx17("h2", { id: `${uid}-words`, children: copy.wordsTitle }),
-          /* @__PURE__ */ jsx17("dl", { className: "rhh-words", children: words.map((g) => /* @__PURE__ */ jsxs15(React15.Fragment, { children: [
+          /* @__PURE__ */ jsx17("dl", { className: "rhh-words", children: words.map((g) => /* @__PURE__ */ jsxs15(React17.Fragment, { children: [
             /* @__PURE__ */ jsx17("dt", { children: g.term }),
             /* @__PURE__ */ jsx17("dd", { children: g.meaning })
           ] }, g.term)) })
@@ -2595,7 +2848,7 @@ function HelpCenterHome(props) {
 HelpCenterHome.displayName = "HelpCenterHome";
 
 // src/components/help-tab/HelpTab.tsx
-import * as React16 from "react";
+import * as React18 from "react";
 import { jsx as jsx18, jsxs as jsxs16 } from "react/jsx-runtime";
 var isArticle3 = (a) => !!a && typeof a === "object" && typeof a.slug === "string" && typeof a.title === "string";
 function HelpTab(props) {
@@ -2629,30 +2882,30 @@ function HelpTab(props) {
     className
   } = props;
   const copy = resolveHelpCopy(HELP_TAB_DEFAULT_COPY, copyIn);
-  const uid = React16.useId();
+  const uid = React18.useId();
   const controlled = openSlug !== void 0;
-  const [ownSlug, setOwnSlug] = React16.useState(null);
-  const [searching, setSearching] = React16.useState(false);
-  const rootRef = React16.useRef(null);
-  const searchRef = React16.useRef(null);
-  const pressed = React16.useRef(null);
-  const openedFrom = React16.useRef(null);
-  const settledView = React16.useRef(void 0);
-  const warned = React16.useRef(/* @__PURE__ */ new Set());
-  const pageList = React16.useMemo(() => Array.isArray(articles) ? articles.filter(isArticle3) : [], [articles]);
-  const all = React16.useMemo(() => {
+  const [ownSlug, setOwnSlug] = React18.useState(null);
+  const [searching, setSearching] = React18.useState(false);
+  const rootRef = React18.useRef(null);
+  const searchRef = React18.useRef(null);
+  const pressed = React18.useRef(null);
+  const openedFrom = React18.useRef(null);
+  const settledView = React18.useRef(void 0);
+  const warned = React18.useRef(/* @__PURE__ */ new Set());
+  const pageList = React18.useMemo(() => Array.isArray(articles) ? articles.filter(isArticle3) : [], [articles]);
+  const all = React18.useMemo(() => {
     const m = /* @__PURE__ */ new Map();
     for (const a of Array.isArray(allArticles) ? allArticles : []) if (isArticle3(a)) m.set(a.slug, a);
     for (const a of pageList) if (!m.has(a.slug)) m.set(a.slug, a);
     return m;
   }, [allArticles, pageList]);
-  const topicTitle = React16.useCallback(
+  const topicTitle = React18.useCallback(
     (key) => Array.isArray(topics) ? topics.find((t) => t && t.key === key)?.title ?? null : null,
     [topics]
   );
   const wanted = controlled ? typeof openSlug === "string" && openSlug !== "" ? openSlug : null : ownSlug;
   const shown = wanted ? all.get(wanted) ?? null : null;
-  React16.useEffect(() => {
+  React18.useEffect(() => {
     if (wanted && !shown && !warned.current.has(wanted)) {
       warned.current.add(wanted);
       console.warn("[rello-ui.help-tab] no article has this slug; showing the list", { slug: wanted });
@@ -2708,7 +2961,7 @@ function HelpTab(props) {
     }
   };
   const view = shown ? shown.slug : null;
-  React16.useEffect(() => {
+  React18.useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     const before = settledView.current;
@@ -2811,14 +3064,14 @@ function HelpTab(props) {
 HelpTab.displayName = "HelpTab";
 
 // src/components/help-unavailable/HelpUnavailable.tsx
-import * as React17 from "react";
+import * as React19 from "react";
 import { jsx as jsx19, jsxs as jsxs17 } from "react/jsx-runtime";
 function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, className }) {
   const copy = resolveHelpCopy(HELP_UNAVAILABLE_DEFAULT_COPY, copyIn);
-  const [retrying, setRetrying] = React17.useState(false);
-  const busy = React17.useRef(false);
-  const mounted = React17.useRef(true);
-  React17.useEffect(() => {
+  const [retrying, setRetrying] = React19.useState(false);
+  const busy = React19.useRef(false);
+  const mounted = React19.useRef(true);
+  React19.useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -2826,7 +3079,7 @@ function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, cla
   }, []);
   const address = typeof onMessageUs === "function" ? null : helpSupportEmail(supportEmail);
   const noWayToWrite = typeof onMessageUs !== "function" && address === null;
-  React17.useEffect(() => {
+  React19.useEffect(() => {
     if (noWayToWrite) console.error("[rello-ui.help-unavailable] neither onMessageUs nor a valid supportEmail; only Try again shows", { supportEmail });
   }, [noWayToWrite, supportEmail]);
   const retry = () => {
@@ -2865,7 +3118,7 @@ function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, cla
 }
 
 // src/components/was-this-helpful/WasThisHelpful.tsx
-import * as React18 from "react";
+import * as React20 from "react";
 import { jsx as jsx20, jsxs as jsxs18 } from "react/jsx-runtime";
 function ThumbsUpIcon({ className }) {
   return /* @__PURE__ */ jsxs18("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", strokeWidth: "1.5", className, children: [
@@ -2918,9 +3171,9 @@ function LegacyWasThisHelpful({
   className,
   ...props
 }) {
-  const [state, setState] = React18.useState("idle");
-  const timer = React18.useRef(null);
-  React18.useEffect(() => () => {
+  const [state, setState] = React20.useState("idle");
+  const timer = React20.useRef(null);
+  React20.useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
   const handleFeedback = (helpful) => {
