@@ -44,12 +44,13 @@ interface VideoSlotCopy {
     /** The video's screen-reader name. */
     videoLabel: (title: string) => string;
     captionsLabel: string;
-    /** v3.1.0: the strip's button that turns the captions off and on: what it reads while they are on, and while off. */
-    captionsOn: string;
-    captionsOff: string;
+    /** v3.1.0: the strip's button that turns the captions off and on: what it reads while they are on, and while off.
+     *  Optional, like the two below, so that a whole copy object from before still fits; each has its default. */
+    captionsOn?: string;
+    captionsOff?: string;
     /** v3.1.0: the button that puts the film and its captions in full screen, and what it reads there. */
-    fullScreen: string;
-    exitFullScreen: string;
+    fullScreen?: string;
+    exitFullScreen?: string;
     transcript: string;
     /** v2.69.0 (R-111): the line above a ready video that carries its running time ("Video walk-through · 2:41"). */
     readyTitle: string;

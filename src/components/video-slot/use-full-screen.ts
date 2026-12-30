@@ -15,6 +15,7 @@ import * as React from "react";
  *   - On the stage a phone is asked to turn sideways for a film that is wider than high, as Chrome's own button does on
  *     Android. A computer, an iPhone and Firefox refuse or have no such thing: that is their normal answer, not a fault.
  *   - After the stage, left by a button or by Escape, the focus is back on our button.
+ *   - When the browser refuses the stage, our button steps back (`can` is false) and the browser's own is there again.
  */
 
 type Full = "no" | "stage" | "film-and-strip" | "film" | "leaving";
@@ -35,12 +36,12 @@ function refused(what: string, err: unknown): void {
   console.error("[rello-ui.video-slot] the browser refused a full-screen change", { what, err });
 }
 
-function enter(el: PrefixedElement): void {
+function enter(el: PrefixedElement, onRefused: (err: unknown) => void): void {
   try {
-    if (el.requestFullscreen) el.requestFullscreen().catch((err: unknown) => refused("enter", err));
+    if (el.requestFullscreen) el.requestFullscreen().catch(onRefused);
     else el.webkitRequestFullscreen?.();
   } catch (err) {
-    refused("enter", err);
+    onRefused(err);
   }
 }
 
@@ -95,6 +96,10 @@ export interface FullScreenParts {
 export function useFullScreen(parts: FullScreenParts, shown: boolean): FullScreen {
   const [can, setCan] = React.useState(false);
   const [full, setFull] = React.useState<Full>("no");
+  const stepBack = React.useCallback((err: unknown) => {
+    refused("enter", err);
+    setCan(false);
+  }, []);
 
   React.useEffect(() => {
     const stage = parts.stage.current;
@@ -140,7 +145,10 @@ export function useFullScreen(parts: FullScreenParts, shown: boolean): FullScree
       if ((el === video && was === "stage") || (el === stage && was === "leaving")) {
         set("leaving"); // the film first, then the stage under it
         leave();
-      } else if (el === stage) set("stage");
+      } else if (el === stage) {
+        set("stage");
+        setCan(true); // whatever a second press was told
+      }
       else if (el === video) set(stripToFilm() ? "film-and-strip" : "film");
       else {
         set("no");
@@ -155,6 +163,7 @@ export function useFullScreen(parts: FullScreenParts, shown: boolean): FullScree
     };
     document.addEventListener("fullscreenchange", onChange);
     document.addEventListener("webkitfullscreenchange", onChange);
+    stage.addEventListener("webkitfullscreenerror", stepBack); // the older name gives no promise
     video.addEventListener("loadedmetadata", turn); // before it, the film's size is not known
     video.addEventListener("webkitbeginfullscreen", onOwnPlayer);
     video.addEventListener("webkitendfullscreen", onOwnPlayerOver);
@@ -163,15 +172,16 @@ export function useFullScreen(parts: FullScreenParts, shown: boolean): FullScree
       video.removeEventListener("loadedmetadata", turn);
       document.removeEventListener("fullscreenchange", onChange);
       document.removeEventListener("webkitfullscreenchange", onChange);
+      stage.removeEventListener("webkitfullscreenerror", stepBack);
       video.removeEventListener("webkitbeginfullscreen", onOwnPlayer);
       video.removeEventListener("webkitendfullscreen", onOwnPlayerOver);
       putBack?.();
     };
-  }, [parts, shown]);
+  }, [parts, shown, stepBack]);
 
   const toggle = React.useCallback(() => {
     if (inFullScreen()) leave();
-    else if (parts.stage.current) enter(parts.stage.current);
-  }, [parts]);
+    else if (parts.stage.current) enter(parts.stage.current, stepBack);
+  }, [parts, stepBack]);
   return { can, withStrip: full === "stage" || full === "film-and-strip" ? full : null, filmAlone: full === "film", toggle };
 }

@@ -1337,7 +1337,6 @@ async function readCaptionFile(address, signal) {
   if (!WEBVTT.test(text)) throw new Error(text.trim() === "" ? "the file is empty" : "the file is not WebVTT");
   return new Blob([text], { type: "text/vtt" });
 }
-var FIRST_TRACK = "first";
 function useCaptionFile(address, title) {
   const [read, setRead] = React9.useState(null);
   const titleRef = React9.useRef(title);
@@ -1347,7 +1346,7 @@ function useCaptionFile(address, title) {
   React9.useEffect(() => {
     if (address === null) return;
     if (isOwnSite(address)) {
-      setRead({ address, track: { key: FIRST_TRACK, src: address }, state: "given" });
+      setRead({ address, track: { key: address, src: address }, state: "given" });
       return;
     }
     const abort = new AbortController();
@@ -1359,13 +1358,13 @@ function useCaptionFile(address, title) {
       clearTimeout(limit);
       console.error("[rello-ui.video-slot] the caption file could not be read", { title: titleRef.current, captions: address, reason });
       const ownLoad = reason instanceof TypeError;
-      setRead({ address, track: ownLoad ? { key: "own-load", src: address } : { key: FIRST_TRACK, src: void 0 }, state: ownLoad ? "given" : "failed" });
+      setRead({ address, track: ownLoad ? { key: "own-load", src: address } : { key: address, src: void 0 }, state: ownLoad ? "given" : "failed" });
     };
     const limit = setTimeout(() => {
       fail(`no whole file after ${CAPTION_READ_LIMIT_MS / 1e3} seconds`);
       abort.abort();
     }, CAPTION_READ_LIMIT_MS);
-    setRead({ address, track: { key: FIRST_TRACK, src: void 0 }, state: "reading" });
+    setRead({ address, track: { key: address, src: void 0 }, state: "reading" });
     readCaptionFile(address, abort.signal).then((file) => {
       if (over) return;
       objectUrl = URL.createObjectURL(file);
@@ -1381,7 +1380,8 @@ function useCaptionFile(address, title) {
       setRead(null);
     };
   }, [address]);
-  return read !== null && read.address === address ? read : { track: { key: FIRST_TRACK, src: address ?? void 0 }, state: "reading" };
+  if (read === null) return { track: { key: address ?? "", src: address ?? void 0 }, state: "reading" };
+  return read.address === address ? read : { track: { key: read.track.key, src: void 0 }, state: "reading" };
 }
 
 // src/components/video-slot/use-caption-strip.ts
@@ -1412,27 +1412,40 @@ function useCaptionStrip(videoRef, file, filmAlone) {
     if (!video || !element || !text) return;
     const kept = /* @__PURE__ */ new Map();
     let loaded = false;
+    let taken = false;
     const show = () => {
       const lines = list(text.activeCues).flatMap((cue) => kept.get(cue)?.words || []);
       setDue((was) => same(was, lines) ? was : lines);
     };
     const setMode = () => {
-      const mode = !onRef.current ? "disabled" : loaded ? "showing" : "hidden";
+      if (loaded && !taken) take();
+      const mode = !onRef.current ? "disabled" : taken ? "showing" : "hidden";
       if (text.mode !== mode) text.mode = mode;
       show();
     };
-    const setWords = () => kept.forEach(({ raw }, cue) => void (cue.text = aloneRef.current ? raw : ""));
-    const onLoad = () => {
+    const setWords = () => {
+      const mode = text.mode;
+      if (mode === "showing") text.mode = "hidden";
+      kept.forEach(({ raw }, cue) => void (cue.text = aloneRef.current ? raw : ""));
+      if (mode === "showing") text.mode = mode;
+    };
+    const take = () => {
+      if (text.mode === "disabled") text.mode = "hidden";
+      if (!text.cues) return;
       const cues = list(text.cues);
       for (const cue of cues) if (!kept.has(cue)) kept.set(cue, { raw: cue.text, words: wordsOf(cue) });
-      loaded = true;
+      taken = true;
       setWords();
-      setMode();
       const at = (t) => cues.filter((c) => c.startTime <= t && t < c.endTime).flatMap((c) => kept.get(c)?.words || []);
       const all = new Map(cues.map((cue) => at(cue.startTime)).map((lines) => [JSON.stringify(lines), lines]));
       all.delete("[]");
       setGroups([...all.values()]);
       setEmpty(all.size === 0);
+    };
+    const onLoad = () => {
+      loaded = true;
+      taken = false;
+      setMode();
     };
     const onError = () => setEmpty(true);
     const onChange = () => {
@@ -1476,12 +1489,12 @@ function canFill(el) {
 function refused(what, err) {
   console.error("[rello-ui.video-slot] the browser refused a full-screen change", { what, err });
 }
-function enter(el) {
+function enter(el, onRefused) {
   try {
-    if (el.requestFullscreen) el.requestFullscreen().catch((err) => refused("enter", err));
+    if (el.requestFullscreen) el.requestFullscreen().catch(onRefused);
     else el.webkitRequestFullscreen?.();
   } catch (err) {
-    refused("enter", err);
+    onRefused(err);
   }
 }
 function leave() {
@@ -1507,6 +1520,10 @@ function turnFreely() {
 function useFullScreen(parts, shown) {
   const [can, setCan] = React11.useState(false);
   const [full, setFull] = React11.useState("no");
+  const stepBack = React11.useCallback((err) => {
+    refused("enter", err);
+    setCan(false);
+  }, []);
   React11.useEffect(() => {
     const stage = parts.stage.current;
     const video = parts.video.current;
@@ -1551,8 +1568,10 @@ function useFullScreen(parts, shown) {
       if (el === video && was === "stage" || el === stage && was === "leaving") {
         set("leaving");
         leave();
-      } else if (el === stage) set("stage");
-      else if (el === video) set(stripToFilm() ? "film-and-strip" : "film");
+      } else if (el === stage) {
+        set("stage");
+        setCan(true);
+      } else if (el === video) set(stripToFilm() ? "film-and-strip" : "film");
       else {
         set("no");
         if (was === "stage" || was === "leaving") parts.button.current?.focus();
@@ -1566,6 +1585,7 @@ function useFullScreen(parts, shown) {
     };
     document.addEventListener("fullscreenchange", onChange);
     document.addEventListener("webkitfullscreenchange", onChange);
+    stage.addEventListener("webkitfullscreenerror", stepBack);
     video.addEventListener("loadedmetadata", turn);
     video.addEventListener("webkitbeginfullscreen", onOwnPlayer);
     video.addEventListener("webkitendfullscreen", onOwnPlayerOver);
@@ -1574,15 +1594,16 @@ function useFullScreen(parts, shown) {
       video.removeEventListener("loadedmetadata", turn);
       document.removeEventListener("fullscreenchange", onChange);
       document.removeEventListener("webkitfullscreenchange", onChange);
+      stage.removeEventListener("webkitfullscreenerror", stepBack);
       video.removeEventListener("webkitbeginfullscreen", onOwnPlayer);
       video.removeEventListener("webkitendfullscreen", onOwnPlayerOver);
       putBack?.();
     };
-  }, [parts, shown]);
+  }, [parts, shown, stepBack]);
   const toggle = React11.useCallback(() => {
     if (inFullScreen()) leave();
-    else if (parts.stage.current) enter(parts.stage.current);
-  }, [parts]);
+    else if (parts.stage.current) enter(parts.stage.current, stepBack);
+  }, [parts, stepBack]);
   return { can, withStrip: full === "stage" || full === "film-and-strip" ? full : null, filmAlone: full === "film", toggle };
 }
 
@@ -1598,6 +1619,17 @@ function chapterFromHash(hash, chapters) {
   if (h === HELP_VIDEO_ANCHOR_ID) return "slot";
   if (!h.startsWith(`${HELP_VIDEO_ANCHOR_ID}-`)) return null;
   return chapters.find((c) => helpVideoChapterAnchorId(c.id) === h) ?? "slot";
+}
+function StripButton({ film, buttonRef, ...rest }) {
+  const own = React12.useRef(null);
+  const ref = buttonRef ?? own;
+  useIsoLayoutEffect(() => {
+    const button = ref.current;
+    return () => {
+      if (document.activeElement === button) film.current?.focus({ preventScroll: true });
+    };
+  }, [film, ref]);
+  return /* @__PURE__ */ jsx12("button", { ref, type: "button", className: "rha-vbtn", ...rest });
 }
 var captionLines = (lines) => lines.map((line, i) => /* @__PURE__ */ jsx12("span", { children: line }, i));
 function VideoSlot({ video, title, copy: copyIn, className }) {
@@ -1757,8 +1789,8 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
           strip.groups.map((lines, i) => /* @__PURE__ */ jsx12("p", { className: "rha-vcap-room", "aria-hidden": "true", children: captionLines(lines) }, i))
         ] }),
         full.withStrip === "film-and-strip" ? null : /* @__PURE__ */ jsxs10("div", { className: "rha-vbtns", style: enhanced ? void 0 : { visibility: "hidden" }, children: [
-          /* @__PURE__ */ jsx12("button", { type: "button", className: "rha-vbtn", "aria-pressed": strip.on, onClick: strip.toggle, children: strip.on ? copy.captionsOn : copy.captionsOff }),
-          full.can || !enhanced ? /* @__PURE__ */ jsx12("button", { ref: fullButtonRef, type: "button", className: "rha-vbtn", onClick: full.toggle, children: full.withStrip ? copy.exitFullScreen : copy.fullScreen }) : null
+          /* @__PURE__ */ jsx12(StripButton, { film: videoRef, "aria-pressed": strip.on, onClick: strip.toggle, children: strip.on ? copy.captionsOn : copy.captionsOff }),
+          full.can || !enhanced ? /* @__PURE__ */ jsx12(StripButton, { film: videoRef, buttonRef: fullButtonRef, onClick: full.toggle, children: full.withStrip ? copy.exitFullScreen : copy.fullScreen }) : null
         ] })
       ] }) : null
     ] }),

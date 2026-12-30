@@ -30,8 +30,8 @@ const cue = (startTime: number, endTime: number, text: string): Cue => ({
 });
 class FakeTrack extends EventTarget {
   modes: string[] = [];
-  cues: Cue[] | null = null;
   time = 0;
+  #cues: Cue[] = [];
   #mode = "disabled";
   constructor(private list: EventTarget) {
     super();
@@ -44,8 +44,15 @@ class FakeTrack extends EventTarget {
     this.modes.push(m);
     queueMicrotask(() => this.list.dispatchEvent(new Event("change")));
   }
+  /** A track that is off tells no cues, loaded or not (measured in all three engines: null). */
+  get cues(): Cue[] | null {
+    return this.#mode === "disabled" ? null : this.#cues;
+  }
+  set cues(cues: Cue[] | null) {
+    this.#cues = cues ?? [];
+  }
   get activeCues() {
-    return this.#mode === "disabled" ? null : (this.cues ?? []).filter((c) => c.startTime <= this.time && this.time < c.endTime);
+    return this.cues?.filter((c) => c.startTime <= this.time && this.time < c.endTime) ?? null;
   }
 }
 const lists = new WeakMap<Element, EventTarget>();
@@ -59,6 +66,8 @@ const track = () => (el() as unknown as { track: FakeTrack }).track;
 const strip = () => document.querySelector(".rha-vbar");
 const now = () => [...document.querySelectorAll(".rha-vcap-now > span")].map((s) => s.textContent);
 const stage = () => document.querySelector(".rha-vstage")!;
+/** jsdom gives no focus to a <video>, a browser does (Chromium, WebKit and Firefox: the browser run). */
+const filmTakesFocus = () => film().setAttribute("tabindex", "-1");
 const flush = (f: () => void) =>
   act(async () => {
     f();
@@ -232,6 +241,170 @@ describe("off and on", () => {
   });
 });
 
+/*
+ * Every order in which the file, the reader and the page can come (HA-2311). Whatever it was: the strip is there as long as
+ * captions can come, and no cue has a word in it while the browser shows the track. The same orders ran in the browsers.
+ */
+describe("orders of load, off, on, a new address and full screen", () => {
+  const OTHER = "/help/other.vtt";
+  const steps: Record<string, (r: (ui: React.ReactElement) => void) => Promise<unknown>> = {
+    load: () => load(),
+    off: () => flush(() => fireEvent.click(screen.getByRole("button", { name: "Captions on" }))),
+    on: () => flush(() => fireEvent.click(screen.getByRole("button", { name: "Captions off" }))),
+    menuOff: () => flush(() => (track().mode = "disabled")),
+    menuOn: () => flush(() => (track().mode = "showing")),
+    other: (rerender) => flush(() => rerender(slot(OTHER))),
+    full: () => goFull(stage()),
+    filmFull: () => goFull(film()),
+    out: () => goFull(null),
+    ownPlayer: () => flush(() => film().dispatchEvent(new Event("webkitbeginfullscreen"))),
+    ownPlayerOver: () => flush(() => film().dispatchEvent(new Event("webkitendfullscreen"))),
+  };
+  it.each([
+    "load",
+    "off load on",
+    "off load menuOn",
+    "menuOff load on",
+    "menuOff load menuOn",
+    "off on load",
+    "off menuOn load",
+    "off load on off menuOn",
+    "load off on",
+    "load menuOff menuOn",
+    "load other load",
+    "other load",
+    "load off other load on",
+    "load off other load menuOn",
+    "off other load menuOn",
+    "load off other on load",
+    "load other off load menuOn",
+    "full off load on out",
+    "full off load menuOn out",
+    "off load full menuOn out",
+    "load full other load out",
+    "off filmFull load menuOn out",
+    "ownPlayer load ownPlayerOver",
+    "off ownPlayer load menuOn ownPlayerOver",
+  ])("%s → the words in the strip, none on the picture", async (order) => {
+    browserWithFullScreen();
+    browserWithPopovers();
+    const { rerender } = render(slot());
+    let alone = false;
+    for (const step of order.split(" ")) {
+      await steps[step]!(rerender);
+      alone = step === "ownPlayer" || (alone && step !== "ownPlayerOver");
+      expect(strip(), `the strip after "${step}"`).not.toBeNull();
+      if (!alone && track().mode === "showing") expect(track().cues!.map((c) => c.text).join(""), `words in the cues after "${step}"`).toBe("");
+    }
+    await at(2);
+    expect(track().mode).toBe("showing");
+    expect(now()).toEqual(["Open Team Settings, then Brand & Logo."]);
+    expect(screen.getByRole("button", { name: "Captions on" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("the file comes in while captions are off: they stay off, and the words are already out of the cues", async () => {
+    render(slot());
+    await steps.off!(() => undefined);
+    const cues = CUES();
+    await load(cues);
+    expect(track().mode).toBe("disabled");
+    expect(screen.getByRole("button", { name: "Captions off" })).toBeInTheDocument();
+    expect(cues.map((c) => c.text)).toEqual(["", "", "", ""]);
+    expect(document.querySelectorAll(".rha-vcap-room")).toHaveLength(4); // and the strip has its height
+  });
+
+  it.each<[string, (cues: Cue[]) => Promise<unknown>]>([
+    ["a caption the browser drew before the script ran", async (cues) => {
+      render(slot());
+      cleanup();
+      const before = new Set<Element>();
+      define(HTMLTrackElement.prototype, "readyState", { get: () => 2 });
+      const real = Object.getOwnPropertyDescriptor(HTMLTrackElement.prototype, "track")!;
+      define(HTMLTrackElement.prototype, "track", {
+        get(this: Element) {
+          const t = real.get!.call(this) as FakeTrack;
+          if (t && !before.has(this)) {
+            before.add(this);
+            t.cues = cues;
+            t.mode = "showing";
+          }
+          return t;
+        },
+      });
+      render(slot());
+      await flush(() => undefined);
+    }],
+    ["the end of a phone's own player", async (cues) => {
+      render(slot());
+      await load(cues);
+      await steps.ownPlayer!(() => undefined);
+      track().modes = ["showing"];
+      await steps.ownPlayerOver!(() => undefined);
+    }],
+  ])("%s: the track is hidden while its words go, or Chromium leaves the drawn ones on the picture", async (_name, come) => {
+    const cues = CUES();
+    const seen: string[] = [];
+    for (const c of cues) {
+      let text = c.text;
+      Object.defineProperty(c, "text", { get: () => text, set: (next: string) => { if (next === "") seen.push(track().mode); text = next; } });
+    }
+    await come(cues);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(new Set(seen.slice(-4))).toEqual(new Set(["hidden"]));
+    expect(track().modes.slice(-3)).toEqual(["showing", "hidden", "showing"]);
+    expect(cues.map((c) => c.text)).toEqual(["", "", "", ""]);
+  });
+
+  it("the same track loads again with other cues: their words are taken out too", async () => {
+    render(slot());
+    await load();
+    const again = [cue(1, 4, "Another file.")];
+    await load(again);
+    await at(2);
+    expect(again[0]!.text).toBe("");
+    expect(now()).toEqual(["Another file."]);
+  });
+
+  it("cues that can't be read when the file is in: the strip stays, nothing on the picture, and they are read on the next turn", async () => {
+    render(slot());
+    let readable = false;
+    const real = Object.getOwnPropertyDescriptor(FakeTrack.prototype, "cues")!;
+    define(track(), "cues", { get() { return readable ? real.get!.call(this) : null; }, set: real.set });
+    await load();
+    expect(strip()).not.toBeNull();
+    expect(track().mode).toBe("hidden");
+    readable = true;
+    await flush(() => (track().mode = "showing"));
+    await at(2);
+    expect(track().mode).toBe("showing");
+    expect(track().cues!.map((c) => c.text)).toEqual(["", "", "", ""]);
+    expect(now()).toEqual(["Open Team Settings, then Brand & Logo."]);
+  });
+
+  it("off, and the file has no captions or fails: then the strip goes", async () => {
+    const { rerender } = render(slot());
+    await steps.off!(() => undefined);
+    await load([]);
+    expect(strip()).toBeNull();
+    await flush(() => rerender(slot(OTHER)));
+    expect(strip()).not.toBeNull(); // another file: not known yet
+    await flush(() => el().dispatchEvent(new Event("error")));
+    expect(strip()).toBeNull();
+  });
+
+  it("another address gets a track of its own; the old one has lost its address before it goes", async () => {
+    const { rerender } = render(slot());
+    const old = el();
+    const had: (string | null)[] = [];
+    new MutationObserver((all) => all.forEach((m) => m.removedNodes.forEach((n) => n === old && had.push(old.getAttribute("src"))))).observe(film(), { childList: true });
+    await flush(() => rerender(slot(OTHER)));
+    expect(el()).not.toBe(old);
+    expect(el()).toHaveAttribute("src", OTHER);
+    expect(document.querySelectorAll("track")).toHaveLength(1);
+    expect(had).toEqual([null]);
+  });
+});
+
 describe("when no captions come, the strip goes and the film stays as it is without one", () => {
   const gone = () => {
     expect(strip()).toBeNull();
@@ -385,14 +558,103 @@ describe("full screen", () => {
     }
   });
 
-  it("refused: one line in the console, nothing thrown, the page as it was", async () => {
+  const steppedBack = () => {
+    expect(screen.queryByRole("button", { name: /full screen/i })).toBeNull();
+    expect(film().hasAttribute("controlslist")).toBe(false);
+    expect(screen.getByRole("button", { name: "Captions on" })).toBeInTheDocument();
+    expect(stage().hasAttribute("data-full")).toBe(false);
+  };
+  it.each([1, 2])("refused, pressed %i times before the answer: our button steps back for the browser's own, the focus on the film", async (presses) => {
     browserWithFullScreen();
     define(Element.prototype, "requestFullscreen", { value: () => Promise.reject(new TypeError("no")) });
     render(slot());
-    await flush(() => fireEvent.click(screen.getByRole("button", { name: "Full screen" })));
-    expect(errors).toHaveBeenCalledTimes(1);
+    await load();
+    expect(film()).toHaveAttribute("controlslist", "nofullscreen");
+    filmTakesFocus();
+    const button = screen.getByRole("button", { name: "Full screen" });
+    button.focus();
+    await flush(() => {
+      for (let i = 0; i < presses; i++) fireEvent.click(button);
+    });
+    expect(errors).toHaveBeenCalledTimes(presses);
     expect(String(errors.mock.calls[0]![0])).toContain("refused a full-screen change");
-    expect(stage().hasAttribute("data-full")).toBe(false);
+    steppedBack();
+    expect(document.activeElement).toBe(film());
+  });
+
+  it("refused by a throw, or by the event of Safari's older name: the same", async () => {
+    browserWithFullScreen();
+    define(Element.prototype, "requestFullscreen", { value: () => { throw new TypeError("no"); } });
+    render(slot());
+    await flush(() => fireEvent.click(screen.getByRole("button", { name: "Full screen" })));
+    steppedBack();
+    cleanup();
+    browserWithFullScreen();
+    render(slot());
+    const left = stage();
+    await flush(() => left.dispatchEvent(new Event("webkitfullscreenerror")));
+    steppedBack();
+    expect(errors).toHaveBeenCalledTimes(2);
+    cleanup();
+    left.dispatchEvent(new Event("webkitfullscreenerror"));
+    expect(errors).toHaveBeenCalledTimes(2); // not heard once the slot is gone
+  });
+
+  it("a second press refused while the first is granted: the button that leaves is there", async () => {
+    browserWithFullScreen();
+    let n = 0;
+    define(Element.prototype, "requestFullscreen", { value: () => (n++ ? Promise.reject(new TypeError("no")) : Promise.resolve()) });
+    render(slot());
+    const button = screen.getByRole("button", { name: "Full screen" });
+    await flush(() => (fireEvent.click(button), fireEvent.click(button)));
+    await goFull(stage());
+    expect(screen.getByRole("button", { name: "Exit full screen" })).toBeInTheDocument();
+    await goFull(null);
+    expect(screen.getByRole("button", { name: "Full screen" })).toBeInTheDocument();
+    expect(film()).toHaveAttribute("controlslist", "nofullscreen");
+  });
+});
+
+describe("a button of the strip goes away while it has the focus: the focus goes to the film", () => {
+  const focused = (name: string) => {
+    filmTakesFocus();
+    screen.getByRole("button", { name }).focus();
+  };
+  it.each<[string, () => Promise<unknown>]>([
+    ["has no captions", () => load([])],
+    ["fails", () => flush(() => el().dispatchEvent(new Event("error")))],
+  ])("the file %s while film and strip fill the screen, then out", async (_name, come) => {
+    browserWithFullScreen();
+    render(slot());
+    await goFull(stage());
+    focused("Exit full screen");
+    await come();
+    expect(screen.getByRole("button", { name: "Exit full screen" })).toHaveFocus(); // still the way out
+    await goFull(null);
+    expect(strip()).toBeNull();
+    expect(film()).toHaveFocus();
+  });
+  it("the file fails on the page, and the film's own full screen has no buttons", async () => {
+    browserWithFullScreen();
+    browserWithPopovers();
+    render(slot());
+    focused("Captions on");
+    await goFull(film());
+    expect(film()).toHaveFocus();
+    await goFull(null);
+    focused("Captions on");
+    const focus = vi.spyOn(HTMLMediaElement.prototype, "focus");
+    await flush(() => el().dispatchEvent(new Event("error")));
+    expect(film()).toHaveFocus();
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+  it("focus that is elsewhere stays there", async () => {
+    render(<><a href="#x">elsewhere</a>{slot()}</>);
+    screen.getByText("elsewhere").focus();
+    filmTakesFocus();
+    await load([]);
+    expect(strip()).toBeNull();
+    expect(screen.getByText("elsewhere")).toHaveFocus();
   });
 });
 

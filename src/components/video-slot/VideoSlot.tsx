@@ -20,7 +20,7 @@ import { HelpBlocks, numberHelpSteps } from "../help-article/help-blocks";
 import { HELP_ARTICLE_DEFAULT_COPY } from "../../lib/help-article";
 import { cn } from "../../lib/cn";
 import { useCaptionFile } from "./use-caption-file";
-import { useCaptionStrip } from "./use-caption-strip";
+import { useCaptionStrip, useIsoLayoutEffect } from "./use-caption-strip";
 import { useFullScreen } from "./use-full-screen";
 
 /*
@@ -72,6 +72,24 @@ function chapterFromHash(hash: string, chapters: readonly HelpVideoChapter[]): H
   if (h === HELP_VIDEO_ANCHOR_ID) return "slot";
   if (!h.startsWith(`${HELP_VIDEO_ANCHOR_ID}-`)) return null;
   return chapters.find((c) => helpVideoChapterAnchorId(c.id) === h) ?? "slot";
+}
+
+interface StripButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  film: React.RefObject<HTMLVideoElement | null>;
+  buttonRef?: React.RefObject<HTMLButtonElement | null>;
+}
+
+/** A button of the strip. When it goes away while it has the focus, the focus goes to the film, not to the top of the page. */
+function StripButton({ film, buttonRef, ...rest }: StripButtonProps) {
+  const own = React.useRef<HTMLButtonElement>(null);
+  const ref = buttonRef ?? own;
+  useIsoLayoutEffect(() => {
+    const button = ref.current;
+    return () => {
+      if (document.activeElement === button) film.current?.focus({ preventScroll: true });
+    };
+  }, [film, ref]);
+  return <button ref={ref} type="button" className="rha-vbtn" {...rest} />;
 }
 
 /** Each caption on a line of its own; a line break inside one stays a line break. */
@@ -268,13 +286,13 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
             </div>
             {full.withStrip === "film-and-strip" ? null : (
               <div className="rha-vbtns" style={enhanced ? undefined : { visibility: "hidden" }}>
-                <button type="button" className="rha-vbtn" aria-pressed={strip.on} onClick={strip.toggle}>
+                <StripButton film={videoRef} aria-pressed={strip.on} onClick={strip.toggle}>
                   {strip.on ? copy.captionsOn : copy.captionsOff}
-                </button>
+                </StripButton>
                 {full.can || !enhanced ? (
-                  <button ref={fullButtonRef} type="button" className="rha-vbtn" onClick={full.toggle}>
+                  <StripButton film={videoRef} buttonRef={fullButtonRef} onClick={full.toggle}>
                     {full.withStrip ? copy.exitFullScreen : copy.fullScreen}
-                  </button>
+                  </StripButton>
                 ) : null}
               </div>
             )}

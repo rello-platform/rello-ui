@@ -14,6 +14,8 @@ import * as React from "react";
  *     address that never answers would hold it too. The track itself stays: taken away while WebKit waits for it, it leaves
  *     the film waiting for good.
  *   - What was read goes on a new track (a new key), because WebKit lets the load of an earlier address overwrite a later one.
+ *     So does another address, on the page's own site too: on a track that had one before, Firefox does not load it, and
+ *     Chromium and WebKit keep the earlier file while captions are off. The old track loses its address first, then goes.
  *   - A file that can't be used: no captions, one console.error with the article's title. When the browser itself refuses
  *     the read (a TypeError: no header, or no connection), a new track gets the address, because WebKit loads a track
  *     from another site without the header.
@@ -42,9 +44,7 @@ async function readCaptionFile(address: string, signal: AbortSignal): Promise<Bl
   return new Blob([text], { type: "text/vtt" });
 }
 
-const FIRST_TRACK = "first";
-
-/** What the <track> gets: a new `key` is a new element. */
+/** What the <track> gets: a new `key` is a new element. The key is the file's address, until what was read has one of its own. */
 export interface CaptionTrack {
   key: string;
   src: string | undefined;
@@ -70,7 +70,7 @@ export function useCaptionFile(address: string | null, title: string): CaptionFi
   React.useEffect(() => {
     if (address === null) return;
     if (isOwnSite(address)) {
-      setRead({ address, track: { key: FIRST_TRACK, src: address }, state: "given" });
+      setRead({ address, track: { key: address, src: address }, state: "given" });
       return;
     }
     const abort = new AbortController();
@@ -82,14 +82,14 @@ export function useCaptionFile(address: string | null, title: string): CaptionFi
       clearTimeout(limit);
       console.error("[rello-ui.video-slot] the caption file could not be read", { title: titleRef.current, captions: address, reason });
       const ownLoad = reason instanceof TypeError;
-      setRead({ address, track: ownLoad ? { key: "own-load", src: address } : { key: FIRST_TRACK, src: undefined }, state: ownLoad ? "given" : "failed" });
+      setRead({ address, track: ownLoad ? { key: "own-load", src: address } : { key: address, src: undefined }, state: ownLoad ? "given" : "failed" });
     };
     const limit = setTimeout(() => {
       fail(`no whole file after ${CAPTION_READ_LIMIT_MS / 1000} seconds`);
       abort.abort();
     }, CAPTION_READ_LIMIT_MS);
 
-    setRead({ address, track: { key: FIRST_TRACK, src: undefined }, state: "reading" });
+    setRead({ address, track: { key: address, src: undefined }, state: "reading" });
     readCaptionFile(address, abort.signal)
       .then((file) => {
         if (over) return;
@@ -109,5 +109,6 @@ export function useCaptionFile(address: string | null, title: string): CaptionFi
     };
   }, [address]);
 
-  return read !== null && read.address === address ? read : { track: { key: FIRST_TRACK, src: address ?? undefined }, state: "reading" };
+  if (read === null) return { track: { key: address ?? "", src: address ?? undefined }, state: "reading" };
+  return read.address === address ? read : { track: { key: read.track.key, src: undefined }, state: "reading" };
 }

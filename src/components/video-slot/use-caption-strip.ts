@@ -10,11 +10,14 @@ import type { CaptionTrack } from "./use-caption-file";
  *     then says "Off" while captions are on, and choosing "Off" there does nothing (measured, Chromium 159).
  *   - So the track's mode is the one switch, for our button and the browser's own menu alike: "showing" is on,
  *     "disabled" is off. "hidden" is only ours, while the file loads, so that no words are drawn before they are taken out.
+ *   - A track that is off tells no cues: `cues` is null, which is not "none". A file that comes in while captions are off
+ *     is read all the same (hidden for that moment, then off again), so whoever turns them on, here or in the browser's
+ *     menu, finds the words in the strip and none in the cues.
  *   - When the film alone fills the screen (an iPhone's own player), the strip can't be seen: the words go back into the
  *     cues until it is over.
  */
 
-const useIsoLayoutEffect = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
+export const useIsoLayoutEffect = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
 
 /** Captions due at the same time, top to bottom. */
 type Lines = readonly string[];
@@ -58,29 +61,43 @@ export function useCaptionStrip(videoRef: React.RefObject<HTMLVideoElement | nul
     const text = element?.track;
     if (!video || !element || !text) return;
     const kept = new Map<VTTCue, { raw: string; words: string }>();
-    let loaded = false;
+    let loaded = false; // the file is in
+    let taken = false; // its words are here and out of the cues
 
     const show = () => {
       const lines = list(text.activeCues).flatMap((cue) => kept.get(cue)?.words || []);
       setDue((was) => (same(was, lines) ? was : lines));
     };
     const setMode = () => {
-      const mode = !onRef.current ? "disabled" : loaded ? "showing" : "hidden";
+      if (loaded && !taken) take();
+      const mode = !onRef.current ? "disabled" : taken ? "showing" : "hidden";
       if (text.mode !== mode) text.mode = mode;
       show();
     };
-    const setWords = () => kept.forEach(({ raw }, cue) => void (cue.text = aloneRef.current ? raw : ""));
-    const onLoad = () => {
+    /* Hidden while the words change: Chromium leaves a caption it has drawn on the picture until the next one is due. */
+    const setWords = () => {
+      const mode = text.mode;
+      if (mode === "showing") text.mode = "hidden";
+      kept.forEach(({ raw }, cue) => void (cue.text = aloneRef.current ? raw : ""));
+      if (mode === "showing") text.mode = mode;
+    };
+    const take = () => {
+      if (text.mode === "disabled") text.mode = "hidden";
+      if (!text.cues) return; // not to be read yet: tried again on the next turn, and until then the strip stays
       const cues = list(text.cues);
       for (const cue of cues) if (!kept.has(cue)) kept.set(cue, { raw: cue.text, words: wordsOf(cue) });
-      loaded = true;
+      taken = true;
       setWords();
-      setMode();
       const at = (t: number) => cues.filter((c) => c.startTime <= t && t < c.endTime).flatMap((c) => kept.get(c)?.words || []);
       const all = new Map(cues.map((cue) => at(cue.startTime)).map((lines) => [JSON.stringify(lines), lines]));
       all.delete("[]");
       setGroups([...all.values()]);
       setEmpty(all.size === 0);
+    };
+    const onLoad = () => {
+      loaded = true;
+      taken = false; // another load brings other cues
+      setMode();
     };
     const onError = () => setEmpty(true);
     /* The browser's own captions menu, or its own choice for a new track: it says on or off, never where the words go. */
