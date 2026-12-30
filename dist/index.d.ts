@@ -645,6 +645,8 @@ declare function helpBubbleFailure(result: unknown, copy: HelpBubbleCopy): HelpB
 interface HelpBubbleCornerOccupant {
     fromBottom: number;
     fromRight: number;
+    /** Pass it on its left, not above it: the Setup Guide's open card on a computer, whose words reach the corner. */
+    beside?: boolean;
 }
 interface HelpBubbleCornerInput {
     occupant: HelpBubbleCornerOccupant | null;

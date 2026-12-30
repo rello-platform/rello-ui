@@ -4,6 +4,8 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
 import { measureCornerOccupant, reportCornerOccupant } from "../../lib/corner-stack";
+import { HELP_BUBBLE_CORNER_GAP, HELP_BUBBLE_LAUNCHER_SIZE } from "../../lib/help-bubble";
+import { noteHeightAt, pageTextBoxes, placeGuideNote, type GuideNotePlace } from "./note-place";
 import {
   nextSetupStep,
   parseSetupGuideState,
@@ -202,15 +204,21 @@ interface TargetView {
   bandBottom: number;
   vw: number;
   vh: number;
+  /** 7152: where the blue note goes (only while filling in). */
+  note: GuideNotePlace | null;
+  /** 7152, phone: how far up from the bottom the open card (and the help button above it) reaches. */
+  room: number;
 }
 
-const EMPTY_VIEW: TargetView = { phase: null, hopKey: null, dir: null, hop: null, section: null, dock: null, bandTop: 0, bandBottom: 0, vw: 0, vh: 0 };
+const EMPTY_VIEW: TargetView = { phase: null, hopKey: null, dir: null, hop: null, section: null, dock: null, bandTop: 0, bandBottom: 0, vw: 0, vh: 0, note: null, room: 0 };
 
 /* ─── The dock (computer layout) ─── */
 
 interface DockContextValue {
   dock: HTMLElement | null;
   setWantsDock: (wants: boolean) => void;
+  /** 7152: room below the content, in px, while the phone's card lies over the bottom of the page. */
+  setRoom: (room: number) => void;
 }
 
 const DockContext = React.createContext<DockContextValue | null>(null);
@@ -236,7 +244,8 @@ const SetupGuideLayout = React.forwardRef<HTMLDivElement, SetupGuideLayoutProps>
 ) {
   const [dock, setDock] = React.useState<HTMLDivElement | null>(null);
   const [wantsDock, setWantsDock] = React.useState(false);
-  const value = React.useMemo<DockContextValue>(() => ({ dock, setWantsDock }), [dock]);
+  const [room, setRoom] = React.useState(0);
+  const value = React.useMemo<DockContextValue>(() => ({ dock, setWantsDock, setRoom }), [dock]);
   return (
     <DockContext.Provider value={value}>
       <div
@@ -247,7 +256,7 @@ const SetupGuideLayout = React.forwardRef<HTMLDivElement, SetupGuideLayoutProps>
         className={cn(className)}
         style={{ display: "flex", alignItems: "flex-start", minWidth: 0, ...style }}
       >
-        <div data-setup-guide-content="" style={{ flex: "1 1 auto", minWidth: 0 }}>
+        <div data-setup-guide-content="" style={{ flex: "1 1 auto", minWidth: 0, paddingBottom: room > 0 ? room : undefined }}>
           {children}
         </div>
         <div
@@ -368,7 +377,9 @@ function sameView(a: TargetView, b: TargetView): boolean {
     a.vh === b.vh &&
     sameBox(a.hop, b.hop) &&
     sameBox(a.section, b.section) &&
-    sameBox(a.dock, b.dock)
+    sameBox(a.dock, b.dock) &&
+    a.room === b.room &&
+    JSON.stringify(a.note) === JSON.stringify(b.note)
   );
 }
 
@@ -379,15 +390,24 @@ function isOwnRecord(r: MutationRecord): boolean {
 
 /* ─── Styles (tokens only, every var() with a fallback) ─── */
 
+/**
+ * 7152: the height of the app's own bottom bar, where one shows (without the safe area, which is added here). The app
+ * sets it in its CSS, under the media query that shows the bar; unset is 0 px, a guide with no bar to clear.
+ */
+const BOTTOM_BAR_VAR = "--setup-guide-bottom-bar";
+
+/** 7152: the room kept above a section when the note can't go there. */
+const TOP_BAR_SPACE = 72;
+
 const CSS = `
 [${ACTIVE_ATTR}="find"]{outline:3px solid var(--brand-primary, #3B5998) !important;outline-offset:-3px !important;animation:setup-guide-pulse 1.6s ease-in-out infinite}
 [${ACTIVE_ATTR}="fill"]{scroll-margin-top:var(${NOTE_SPACE_VAR}, 160px)}
 @keyframes setup-guide-pulse{0%,100%{box-shadow:0 0 0 0 var(--brand-primary-light, rgba(59, 89, 152, 0.15))}50%{box-shadow:0 0 0 8px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}}
 .sg-card{box-sizing:border-box;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);border:1px solid var(--card-border, #D1D5DB);border-radius:14px;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));font-size:14px;line-height:1.45;overflow:auto;text-align:left}
 .sg-card *,.sg-card *::before,.sg-card *::after{box-sizing:border-box}
-.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px))}
-.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px)}
-.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);max-height:70vh}
+.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px) - var(${BOTTOM_BAR_VAR}, 0px))}
+.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(${BOTTOM_BAR_VAR}, 0px));width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px - var(${BOTTOM_BAR_VAR}, 0px))}
+.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(${BOTTOM_BAR_VAR}, 0px));max-height:calc(70vh - var(${BOTTOM_BAR_VAR}, 0px))}
 .sg-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 8px 16px;border-bottom:1px solid var(--neutral-100, #D1D5DB)}
 .sg-hd h2{margin:0;font-size:15px;font-weight:700;color:var(--foreground, #2D3339);outline:none}
 .sg-hd-actions{display:flex;gap:6px;flex-wrap:wrap}
@@ -402,6 +422,9 @@ const CSS = `
 .sg-now p{margin:0 0 10px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-row{display:flex;gap:8px;flex-wrap:wrap}
 .sg-why{margin:8px 0 0 !important;font-size:13px}
+.sg-tip{background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:10px 12px;margin:0 0 8px}
+.sg-tip p,.sg-tip ol{margin:0;color:inherit}
+.sg-tip ol{padding-left:20px;list-style:decimal}
 .sg-need{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0;border:0;background:none;font:inherit;color:var(--brand-primary, #3B5998);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .sg-need:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px;border-radius:4px}
 .sg-unknown{margin:8px 0 0 !important;font-size:13px;font-weight:600;color:var(--foreground, #2D3339) !important}
@@ -423,7 +446,7 @@ ${WAY_THERE_CUE_CSS}
 .sg-tag{margin-left:auto;flex:none;font-size:11px;font-weight:700}
 .sg-tag--req{color:var(--warning-text, #92400E)}
 .sg-tag--soft{font-weight:600;color:var(--tertiary-text, var(--neutral-500, #646F77))}
-.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(${BOTTOM_BAR_VAR}, 0px));min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
 ${WAY_THERE_OVERLAY_CSS}
 .sg-label{position:fixed;z-index:var(--z-tooltip, 70);padding:4px 10px;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1))}
 .sg-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0}
@@ -453,7 +476,7 @@ const CSS_CLOSE_EARLY = `
 .sg-x:hover{background:var(--neutral-50, #FAFBFC);color:var(--foreground, #2D3339)}
 .sg-x:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px}
 .sg-x svg{display:block}
-.sg-pillbar{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);display:flex;align-items:center;max-width:calc(100vw - 32px);border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-pillbar{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(${BOTTOM_BAR_VAR}, 0px));display:flex;align-items:center;max-width:calc(100vw - 32px);border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
 .sg-pillbar .sg-pill{position:static;min-width:0;max-width:none;padding:0 6px 0 18px;box-shadow:none;background:transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sg-pillbar .sg-pill:focus-visible{outline:2px solid var(--brand-primary-foreground, #FFFFFF);outline-offset:-4px;border-radius:999px}
 .sg-pillbar .sg-x{margin:2px 2px 2px 0;border-radius:999px;color:var(--brand-primary-foreground, #FFFFFF)}
@@ -466,7 +489,7 @@ const CSS_CLOSE_EARLY = `
 .sg-confirm ul{margin:0 0 12px;padding-left:20px;display:grid;gap:6px;color:var(--foreground, #2D3339)}
 .sg-confirm p{margin:0 0 16px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-confirm .sg-row{justify-content:flex-end}
-@media (max-width: 640px){.sg-confirm{top:auto;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);transform:translateX(-50%)}.sg-confirm .sg-btn{flex:1 1 auto}}
+@media (max-width: 640px){.sg-confirm{top:auto;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(${BOTTOM_BAR_VAR}, 0px));transform:translateX(-50%)}.sg-confirm .sg-btn{flex:1 1 auto}}
 `;
 
 /** S-32: the X drawn in the close buttons (hidden from assistive tech; the button carries the label). */
@@ -701,7 +724,40 @@ function SetupGuide({
     const card = cardRef.current;
     const phoneCardTop = L.isPhone && card ? card.getBoundingClientRect().top : null;
     const band = target ? visibleBand(target, phoneCardTop) : { top: 0, bottom: window.innerHeight || 0 };
+    const vw = window.innerWidth || 0;
+    const vh = window.innerHeight || 0;
+    let note: GuideNotePlace | null = null;
+    if (section) {
+      const s = boxOf(section);
+      const noteEl = noteRef.current;
+      const width = L.isPhone ? Math.max(0, vw - 24) : Math.max(220, Math.min(440, s.width, vw - 16));
+      const left = L.isPhone ? 12 : Math.max(8, Math.min(s.left, vw - width - 8));
+      const obstacles = pageTextBoxes(`[${OWN_ATTR}]`, { top: 0, left: 0, width: vw, height: vh });
+      // On a computer the guide's card is beside the page: the note must not lie on it either.
+      const guideCard = card && !L.isPhone ? boxOf(card) : null;
+      if (guideCard) obstacles.push(guideCard);
+      note = placeGuideNote({
+        ring: ringAround(s),
+        heightAt: (w) => noteHeightAt(noteEl, w),
+        left,
+        width,
+        bandTop: band.top,
+        bandBottom: band.bottom,
+        vw,
+        vh,
+        obstacles,
+        rightEdge: guideCard && guideCard.left >= s.left + s.width ? guideCard.left : vw,
+      });
+    }
+    let room = 0;
+    if (L.isPhone && card && phoneCardTop !== null && card.getBoundingClientRect().height > 0) {
+      room = Math.max(0, Math.round(vh - phoneCardTop));
+      // The help button sits above the card: room for it too, or it would lie on the last field.
+      if (document.querySelector(".rhb-launcher")) room += HELP_BUBBLE_CORNER_GAP + HELP_BUBBLE_LAUNCHER_SIZE;
+    }
     const next: TargetView = {
+      note,
+      room,
       phase: step ? (section ? "fill" : "find") : null,
       hopKey,
       dir: target ? directionFor(target, band) : null,
@@ -710,8 +766,8 @@ function SetupGuide({
       dock: L.docked && card ? boxOf(card) : null,
       bandTop: band.top,
       bandBottom: band.bottom,
-      vw: window.innerWidth || 0,
-      vh: window.innerHeight || 0,
+      vw,
+      vh,
     };
     setView((prev) => (sameView(prev, next) ? prev : next));
 
@@ -723,8 +779,16 @@ function SetupGuide({
       const el = section;
       const run = () => {
         if (!aliveRef.current) return;
-        const noteH = noteRef.current?.offsetHeight ?? 0;
-        if (noteH > 0) el.style.setProperty(NOTE_SPACE_VAR, px(noteH + NOTE_GAP * 2));
+        const noteEl = noteRef.current;
+        if (noteEl) {
+          let space = (noteEl.offsetHeight || 140) + NOTE_GAP * 2;
+          // With words above the section no note can go there: keep only the room an app's top bar needs, so more
+          // of the section shows above the guide's card.
+          const s = boxOf(el);
+          const above = { top: s.top - space, left: s.left, width: s.width, height: space - NOTE_GAP };
+          if (pageTextBoxes(`[${OWN_ATTR}]`, above).length > 0) space = Math.min(space, TOP_BAR_SPACE);
+          el.style.setProperty(NOTE_SPACE_VAR, px(space));
+        }
         scrollToTarget(el, latestRef.current.isPhone ? "start" : "nearest");
         schedule.current();
       };
@@ -808,6 +872,25 @@ function SetupGuide({
     if (!dockCtx) return undefined;
     return () => dockCtx.setWantsDock(false);
   }, [dockCtx]);
+
+  /* 7152: room below the page while the phone's card lies over it, so its last field can be scrolled above it. */
+  const room = mounted && isPhone && !minimized && !hidden && list.length > 0 ? view.room : 0;
+  const setLayoutRoom = dockCtx?.setRoom;
+  useIsoLayoutEffect(() => {
+    if (room <= 0) return undefined;
+    if (setLayoutRoom) {
+      setLayoutRoom(room);
+      return () => setLayoutRoom(0);
+    }
+    if (typeof document === "undefined") return undefined;
+    const body = document.body;
+    const before = body.style.paddingBottom;
+    const own = parseFloat(window.getComputedStyle(body).paddingBottom) || 0;
+    body.style.paddingBottom = px(own + room);
+    return () => {
+      body.style.paddingBottom = before;
+    };
+  }, [room, setLayoutRoom]);
 
   /* D-25: remember what was focused outside the guide, so a reopened guide can give focus back to its opener. */
   React.useEffect(() => {
@@ -1133,7 +1216,9 @@ function SetupGuide({
    * Docked in its column, the corner is free. One shared offset (lib/corner-stack); nothing is drawn for it.
    */
   const cornerId = React.useId();
-  const cornerShown = mounted && list.length > 0 && !hidden && (minimized || !docked);
+  const cornerShown = mounted && list.length > 0 && !hidden;
+  /* 7152: an open card on a computer (docked or floating) is passed on its left, so no word of it is covered. */
+  const cornerBeside = !minimized && !isPhone;
   useIsoLayoutEffect(() => {
     if (!cornerShown || typeof window === "undefined") {
       reportCornerOccupant(cornerId, null);
@@ -1144,7 +1229,11 @@ function SetupGuide({
       const pill = pillRef.current;
       return pill?.closest("[data-setup-guide-pillbar]") ?? pill;
     };
-    const measure = () => reportCornerOccupant(cornerId, measureCornerOccupant(pick()));
+    const measure = () => {
+      const box = measureCornerOccupant(pick());
+      reportCornerOccupant(cornerId, box && cornerBeside ? { ...box, beside: true } : box);
+      schedule.current();
+    };
     measure();
     const el = pick();
     let observer: ResizeObserver | null = null;
@@ -1162,7 +1251,7 @@ function SetupGuide({
       window.removeEventListener("resize", measure);
       reportCornerOccupant(cornerId, null);
     };
-  }, [cornerShown, minimized, isPhone, docked, showX, cornerId]);
+  }, [cornerShown, cornerBeside, minimized, isPhone, docked, showX, cornerId]);
 
   if (!mounted || list.length === 0 || typeof document === "undefined") return null;
 
@@ -1250,6 +1339,18 @@ function SetupGuide({
           Step {stepIndex + 1} of {total} · {current.required ? "Required" : "Optional"}
         </p>
         <h3>{current.title}</h3>
+        {atFill && view.note?.where === "card" && (current.coach?.tip || (current.coach?.todo?.length ?? 0) > 0) ? (
+          <div className="sg-tip" data-setup-guide-tip="">
+            {current.coach?.tip ? <p>{current.coach.tip}</p> : null}
+            {Array.isArray(current.coach?.todo) && current.coach.todo.length > 0 ? (
+              <ol>
+                {current.coach.todo.map((t, i) => (
+                  <li key={i}>{t}</li>
+                ))}
+              </ol>
+            ) : null}
+          </div>
+        ) : null}
         <p>{how}</p>
         <div className="sg-row">
           {showDone ? (
@@ -1460,13 +1561,19 @@ function SetupGuide({
         <WayThereFade key="fade" mark="setup-guide" vw={view.vw} vh={view.vh} holes={holes} />,
         <WayThereRing key="ring" mark="setup-guide" ring={ring} />,
       );
-      const noteH = noteRef.current?.offsetHeight || 140;
-      const place = placeNote(ring, noteH, view.bandTop, view.bandBottom);
-      const width = isPhone ? Math.max(0, view.vw - 24) : Math.max(220, Math.min(440, s.width, view.vw - 16));
-      const left = isPhone ? 12 : Math.max(8, Math.min(s.left, view.vw - width - 8));
+      const note = view.note;
       const todo = Array.isArray(current.coach?.todo) ? current.coach.todo : [];
-      overlays.push(
-        <WayThereNote key="note" ref={noteRef} label={`Setup guide: ${current.title}`} arrow={place.arrow} top={place.top} left={left} width={width}>
+      if (note) overlays.push(
+        <WayThereNote
+          key="note"
+          ref={noteRef}
+          label={`Setup guide: ${current.title}`}
+          arrow={note.where === "page" ? note.arrow : "none"}
+          top={note.top}
+          left={note.left}
+          width={note.width}
+          veiled={note.where !== "page"}
+        >
           <b>{current.title}</b>
           {current.coach?.tip ? <p>{current.coach.tip}</p> : null}
           {todo.length > 0 ? (

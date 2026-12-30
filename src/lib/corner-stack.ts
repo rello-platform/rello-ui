@@ -21,7 +21,7 @@ function recompute(): void {
   for (const o of occupants.values()) {
     if (!top || o.fromBottom > top.fromBottom) top = o;
   }
-  const same = top === snapshot || (top !== null && snapshot !== null && top.fromBottom === snapshot.fromBottom && top.fromRight === snapshot.fromRight);
+  const same = top === snapshot || (top !== null && snapshot !== null && top.fromBottom === snapshot.fromBottom && top.fromRight === snapshot.fromRight && top.beside === snapshot.beside);
   if (same) return;
   snapshot = top ? { ...top } : null;
   for (const l of Array.from(listeners)) {
@@ -41,7 +41,7 @@ export function reportCornerOccupant(id: string, occupant: HelpBubbleCornerOccup
     Number.isFinite(occupant.fromRight) &&
     occupant.fromBottom > 0 &&
     occupant.fromRight > 0;
-  if (usable) occupants.set(id, { fromBottom: occupant.fromBottom, fromRight: occupant.fromRight });
+  if (usable) occupants.set(id, { fromBottom: occupant.fromBottom, fromRight: occupant.fromRight, ...(occupant.beside ? { beside: true } : {}) });
   else occupants.delete(id);
   recompute();
 }

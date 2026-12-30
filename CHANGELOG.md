@@ -5,6 +5,29 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v3.2.0 — 2026-12-30
+
+**The Setup Guide never covers the page, on a phone or a computer** (prompt 7152, ruling 7093 O to Q).
+
+- **Bottom bar.** The corner button, the open card and the phone's confirm panel sit above an app's bottom bar, by the new CSS variable `--setup-guide-bottom-bar`. Unset it is `0px`, the look before. On a phone the open card's top stays where it was: it gets shorter by the bar's height, so no more of the page is covered.
+- **Room below, on a phone.** While the card is open the page gets as much room below as the card (and the help button above it) covers, so the last field can be scrolled into view: on `<SetupGuideLayout>`'s content, or on `<body>` without it. It goes when the guide is made small or closed.
+- **The help button, on a computer.** It stands to the left of the open card, docked or floating, at its resting height. Before, it lay over the card's words. Made small, it sits above the button as before.
+- **The blue note covers no text.** It keeps its old place when nothing is under it. Otherwise it goes below, then right, then left of the section (never over the guide's card). With no clear side, as is usual on a phone, its words show in blue inside the guide's card.
+- **Scrolling to a section.** With text above it, only 72 px are kept free above the section, not the note's height, so more of it shows above a phone's card.
+- `HelpBubbleCornerOccupant` gains the optional `beside`. No export is removed or renamed.
+
+**What each app does:**
+
+- **Every app:** pin `#v3.2.0` (this also brings v3.1.0's caption strip to an app still on v3.0.1). The help button, the note and the phone's room need nothing else.
+- **An app with a fixed bottom bar** says how tall it is, without the safe area, under the media query that shows the bar. Rallyroo's bar is 56 px below 768 px:
+
+  ```css
+  @media (max-width: 767px) { :root { --setup-guide-bottom-bar: 56px; } }
+  ```
+
+  A page with a taller bar, or a bar of its own, sets the variable there too.
+- **An app with no bottom bar** (PathfinderPro): nothing.
+
 ## v3.1.0 — 2026-12-29
 
 **`VideoSlot` draws the captions in a strip under the film** (HELP PAGES 576), so the words never lie on what the film is showing. A dark strip with large text and two buttons, "Captions on" and "Full screen".

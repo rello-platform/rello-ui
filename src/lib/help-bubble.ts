@@ -263,6 +263,8 @@ export function helpBubbleFailure(result: unknown, copy: HelpBubbleCopy): HelpBu
 export interface HelpBubbleCornerOccupant {
   fromBottom: number;
   fromRight: number;
+  /** Pass it on its left, not above it: the Setup Guide's open card on a computer, whose words reach the corner. */
+  beside?: boolean;
 }
 
 export interface HelpBubbleCornerInput {
@@ -306,10 +308,12 @@ export function helpBubbleCornerPlacement(input: HelpBubbleCornerInput): HelpBub
   if (!o || fromBottom === 0) return { ...rest, stack: "rest" };
   const vh = finitePositive(input.viewportHeight);
   const vw = finitePositive(input.viewportWidth);
+  const beside = fromRight + G;
+  const fitsBeside = fromRight > 0 && beside + S + M <= vw;
+  if (o.beside && fitsBeside) return { bottom: rest.bottom, right: `${beside}px`, stack: "beside" };
   const above = fromBottom + G;
   if (lift >= above) return { ...rest, stack: "rest" };
   if (vh === 0 || above + S + M <= vh) return { bottom: `${above}px`, right: rest.right, stack: "above" };
-  const beside = fromRight + G;
-  if (fromRight > 0 && beside + S + M <= vw) return { bottom: rest.bottom, right: `${beside}px`, stack: "beside" };
+  if (fitsBeside) return { bottom: rest.bottom, right: `${beside}px`, stack: "beside" };
   return { bottom: `${Math.max(lift, vh - S - M)}px`, right: rest.right, stack: "overlap" };
 }
