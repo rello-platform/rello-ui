@@ -365,19 +365,52 @@ describe("the opened picture from 1280 px", () => {
     expect(box().scrollTop).toBeCloseTo(0.9 * 780 - 650 / 2);
   });
 
-  it("is otherwise as before: the desktop picture, one button, a box that can't be focused", () => {
+  it("has one button, and a box that takes the keys because the picture is larger than it", () => {
     desk();
     open(two);
     expect(sizeButton()).toBeNull();
     expect(shown()).toHaveAttribute("src", desktop.src);
-    expect(box()).not.toHaveAttribute("tabindex");
     expect(dialog()).not.toHaveAttribute("data-enlarge");
     fireEvent.load(shown());
     expect([box().scrollLeft, box().scrollTop]).toEqual([0, 0]);
-    const boxFocus = vi.spyOn(box(), "focus");
+    // HA-2363: a reader with only a keyboard reaches the rest of the picture
+    expect(box()).toHaveAttribute("tabindex", "0");
+    expect(box()).toHaveAttribute("role", "region");
+    expect(box()).toHaveAttribute("aria-label", "The picture. Scroll to move around it.");
+    expect(box()).not.toHaveAttribute("data-size");
     fireEvent.keyDown(document.activeElement!, { key: "Tab" });
-    expect(boxFocus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(box());
+    fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey: true });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close picture" }));
+  });
+
+  it("leaves a box that holds the whole picture as it was: no tab stop", () => {
+    desk();
+    picture = { w: 1248, h: 600 };
+    open(two);
+    fireEvent.load(shown());
+    expect(box()).not.toHaveAttribute("tabindex");
+    expect(box()).not.toHaveAttribute("role");
+    fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close picture" }));
+  });
+
+  it("asks again whether the picture is larger when the window's height changes", () => {
+    desk();
+    open(two);
+    fireEvent.load(shown());
+    turn(1440, { w: 1248, h: 800 });
+    expect(box()).not.toHaveAttribute("tabindex");
+    turn(1440, { w: 1248, h: 500 });
+    expect(box()).toHaveAttribute("tabindex", "0");
+  });
+
+  it("is reached by the keys when it is only wider than the box", () => {
+    desk();
+    picture = { w: 1400, h: 600 };
+    open(two);
+    fireEvent.load(shown());
+    expect(box()).toHaveAttribute("tabindex", "0");
   });
 
   it("changes over when the window is made narrower, and back", () => {
@@ -389,6 +422,277 @@ describe("the opened picture from 1280 px", () => {
     turn(1440);
     expect(sizeButton()).toBeNull();
     expect(box()).not.toHaveAttribute("data-size");
+  });
+});
+
+/* The fix round after AUDIT 82 (HA-2365, 2366, 2368, 2369). */
+describe("the reader's own place, a late layout and a file that fails", () => {
+  const plain = fixturePicture("pfp.plain", { desktop, markers: [] });
+  const low = fixturePicture("pfp.low", { desktop, phone, markers: [{ kind: "box", x: 0.6, y: 0.88, w: 0.1, h: 0.04 }] });
+  const move = (left: number, top: number) => {
+    box().scrollLeft = left;
+    box().scrollTop = top;
+    fireEvent.scroll(box());
+  };
+  const where = () => [box().scrollLeft, box().scrollTop];
+  /** To a computer's width and back, with the sizes each has. */
+  const toDesk = () => {
+    picture = { w: 1248, h: 780 };
+    turn(1440, { w: 1248, h: 650 });
+  };
+  const toTablet = () => {
+    picture = { w: 1800, h: 1125 };
+    turn(1024, { w: 992, h: 600 });
+  };
+  const loadedAt = (w: number, h: number) => {
+    Object.defineProperty(shown(), "naturalWidth", { configurable: true, get: () => w });
+    Object.defineProperty(shown(), "naturalHeight", { configurable: true, get: () => h });
+    fireEvent.load(shown());
+  };
+
+  const foot = (y: number) => fixturePicture("pfp.foot", { desktop, markers: [{ kind: "box", x: 0.6, y, w: 0.1, h: 0.04 }] });
+  const complete = () => Object.defineProperty(shown(), "complete", { configurable: true, get: () => true });
+
+  it("HA-2365: back at the edge it started from, that edge is the reader's place", () => {
+    open(plain);
+    move(0, 350);
+    move(0, 0);
+    fireEvent.click(sizeButton()!);
+    fireEvent.click(sizeButton()!);
+    expect(where()).toEqual([0, 0]);
+  });
+
+  it("HA-2365: a scroll the view made itself is still not taken for the reader's", () => {
+    open(); // placed on its outline: 998.5, 285
+    fireEvent.scroll(box());
+    picture = { w: 1800, h: 900 };
+    fireEvent.load(shown());
+    expect(box().scrollTop).toBeCloseTo(0.52 * 900 - 300); // still the outline, at the picture's new height
+  });
+
+  it("HA-2366: the place moved to below 1280 px is the place shown from there up", () => {
+    width = 1024;
+    room = { w: 992, h: 600 };
+    open(plain);
+    move(0, 450);
+    toDesk();
+    expect(box().scrollTop).toBeCloseTo(((450 + 300) / 1125) * 780 - 325);
+  });
+
+  it("HA-2366: the place moved to from 1280 px up is the place kept below it", () => {
+    width = 1024;
+    room = { w: 992, h: 600 };
+    open(plain);
+    move(0, 450);
+    toDesk();
+    move(0, 0);
+    toTablet();
+    expect(box().scrollTop).toBeCloseTo((325 / 780) * 1125 - 300);
+  });
+
+  it("HA-2366: the box's own shifting as the window narrows is not taken for the reader's place", () => {
+    width = 1440;
+    picture = { w: 1248, h: 780 };
+    room = { w: 1248, h: 650 };
+    open(fixturePicture("pfp.foot", { desktop, markers: [{ kind: "box", x: 0.6, y: 0.88, w: 0.1, h: 0.04 }] }));
+    Object.defineProperty(shown(), "complete", { configurable: true, get: () => true });
+    fireEvent.load(shown());
+    // as WebKit does it: the box is clamped as the window changes, and says so before the view is drawn again
+    const shifted = () => fireEvent.scroll(box());
+    window.addEventListener("resize", shifted);
+    box().scrollTop = 40;
+    toTablet();
+    window.removeEventListener("resize", shifted);
+    expect(box().scrollTop).toBeCloseTo(0.9 * 1125 - 300);
+  });
+
+  it("HA-2366: the computer picture that takes the phone picture's place starts as if just opened", () => {
+    picture = { w: 500, h: 855 };
+    open(low);
+    move(0, 120);
+    const before = shown();
+    toDesk();
+    expect(shown()).not.toBe(before); // its own <img>: nothing of the phone file's loading carries over
+    fireEvent.load(shown());
+    expect(shown()).toHaveAttribute("src", desktop.src);
+    expect(box().scrollTop).toBeCloseTo(0.9 * 780 - 650 / 2);
+    picture = { w: 500, h: 855 };
+    turn(375, { w: 343, h: 600 });
+    expect(shown()).toHaveAttribute("src", phone.src);
+    expect(where()).toEqual([0, 0]);
+  });
+
+  const half = fixturePicture("pfp.half", { desktop, markers: [{ kind: "box", x: 0.6, y: 0.5, w: 0.1, h: 0.1 }] });
+
+  it("HA-2368: a box with no height yet is not placed; it is when both have a size", () => {
+    room = { w: 343, h: 0 };
+    open(half);
+    expect(where()).toEqual([0, 0]);
+    room = { w: 343, h: 450 };
+    fireEvent.load(shown());
+    expect(box().scrollTop).toBeCloseTo(0.55 * 1125 - 225);
+  });
+
+  it("HA-2368: a box with no width yet is not placed either", () => {
+    room = { w: 0, h: 600 };
+    open();
+    expect(where()).toEqual([0, 0]);
+  });
+
+  it("HA-2368: once the file is loaded its own measures count, not the data's", () => {
+    picture = { w: 500, h: 855 };
+    open(two);
+    loadedAt(400, 1000);
+    expect(box().style.getPropertyValue("--rha-drawn")).toBe("400px");
+    expect(box().style.getPropertyValue("--rha-file")).toBe("400px");
+    expect(box().style.getPropertyValue("--rha-shape")).toBe("0.4");
+  });
+
+  it("HA-2368: a new opening starts from the data's measures again", () => {
+    width = 768;
+    open();
+    loadedAt(400, 1000);
+    fireEvent.click(screen.getByRole("button", { name: "Close picture" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open the picture for step 2 full screen" }));
+    expect(box().style.getPropertyValue("--rha-file")).toBe("2880px");
+  });
+
+  it("HA-2363: below 1280 px the box takes the keys also while the picture fits it, as before", () => {
+    picture = { w: 300, h: 200 };
+    open();
+    expect(box()).toHaveAttribute("tabindex", "0");
+    expect(box()).toHaveAttribute("role", "region");
+  });
+
+  it("HA-2368: a start at the top left stays there when the loaded file is wider than the data said", () => {
+    width = 768;
+    room = { w: 700, h: 600 };
+    picture = { w: 1200, h: 750 };
+    open(fixturePicture("pfp.understated", { desktop: { src: desktop.src, w: 1200, h: 750 }, markers: [] }));
+    picture = { w: 1800, h: 1125 };
+    loadedAt(2880, 1800);
+    expect(where()).toEqual([0, 0]);
+  });
+
+  it("from 1280 px a window made lower leaves the opened picture where it was", () => {
+    width = 1440;
+    picture = { w: 1248, h: 780 };
+    room = { w: 1248, h: 650 };
+    open(foot(0.88));
+    complete();
+    fireEvent.load(shown());
+    turn(1440, { w: 1248, h: 500 });
+    expect(box().scrollTop).toBeCloseTo(0.9 * 780 - 325);
+  });
+
+  it.each([
+    ["both change", { w: 992, h: 620 }, { w: 992, h: 618 }],
+    ["the picture alone changes", { w: 992, h: 620 }, { w: 1248, h: 650 }],
+    ["the box alone changes", { w: 1248, h: 780 }, { w: 992, h: 618 }],
+  ])("HA-2366: nor is a shift WebKit reports before it says the window changed (%s)", (_, narrower, around) => {
+    width = 1440;
+    picture = { w: 1248, h: 780 };
+    room = { w: 1248, h: 650 };
+    open(foot(0.88));
+    complete();
+    fireEvent.load(shown());
+    picture = narrower; // the window is already narrower, the view not yet told
+    room = around;
+    box().scrollTop = 2;
+    fireEvent.scroll(box());
+    toTablet();
+    expect(box().scrollTop).toBeCloseTo(0.9 * 1125 - 300);
+  });
+
+  it("HA-2366: after a layout shift nothing told it of, the reader's next move counts again", () => {
+    open(plain);
+    room = { w: 343, h: 500 }; // the box changes, with no resize and no load
+    move(0, 100);
+    move(0, 350);
+    fireEvent.click(sizeButton()!);
+    fireEvent.click(sizeButton()!);
+    expect(box().scrollTop).toBeCloseTo(350);
+  });
+
+  it("HA-2366: each time the computer picture takes the phone picture's place it starts as if just opened", () => {
+    picture = { w: 500, h: 855 };
+    open(low);
+    const widen = () => {
+      toDesk();
+      complete();
+      fireEvent.load(shown());
+      expect(box().scrollTop).toBeCloseTo(0.9 * 780 - 650 / 2);
+    };
+    widen();
+    picture = { w: 500, h: 855 };
+    turn(375, { w: 343, h: 600 });
+    move(0, 0);
+    widen();
+  });
+
+  it("HA-2368: a file that reports no size of its own leaves the data's", () => {
+    width = 768;
+    open();
+    loadedAt(0, 0);
+    expect(box().style.getPropertyValue("--rha-file")).toBe("2880px");
+  });
+
+  it("HA-2368: from 1280 px up too, the starting place is worked out again from the loaded file", () => {
+    width = 1440;
+    picture = { w: 1248, h: 780 };
+    room = { w: 1248, h: 650 };
+    open(foot(0.88));
+    picture = { w: 1248, h: 1000 };
+    fireEvent.load(shown());
+    expect(box().scrollTop).toBeCloseTo(0.9 * 1000 - 325);
+  });
+
+  it("from 1280 px up the loaded picture is looked at once: a window made lower doesn't move it", () => {
+    width = 1440;
+    picture = { w: 1248, h: 780 };
+    room = { w: 1248, h: 650 };
+    open(foot(0.3)); // in sight
+    complete();
+    fireEvent.load(shown());
+    turn(1440, { w: 1248, h: 200 });
+    expect(box().scrollTop).toBe(0);
+  });
+
+  it("HA-2369: a phone picture that can't be loaded gives way to the computer picture, as if just opened", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    picture = { w: 500, h: 855 };
+    open(low);
+    loadedAt(400, 1000); // the phone file's measures are not the computer file's
+    move(0, 120);
+    picture = { w: 1800, h: 1125 };
+    fireEvent.error(shown());
+    expect(shown()).toHaveAttribute("src", desktop.src);
+    expect(box().querySelector(".rha-hl")).not.toBeNull();
+    expect(box().style.getPropertyValue("--rha-drawn")).toBe("1800px");
+    expect(box().scrollTop).toBeCloseTo(0.9 * 1125 - 300);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("phone picture"), expect.objectContaining({ src: phone.src }));
+  });
+
+  it("HA-2369: if the computer picture fails too it stays, and a new opening asks for the phone picture again", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    open(two);
+    fireEvent.error(shown());
+    fireEvent.error(shown());
+    expect(shown()).toHaveAttribute("src", desktop.src);
+    fireEvent.click(screen.getByRole("button", { name: "Close picture" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open the picture for step 2 full screen" }));
+    expect(shown()).toHaveAttribute("src", phone.src);
+  });
+
+  it("HA-2369: a computer picture's failure does not count against the phone picture", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    picture = { w: 500, h: 855 };
+    open(two);
+    toDesk();
+    fireEvent.error(shown());
+    picture = { w: 500, h: 855 };
+    turn(375, { w: 343, h: 600 });
+    expect(shown()).toHaveAttribute("src", phone.src);
   });
 });
 
@@ -405,7 +709,7 @@ describe("the opened picture's stylesheet (measured in three browsers; pinned he
   });
   it("the box fits under them, scrolls on its own and shows its focus", () => {
     expect(rule(".rha-lb[data-enlarge] .rha-lb-in")).toBe("{min-height:0;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px);overscroll-behavior:contain}");
-    expect(rule(".rha-lb[data-enlarge] .rha-lb-in:focus-visible")).toMatch(/outline:2px solid #FFFFFF/);
+    expect(rule(".rha-lb-in:focus-visible")).toMatch(/outline:2px solid #FFFFFF/);
   });
   it("the large picture takes its drawn width, and the whole one the screen", () => {
     expect(rule(".rha-lb[data-enlarge] .rha-lb-in .rha-iw img")).toBe("{width:100%;max-width:none}");

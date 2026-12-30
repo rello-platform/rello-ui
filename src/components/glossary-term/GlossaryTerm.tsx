@@ -77,7 +77,6 @@ function edgesAround(pop: HTMLElement): { left: number; right: number } {
 export function GlossaryTerm({ term, children, copy: copyIn, className }: GlossaryTermProps) {
   const copy = resolveHelpCopy(GLOSSARY_TERM_DEFAULT_COPY, copyIn);
   const [open, setOpen] = React.useState(false);
-  const [shift, setShift] = React.useState(0);
   const id = React.useId();
   const wrapRef = React.useRef<HTMLSpanElement>(null);
   const buttonRef = React.useRef<HTMLButtonElement>(null);
@@ -134,21 +133,28 @@ export function GlossaryTerm({ term, children, copy: copyIn, className }: Glossa
   }, []);
 
   React.useEffect(() => {
-    if (!open) {
-      setShift(0); // the next open is measured where the popover stands by itself, not where the last one was slid to
-      return undefined;
-    }
-    // Keep the popover whole: measure once it is laid out and slide it left when it would run past the edge. It stands
-    // 8 px in from the edges, less where there is hardly more room than it is wide.
+    if (!open) return undefined;
+    // Keep the popover whole: measured where it stands by itself, never wider than the room, and held at both edges,
+    // 8 px in (less where there is hardly more room than it is wide). Again whenever the width changes. `left`, not a
+    // transform: a phone's browser keeps the page widened for a box that is only drawn elsewhere.
     const pop = popRef.current;
-    if (pop && typeof window !== "undefined") {
-      const r = pop.getBoundingClientRect();
+    const fit = () => {
+      if (!pop) return;
+      pop.style.left = pop.style.maxWidth = pop.style.boxSizing = "";
       const edge = edgesAround(pop);
-      const margin = Math.max(0, Math.min(8, (edge.right - edge.left - r.width) / 2));
-      const over = r.right - (edge.right - margin);
-      setShift(over > 0 ? -Math.min(over, Math.max(0, r.left - (edge.left + margin))) : 0);
-      pop.focus();
-    }
+      const room = edge.right - edge.left;
+      const r = pop.getBoundingClientRect(); // capping the width moves neither edge we read below
+      if (r.width > room) {
+        pop.style.boxSizing = "border-box";
+        pop.style.maxWidth = `${room}px`;
+      }
+      const margin = Math.max(0, Math.min(8, (room - r.width) / 2));
+      const shift = Math.max(edge.left + margin - r.left, Math.min(0, edge.right - margin - r.right));
+      if (shift) pop.style.left = `${shift}px`;
+    };
+    fit();
+    pop?.focus();
+    window.addEventListener("resize", fit);
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -165,6 +171,7 @@ export function GlossaryTerm({ term, children, copy: copyIn, className }: Glossa
     document.addEventListener("pointerdown", onDown, true);
     document.addEventListener("mousedown", onDown, true);
     return () => {
+      window.removeEventListener("resize", fit);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onDown, true);
       document.removeEventListener("mousedown", onDown, true);
@@ -202,8 +209,6 @@ export function GlossaryTerm({ term, children, copy: copyIn, className }: Glossa
           aria-label={copy.dialogLabel(term.term)}
           tabIndex={-1}
           className="rha-pop"
-          // `left`, not a transform: a phone's browser keeps the page widened for a box that is only drawn elsewhere.
-          style={shift ? { left: shift } : undefined}
         >
           <b>{term.term}</b>
           <span>{term.meaning}</span>

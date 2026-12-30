@@ -785,7 +785,8 @@ declare function helpOrList(names: readonly string[]): string;
 declare function helpAndList(names: readonly string[]): string;
 declare const QUICK_ANSWER_DEFAULT_COPY: QuickAnswerCopy;
 declare const PLAN_BADGE_DEFAULT_COPY: PlanBadgeCopy;
-declare const STEP_SCREENSHOT_DEFAULT_COPY: Required<StepScreenshotCopy>;
+/** Typed as v3.1.0 typed it, so that a translation of its five words still compiles. */
+declare const STEP_SCREENSHOT_DEFAULT_COPY: StepScreenshotCopy;
 declare const VIDEO_SLOT_DEFAULT_COPY: Required<VideoSlotCopy>;
 declare const GLOSSARY_TERM_DEFAULT_COPY: GlossaryTermCopy;
 declare const WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY: WasThisHelpfulNoteCopy;

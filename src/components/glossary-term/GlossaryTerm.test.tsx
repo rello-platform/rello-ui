@@ -122,6 +122,69 @@ describe("GlossaryTerm", () => {
     expect(pop()!.style.left).toBe("-180px");
   });
 
+  /*
+   * HA-2367. The popover stands `anchor` px in, as wide as `wide` or the cap put on it, plus however far it has been
+   * slid; the page is `page` wide. `lay` can be changed while it is open.
+   */
+  function open(lay: { page: number; anchor: number; wide?: number }, around?: { left: number; right: number }) {
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockImplementation(() => lay.page);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const panel = this.dataset.panel !== undefined ? around! : null;
+      const wide = parseFloat(this.style.maxWidth) || (lay.wide ?? 300);
+      const left = panel ? panel.left : lay.anchor + (parseFloat(this.style.left) || 0);
+      const right = panel ? panel.right : left + wide;
+      return { left, right, width: right - left, top: 0, bottom: 0, height: 0, x: left, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    render(
+      <div data-panel="" style={{ overflowX: around ? "hidden" : "visible" }}>
+        <Sentence />
+      </div>,
+    );
+    fireEvent.click(word());
+  }
+  const resize = () => act(() => void window.dispatchEvent(new Event("resize")));
+
+  it("is measured again, from where it stands by itself, when the width changes while it is open (v3.3.0)", () => {
+    const lay = { page: 768, anchor: 600 };
+    open(lay);
+    expect(pop()!.style.left).toBe("-140px"); // 900 - (768 - 8)
+    Object.assign(lay, { page: 375, anchor: 16 }); // the word has moved to the next line
+    resize();
+    expect(pop()!.style.left).toBe("");
+    Object.assign(lay, { page: 768, anchor: 600 });
+    resize();
+    expect(pop()!.style.left).toBe("-140px");
+  });
+
+  it("is held at the left edge too (v3.3.0)", () => {
+    open({ page: 375, anchor: -124 });
+    expect(pop()!.style.left).toBe("132px"); // 8 - (-124)
+  });
+
+  it("is never wider than the room it has (v3.3.0)", () => {
+    open({ page: 1280, anchor: 1000 }, { left: 900, right: 1140 });
+    expect(pop()!.style.maxWidth).toBe("240px");
+    expect(pop()!.style.boxSizing).toBe("border-box");
+    expect(pop()!.style.left).toBe("-100px"); // its left edge on the panel's: 900
+  });
+
+  it("is given its own width back when the room returns (v3.3.0)", () => {
+    const lay = { page: 260, anchor: 20 };
+    open(lay);
+    expect(pop()!.style.maxWidth).toBe("260px");
+    lay.page = 768;
+    resize();
+    expect(pop()!.style.maxWidth).toBe("");
+    expect(pop()!.style.boxSizing).toBe("");
+  });
+
+  it("stops measuring once it is closed (v3.3.0)", () => {
+    const removed = vi.spyOn(window, "removeEventListener");
+    open({ page: 768, anchor: 16 });
+    fireEvent.click(word());
+    expect(removed.mock.calls.map((c) => c[0])).toContain("resize");
+  });
+
   it("the word is a button with aria-expanded; pressing it opens a dialog named by the term, with its meaning, and focus moves into it", () => {
     render(<Sentence />);
     expect(word()).toHaveAttribute("aria-expanded", "false");

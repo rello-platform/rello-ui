@@ -14,9 +14,9 @@ import { useEnlarged } from "./use-enlarged";
  *   - role="dialog" aria-modal="true", named "Picture, full screen".
  *   - Opening moves focus to "Close picture"; closing (Esc, the button, a press on the dark backdrop) or unmounting
  *     puts focus back where it was (the picture's button).
- *   - Focus is trapped: Tab and Shift+Tab go round the dialog's own controls (the close button; below 1280 px also
- *     "Whole picture" and the box the picture moves in). Keys are stopped here, so a HelpBubble around the article
- *     neither closes on this Esc nor pulls focus back into its panel.
+ *   - Focus is trapped: Tab and Shift+Tab go round the dialog's own controls (the close button; below 1280 px "Whole
+ *     picture"; and the box, below 1280 px and wherever the picture is larger than it). Keys are stopped here, so a
+ *     HelpBubble around the article neither closes on this Esc nor pulls focus back into its panel.
  *   - Below 1280 px (v3.3.0, use-enlarged.ts) the picture is drawn larger than the screen and moved in its box by finger,
  *     wheel, trackpad or the arrow keys; "Whole picture" / "Full size" switches. Both controls stand above the box.
  *   - The page under it doesn't scroll while it is open; the scroll lock is released on close AND on unmount.
@@ -99,7 +99,7 @@ export function ScreenshotLightbox({ image, open, onClose, caption, returnFocusR
       } else if (e.key === "Tab") {
         e.preventDefault();
         e.stopPropagation();
-        // The box is a stop only while it takes the keys (below 1280 px).
+        // The box is a stop only while it takes the keys.
         const stops = [closeRef.current, sizeRef.current, viewBox.current?.tabIndex === 0 ? viewBox.current : null].filter(
           (el): el is HTMLButtonElement | HTMLDivElement => el !== null,
         );
@@ -142,15 +142,16 @@ export function ScreenshotLightbox({ image, open, onClose, caption, returnFocusR
       <div
         ref={view.box}
         className="rha-lb-in"
-        {...(large
-          ? { tabIndex: 0, role: "region", "aria-label": copy.pictureBox, "data-size": view.whole ? "whole" : "full", style: view.style }
-          : {})}
+        {...(large || view.over ? { tabIndex: 0, role: "region", "aria-label": copy.pictureBox } : {})}
+        {...(large ? { "data-size": view.whole ? "whole" : "full", style: view.style } : {})}
         onScroll={view.onScroll}
         onLoad={view.onLoad}
+        onError={view.onError}
       >
         {/* R-105d: no numbers in any view (outlines and rings only); the switch is HELP_PICTURE_NUMBERS_ON. */}
         {view.opened ? (
-          <HelpPicture image={image} phone={false} onlyPhone={large && view.opened.phone} eager numbers={HELP_PICTURE_NUMBERS_ON} />
+          // Each file has its own <img>, so nothing of the last one's loading carries over.
+          <HelpPicture key={String(view.opened.phone)} image={image} phone={false} onlyPhone={view.opened.phone} eager numbers={HELP_PICTURE_NUMBERS_ON} />
         ) : null}
       </div>
       {caption ? <p className="rha-lb-cap">{caption}</p> : null}

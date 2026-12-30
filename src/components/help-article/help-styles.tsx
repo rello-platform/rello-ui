@@ -192,7 +192,7 @@ export const HELP_ARTICLE_CSS = `
 /* below 1280 px the opened picture is large and moves in its box (v3.3.0); the two controls stand above the box */
 .rha-lb-size{position:absolute;top:8px;left:8px;min-height:48px;min-width:44px;padding:0 18px;border:0;border-radius:999px;background:#FFFFFF;color:#111827;font:600 15px/1.2 system-ui,sans-serif;cursor:pointer}
 .rha-lb[data-enlarge] .rha-lb-in{min-height:0;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px);overscroll-behavior:contain}
-.rha-lb[data-enlarge] .rha-lb-in:focus-visible{outline:2px solid #FFFFFF;outline-offset:2px}
+.rha-lb-in:focus-visible{outline:2px solid #FFFFFF;outline-offset:2px}
 .rha-lb[data-enlarge] .rha-lb-in .rha-iw img{width:100%;max-width:none}
 .rha-lb[data-enlarge] .rha-lb-in[data-size="full"] .rha-iw{width:var(--rha-drawn, 1800px)}
 .rha-lb[data-enlarge] .rha-lb-in[data-size="whole"] .rha-iw{width:min(calc(100vw - 32px), calc((100vh - 150px) * var(--rha-shape, 1.6)), var(--rha-file, 1800px));width:min(calc(100vw - 32px), calc((100dvh - 150px) * var(--rha-shape, 1.6)), var(--rha-file, 1800px))}

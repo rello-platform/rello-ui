@@ -6,9 +6,10 @@ import { helpMarkerBox, safeHelpHref, type HelpMarkerBox } from "../../lib/help-
  * The opened picture below 1280 px (v3.3.0, HELP PAGES 589): it is drawn larger than the screen and moved about in its
  * box. A desktop picture is drawn 1,800 px wide and a phone picture 500 px, never wider than its file, so the words in
  * it can be read. It opens with its first outline in the middle (top left when it has none), and the place the reader is
- * looking at is kept through a turn of the phone, another width and the "Whole picture" button. From 1280 px up, and
- * where the browser can't be asked how wide it is, the view is the one of v3.1.0, except that a first outline which
- * would be out of sight is brought into the box when the picture opens.
+ * looking at is kept through a turn of the phone, another width (on either side of 1280 px) and the "Whole picture"
+ * button. From 1280 px up, and where the browser can't be asked how wide it is, the picture has the size it had in
+ * v3.1.0, and a first outline which would be out of sight is brought into the box when it opens. A box smaller than its
+ * picture takes the keys at every width.
  */
 
 /** Below this viewport width the opened picture is drawn large. */
@@ -40,13 +41,16 @@ interface Opened {
 export interface Enlarged {
   /** Null until the view has been measured: nothing is drawn yet, so a phone never fetches a picture it won't show. */
   opened: Opened | null;
+  /** The picture is larger than its box, so the box has to take the keys. */
+  over: boolean;
   whole: boolean;
   toggleWhole: () => void;
   box: React.RefObject<HTMLDivElement | null>;
   /** The drawn width (px) and the shape of the picture shown, for the stylesheet. */
   style: React.CSSProperties;
   onScroll: () => void;
-  onLoad: () => void;
+  onLoad: (e: React.SyntheticEvent) => void;
+  onError: () => void;
 }
 
 /**
@@ -70,29 +74,46 @@ function aim(m: HelpMarkerBox, W: number, H: number, cw: number, ch: number): { 
  */
 const inSight = (m: HelpMarkerBox, H: number, ch: number): boolean => ((m.top + (m.height ?? 0)) / 100) * H <= ch;
 
+/** The sizes a scroll position belongs to: the picture's and the box's. */
+const sizes = (el: HTMLElement, picture: HTMLElement): string =>
+  `${picture.offsetWidth}x${picture.offsetHeight}x${el.clientWidth}x${el.clientHeight}`;
+
 const useIsoLayoutEffect = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
 
 export function useEnlarged(image: HelpImage, shown: boolean): Enlarged {
   const [opened, setOpened] = React.useState<Opened | null>(null);
   const [whole, setWhole] = React.useState(false);
+  const [over, setOver] = React.useState(false);
+  /** The phone picture couldn't be loaded: the computer picture stands in for it until the view is closed. */
+  const [broken, setBroken] = React.useState(false);
+  /** The loaded file's own measures; they count over the data's. */
+  const [loaded, setLoaded] = React.useState<{ phone: boolean; w: number; h: number } | null>(null);
   const box = React.useRef<HTMLDivElement>(null);
-  /** The middle of what the reader is looking at, as fractions of the picture. */
-  const place = React.useRef<{ x: number; y: number } | null>(null);
+  /** The middle of what the reader is looking at, as fractions of the picture. `aimedAt` marks a middle we chose. */
+  const place = React.useRef<{ x: number; y: number; aimedAt?: string } | null>(null);
   /** Where we last put the box, so that our own scrolling is not taken for the reader's. */
   const put = React.useRef<{ left: number; top: number } | null>(null);
-  /** From 1280 px up: the opened picture has had its one look for the outline. */
+  /** The sizes at the last look, so that the box shifting under a new layout is not taken for the reader's either. */
+  const laid = React.useRef("");
+  /** From 1280 px up: the loaded picture has had its one look for the outline. */
   const looked = React.useRef(false);
+  /** The file the place and the look belong to. */
+  const file = React.useRef<string | null>(null);
 
   const phoneFile = image?.phone && typeof image.phone === "object" && safeHelpHref(image.phone.src) ? image.phone : null;
-  const phone = !!opened?.phone && !!phoneFile;
-  const file = phone ? phoneFile : image?.desktop;
-  const fileW = size(file?.w);
-  const fileH = size(file?.h);
+  // A phone opening shows the phone picture below 1280 px only, and only if that file loads.
+  const phone = !!opened?.large && opened.phone && !!phoneFile && !broken;
+  const stated = phone ? phoneFile : image?.desktop;
+  const measured = loaded?.phone === phone ? loaded : null;
+  const fileW = size(measured?.w) ?? size(stated?.w);
+  const fileH = size(measured?.h) ?? size(stated?.h);
 
   useIsoLayoutEffect(() => {
     if (!shown) {
       setOpened(null);
       setWhole(false);
+      setBroken(false);
+      setLoaded(null);
       place.current = null;
       looked.current = false;
       return undefined;
@@ -106,44 +127,61 @@ export function useEnlarged(image: HelpImage, shown: boolean): Enlarged {
   const firstRef = React.useRef(first);
   firstRef.current = first;
 
-  const position = React.useCallback(() => {
+  const arrange = React.useCallback(() => {
     const el = box.current;
     const picture = el?.querySelector<HTMLElement>(".rha-iw");
-    if (!el || !picture) return;
-    const mode = el.dataset.size; // "full" or "whole" below 1280 px, none from there up
+    const img = picture?.querySelector("img");
+    if (!el || !picture || !img) return;
     const W = picture.offsetWidth;
     const H = picture.offsetHeight;
-    if (!W || !H) return; // not laid out yet: tried again when the picture loads
     const cw = el.clientWidth;
     const ch = el.clientHeight;
+    if (!W || !H || !cw || !ch) return; // not laid out yet: tried again when the picture loads
+    setOver(W > cw || H > ch);
+    if (file.current !== img.getAttribute("src")) {
+      file.current = img.getAttribute("src"); // another file starts as if just opened
+      place.current = null;
+      looked.current = false;
+    }
+    const mode = el.dataset.size; // "full" or "whole" below 1280 px, none from there up (a whole picture can't move)
     const m = firstRef.current;
+    const sized = `${W}x${H}`;
     let at = place.current;
-    if (!mode) {
-      // From 1280 px up only the starting place is ours, once, and only for an outline that would be out of sight.
-      if (looked.current) return;
-      looked.current = true;
-      if (!m || inSight(m, H, ch)) return;
-      at = aim(m, W, H, cw, ch);
-    } else if (!at) {
-      at = m ? aim(m, W, H, cw, ch) : { x: cw / 2 / W, y: ch / 2 / H }; // no outline: the top left
-      place.current = at;
+    // The reader's own place always counts; one we chose is worked out again for a picture of another size.
+    if (!at || (at.aimedAt && at.aimedAt !== sized)) {
+      if (!mode) {
+        // From 1280 px up only the starting place is ours, and only for an outline that would be out of sight.
+        if (looked.current) return;
+        looked.current = img.complete;
+        if (!m || inSight(m, H, ch)) return;
+      }
+      at = { ...(m ? aim(m, W, H, cw, ch) : { x: cw / 2 / W, y: ch / 2 / H }), aimedAt: sized }; // no outline: top left
+      if (mode) place.current = at; // from 1280 px up nothing of ours is held: the loaded picture is looked at once
     }
     el.scrollLeft = at.x * W - cw / 2;
     el.scrollTop = at.y * H - ch / 2;
-    put.current = { left: el.scrollLeft, top: el.scrollTop };
   }, []);
 
-  const large = !!opened?.large;
+  const position = React.useCallback(() => {
+    arrange();
+    // Wherever the box stands now, moved by us or clamped by the browser, the reader didn't put it there.
+    const el = box.current;
+    const picture = el?.querySelector<HTMLElement>(".rha-iw");
+    if (!el || !picture) return;
+    put.current = { left: el.scrollLeft, top: el.scrollTop };
+    laid.current = sizes(el, picture);
+  }, [arrange]);
+
   useIsoLayoutEffect(() => {
-    if (large && !whole) position();
-  }, [large, whole, position]);
+    if (opened) position();
+  }, [opened, whole, phone, loaded, position]);
 
   React.useEffect(() => {
     if (!shown) return undefined;
     const onResize = () => {
       const next = narrower(HELP_ENLARGE_BELOW);
       setOpened((was) => (was && was.large !== next ? { ...was, large: next } : was));
-      if (next) position();
+      position();
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -152,8 +190,13 @@ export function useEnlarged(image: HelpImage, shown: boolean): Enlarged {
   const onScroll = React.useCallback(() => {
     const el = box.current;
     const picture = el?.querySelector<HTMLElement>(".rha-iw");
-    if (!el || !picture || el.dataset.size !== "full" || !picture.offsetWidth || !picture.offsetHeight) return;
+    if (!el || !picture || el.dataset.size === "whole" || !picture.offsetWidth || !picture.offsetHeight) return;
+    if (laid.current !== sizes(el, picture)) {
+      laid.current = sizes(el, picture); // the layout moved the box (WebKit says so before "resize")
+      return;
+    }
     if (put.current && Math.abs(el.scrollLeft - put.current.left) < 1 && Math.abs(el.scrollTop - put.current.top) < 1) return;
+    put.current = null; // the reader has moved: coming back to where we put it is theirs too
     place.current = {
       x: (el.scrollLeft + el.clientWidth / 2) / picture.offsetWidth,
       y: (el.scrollTop + el.clientHeight / 2) / picture.offsetHeight,
@@ -161,6 +204,15 @@ export function useEnlarged(image: HelpImage, shown: boolean): Enlarged {
   }, []);
 
   const toggleWhole = React.useCallback(() => setWhole((was) => !was), []);
+  const onLoad = (e: React.SyntheticEvent) => {
+    const img = e.target as HTMLImageElement;
+    setLoaded({ phone, w: img.naturalWidth, h: img.naturalHeight });
+  };
+  const onError = () => {
+    if (!phone) return;
+    console.error("[rello-ui.screenshot-lightbox] the phone picture couldn't be loaded; showing the computer one", { src: phoneFile?.src });
+    setBroken(true);
+  };
   const drawn = phone ? HELP_DRAWN_WIDTH.phone : HELP_DRAWN_WIDTH.desktop;
   const style = {
     "--rha-drawn": `${fileW ? Math.min(drawn, fileW) : drawn}px`,
@@ -168,5 +220,5 @@ export function useEnlarged(image: HelpImage, shown: boolean): Enlarged {
     "--rha-shape": fileW && fileH ? fileW / fileH : 1.6,
   } as React.CSSProperties;
 
-  return { opened: opened && { large: opened.large, phone }, whole, toggleWhole, box, style, onScroll, onLoad: position };
+  return { opened: opened && { large: opened.large, phone }, over, whole, toggleWhole, box, style, onScroll, onLoad, onError };
 }

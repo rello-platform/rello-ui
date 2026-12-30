@@ -151,7 +151,7 @@ export const PLAN_BADGE_DEFAULT_COPY: PlanBadgeCopy = {
   seePlans: "See plans",
 };
 
-export const STEP_SCREENSHOT_DEFAULT_COPY: Required<StepScreenshotCopy> = {
+const STEP_SCREENSHOT_WORDS: Required<StepScreenshotCopy> = {
   openLabel: (n) => `Open the picture for step ${n} full screen`,
   zoomHint: "Tap to enlarge",
   standIn: "Stand-in",
@@ -161,6 +161,9 @@ export const STEP_SCREENSHOT_DEFAULT_COPY: Required<StepScreenshotCopy> = {
   fullSize: "Full size",
   pictureBox: "The picture. Scroll to move around it.",
 };
+
+/** Typed as v3.1.0 typed it, so that a translation of its five words still compiles. */
+export const STEP_SCREENSHOT_DEFAULT_COPY: StepScreenshotCopy = STEP_SCREENSHOT_WORDS;
 
 export const VIDEO_SLOT_DEFAULT_COPY: Required<VideoSlotCopy> = {
   comingSoonTitle: "Video coming soon",

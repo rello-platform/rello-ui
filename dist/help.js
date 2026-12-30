@@ -25,7 +25,7 @@ var PLAN_BADGE_DEFAULT_COPY = {
   youreOn: (names) => names.length === 0 ? "" : `You're on ${helpAndList(names)}.`,
   seePlans: "See plans"
 };
-var STEP_SCREENSHOT_DEFAULT_COPY = {
+var STEP_SCREENSHOT_WORDS = {
   openLabel: (n) => `Open the picture for step ${n} full screen`,
   zoomHint: "Tap to enlarge",
   standIn: "Stand-in",
@@ -35,6 +35,7 @@ var STEP_SCREENSHOT_DEFAULT_COPY = {
   fullSize: "Full size",
   pictureBox: "The picture. Scroll to move around it."
 };
+var STEP_SCREENSHOT_DEFAULT_COPY = STEP_SCREENSHOT_WORDS;
 var VIDEO_SLOT_DEFAULT_COPY = {
   comingSoonTitle: "Video coming soon",
   comingSoonBody: "A short walk-through of these steps, with captions and a written transcript.",
@@ -670,7 +671,7 @@ var HELP_ARTICLE_CSS = `
 /* below 1280 px the opened picture is large and moves in its box (v3.3.0); the two controls stand above the box */
 .rha-lb-size{position:absolute;top:8px;left:8px;min-height:48px;min-width:44px;padding:0 18px;border:0;border-radius:999px;background:#FFFFFF;color:#111827;font:600 15px/1.2 system-ui,sans-serif;cursor:pointer}
 .rha-lb[data-enlarge] .rha-lb-in{min-height:0;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px);overscroll-behavior:contain}
-.rha-lb[data-enlarge] .rha-lb-in:focus-visible{outline:2px solid #FFFFFF;outline-offset:2px}
+.rha-lb-in:focus-visible{outline:2px solid #FFFFFF;outline-offset:2px}
 .rha-lb[data-enlarge] .rha-lb-in .rha-iw img{width:100%;max-width:none}
 .rha-lb[data-enlarge] .rha-lb-in[data-size="full"] .rha-iw{width:var(--rha-drawn, 1800px)}
 .rha-lb[data-enlarge] .rha-lb-in[data-size="whole"] .rha-iw{width:min(calc(100vw - 32px), calc((100vh - 150px) * var(--rha-shape, 1.6)), var(--rha-file, 1800px));width:min(calc(100vw - 32px), calc((100dvh - 150px) * var(--rha-shape, 1.6)), var(--rha-file, 1800px))}
@@ -836,7 +837,6 @@ function edgesAround(pop) {
 function GlossaryTerm({ term, children, copy: copyIn, className }) {
   const copy = resolveHelpCopy(GLOSSARY_TERM_DEFAULT_COPY, copyIn);
   const [open, setOpen] = React3.useState(false);
-  const [shift, setShift] = React3.useState(0);
   const id = React3.useId();
   const wrapRef = React3.useRef(null);
   const buttonRef = React3.useRef(null);
@@ -882,19 +882,25 @@ function GlossaryTerm({ term, children, copy: copyIn, className }) {
     if (returnFocus) buttonRef.current?.focus();
   }, []);
   React3.useEffect(() => {
-    if (!open) {
-      setShift(0);
-      return void 0;
-    }
+    if (!open) return void 0;
     const pop = popRef.current;
-    if (pop && typeof window !== "undefined") {
-      const r = pop.getBoundingClientRect();
+    const fit = () => {
+      if (!pop) return;
+      pop.style.left = pop.style.maxWidth = pop.style.boxSizing = "";
       const edge = edgesAround(pop);
-      const margin = Math.max(0, Math.min(8, (edge.right - edge.left - r.width) / 2));
-      const over = r.right - (edge.right - margin);
-      setShift(over > 0 ? -Math.min(over, Math.max(0, r.left - (edge.left + margin))) : 0);
-      pop.focus();
-    }
+      const room = edge.right - edge.left;
+      const r = pop.getBoundingClientRect();
+      if (r.width > room) {
+        pop.style.boxSizing = "border-box";
+        pop.style.maxWidth = `${room}px`;
+      }
+      const margin = Math.max(0, Math.min(8, (room - r.width) / 2));
+      const shift = Math.max(edge.left + margin - r.left, Math.min(0, edge.right - margin - r.right));
+      if (shift) pop.style.left = `${shift}px`;
+    };
+    fit();
+    pop?.focus();
+    window.addEventListener("resize", fit);
     const onKey = (e) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -911,6 +917,7 @@ function GlossaryTerm({ term, children, copy: copyIn, className }) {
     document.addEventListener("pointerdown", onDown, true);
     document.addEventListener("mousedown", onDown, true);
     return () => {
+      window.removeEventListener("resize", fit);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onDown, true);
       document.removeEventListener("mousedown", onDown, true);
@@ -948,7 +955,6 @@ function GlossaryTerm({ term, children, copy: copyIn, className }) {
         "aria-label": copy.dialogLabel(term.term),
         tabIndex: -1,
         className: "rha-pop",
-        style: shift ? { left: shift } : void 0,
         children: [
           /* @__PURE__ */ jsx6("b", { children: term.term }),
           /* @__PURE__ */ jsx6("span", { children: term.meaning })
@@ -1105,23 +1111,32 @@ function aim(m, W, H, cw, ch) {
   };
 }
 var inSight = (m, H, ch) => (m.top + (m.height ?? 0)) / 100 * H <= ch;
+var sizes = (el, picture) => `${picture.offsetWidth}x${picture.offsetHeight}x${el.clientWidth}x${el.clientHeight}`;
 var useIsoLayoutEffect = typeof window !== "undefined" ? React6.useLayoutEffect : React6.useEffect;
 function useEnlarged(image, shown) {
   const [opened, setOpened] = React6.useState(null);
   const [whole, setWhole] = React6.useState(false);
+  const [over, setOver] = React6.useState(false);
+  const [broken, setBroken] = React6.useState(false);
+  const [loaded, setLoaded] = React6.useState(null);
   const box = React6.useRef(null);
   const place = React6.useRef(null);
   const put = React6.useRef(null);
+  const laid = React6.useRef("");
   const looked = React6.useRef(false);
+  const file = React6.useRef(null);
   const phoneFile = image?.phone && typeof image.phone === "object" && safeHelpHref(image.phone.src) ? image.phone : null;
-  const phone = !!opened?.phone && !!phoneFile;
-  const file = phone ? phoneFile : image?.desktop;
-  const fileW = size(file?.w);
-  const fileH = size(file?.h);
+  const phone = !!opened?.large && opened.phone && !!phoneFile && !broken;
+  const stated = phone ? phoneFile : image?.desktop;
+  const measured = loaded?.phone === phone ? loaded : null;
+  const fileW = size(measured?.w) ?? size(stated?.w);
+  const fileH = size(measured?.h) ?? size(stated?.h);
   useIsoLayoutEffect(() => {
     if (!shown) {
       setOpened(null);
       setWhole(false);
+      setBroken(false);
+      setLoaded(null);
       place.current = null;
       looked.current = false;
       return void 0;
@@ -1132,41 +1147,55 @@ function useEnlarged(image, shown) {
   const first = !phone && Array.isArray(image?.markers) ? image.markers.map(helpMarkerBox).find((m) => m !== null) ?? null : null;
   const firstRef = React6.useRef(first);
   firstRef.current = first;
-  const position = React6.useCallback(() => {
+  const arrange = React6.useCallback(() => {
     const el = box.current;
     const picture = el?.querySelector(".rha-iw");
-    if (!el || !picture) return;
-    const mode = el.dataset.size;
+    const img = picture?.querySelector("img");
+    if (!el || !picture || !img) return;
     const W = picture.offsetWidth;
     const H = picture.offsetHeight;
-    if (!W || !H) return;
     const cw = el.clientWidth;
     const ch = el.clientHeight;
+    if (!W || !H || !cw || !ch) return;
+    setOver(W > cw || H > ch);
+    if (file.current !== img.getAttribute("src")) {
+      file.current = img.getAttribute("src");
+      place.current = null;
+      looked.current = false;
+    }
+    const mode = el.dataset.size;
     const m = firstRef.current;
+    const sized = `${W}x${H}`;
     let at = place.current;
-    if (!mode) {
-      if (looked.current) return;
-      looked.current = true;
-      if (!m || inSight(m, H, ch)) return;
-      at = aim(m, W, H, cw, ch);
-    } else if (!at) {
-      at = m ? aim(m, W, H, cw, ch) : { x: cw / 2 / W, y: ch / 2 / H };
-      place.current = at;
+    if (!at || at.aimedAt && at.aimedAt !== sized) {
+      if (!mode) {
+        if (looked.current) return;
+        looked.current = img.complete;
+        if (!m || inSight(m, H, ch)) return;
+      }
+      at = { ...m ? aim(m, W, H, cw, ch) : { x: cw / 2 / W, y: ch / 2 / H }, aimedAt: sized };
+      if (mode) place.current = at;
     }
     el.scrollLeft = at.x * W - cw / 2;
     el.scrollTop = at.y * H - ch / 2;
-    put.current = { left: el.scrollLeft, top: el.scrollTop };
   }, []);
-  const large = !!opened?.large;
+  const position = React6.useCallback(() => {
+    arrange();
+    const el = box.current;
+    const picture = el?.querySelector(".rha-iw");
+    if (!el || !picture) return;
+    put.current = { left: el.scrollLeft, top: el.scrollTop };
+    laid.current = sizes(el, picture);
+  }, [arrange]);
   useIsoLayoutEffect(() => {
-    if (large && !whole) position();
-  }, [large, whole, position]);
+    if (opened) position();
+  }, [opened, whole, phone, loaded, position]);
   React6.useEffect(() => {
     if (!shown) return void 0;
     const onResize = () => {
       const next = narrower(HELP_ENLARGE_BELOW);
       setOpened((was) => was && was.large !== next ? { ...was, large: next } : was);
-      if (next) position();
+      position();
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -1174,21 +1203,35 @@ function useEnlarged(image, shown) {
   const onScroll = React6.useCallback(() => {
     const el = box.current;
     const picture = el?.querySelector(".rha-iw");
-    if (!el || !picture || el.dataset.size !== "full" || !picture.offsetWidth || !picture.offsetHeight) return;
+    if (!el || !picture || el.dataset.size === "whole" || !picture.offsetWidth || !picture.offsetHeight) return;
+    if (laid.current !== sizes(el, picture)) {
+      laid.current = sizes(el, picture);
+      return;
+    }
     if (put.current && Math.abs(el.scrollLeft - put.current.left) < 1 && Math.abs(el.scrollTop - put.current.top) < 1) return;
+    put.current = null;
     place.current = {
       x: (el.scrollLeft + el.clientWidth / 2) / picture.offsetWidth,
       y: (el.scrollTop + el.clientHeight / 2) / picture.offsetHeight
     };
   }, []);
   const toggleWhole = React6.useCallback(() => setWhole((was) => !was), []);
+  const onLoad = (e) => {
+    const img = e.target;
+    setLoaded({ phone, w: img.naturalWidth, h: img.naturalHeight });
+  };
+  const onError = () => {
+    if (!phone) return;
+    console.error("[rello-ui.screenshot-lightbox] the phone picture couldn't be loaded; showing the computer one", { src: phoneFile?.src });
+    setBroken(true);
+  };
   const drawn = phone ? HELP_DRAWN_WIDTH.phone : HELP_DRAWN_WIDTH.desktop;
   const style = {
     "--rha-drawn": `${fileW ? Math.min(drawn, fileW) : drawn}px`,
     "--rha-file": `${fileW ?? drawn}px`,
     "--rha-shape": fileW && fileH ? fileW / fileH : 1.6
   };
-  return { opened: opened && { large: opened.large, phone }, whole, toggleWhole, box, style, onScroll, onLoad: position };
+  return { opened: opened && { large: opened.large, phone }, over, whole, toggleWhole, box, style, onScroll, onLoad, onError };
 }
 
 // src/components/step-screenshot/ScreenshotLightbox.tsx
@@ -1283,10 +1326,15 @@ function ScreenshotLightbox({ image, open, onClose, caption, returnFocusRef, cop
             {
               ref: view.box,
               className: "rha-lb-in",
-              ...large ? { tabIndex: 0, role: "region", "aria-label": copy.pictureBox, "data-size": view.whole ? "whole" : "full", style: view.style } : {},
+              ...large || view.over ? { tabIndex: 0, role: "region", "aria-label": copy.pictureBox } : {},
+              ...large ? { "data-size": view.whole ? "whole" : "full", style: view.style } : {},
               onScroll: view.onScroll,
               onLoad: view.onLoad,
-              children: view.opened ? /* @__PURE__ */ jsx9(HelpPicture, { image, phone: false, onlyPhone: large && view.opened.phone, eager: true, numbers: HELP_PICTURE_NUMBERS_ON }) : null
+              onError: view.onError,
+              children: view.opened ? (
+                // Each file has its own <img>, so nothing of the last one's loading carries over.
+                /* @__PURE__ */ jsx9(HelpPicture, { image, phone: false, onlyPhone: view.opened.phone, eager: true, numbers: HELP_PICTURE_NUMBERS_ON }, String(view.opened.phone))
+              ) : null
             }
           ),
           caption ? /* @__PURE__ */ jsx9("p", { className: "rha-lb-cap", children: caption }) : null
