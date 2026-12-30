@@ -613,6 +613,29 @@ describe("full screen", () => {
     expect(screen.getByRole("button", { name: "Full screen" })).toBeInTheDocument();
     expect(film()).toHaveAttribute("controlslist", "nofullscreen");
   });
+
+  it("the second press refused after the first was granted: the button that leaves stays", async () => {
+    browserWithFullScreen();
+    let n = 0;
+    let refuse: (err: Error) => void = () => undefined;
+    define(Element.prototype, "requestFullscreen", { value: () => (n++ ? new Promise((_, no) => (refuse = no)) : Promise.resolve()) });
+    render(slot());
+    const button = screen.getByRole("button", { name: "Full screen" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await goFull(stage());
+    await flush(() => refuse(new TypeError("no")));
+    expect(screen.getByRole("button", { name: "Exit full screen" })).toBeInTheDocument();
+    expect(errors).toHaveBeenCalledTimes(1); // still said
+  });
+
+  it("the older error event arriving once film and strip fill the screen: the button stays", async () => {
+    browserWithFullScreen();
+    render(slot());
+    await goFull(stage());
+    await flush(() => stage().dispatchEvent(new Event("webkitfullscreenerror")));
+    expect(screen.getByRole("button", { name: "Exit full screen" })).toBeInTheDocument();
+  });
 });
 
 describe("a button of the strip goes away while it has the focus: the focus goes to the film", () => {

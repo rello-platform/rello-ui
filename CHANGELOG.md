@@ -5,6 +5,20 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v3.3.0 — 2026-12-30
+
+**Small screens** (HELP PAGES 589): the opened step picture is larger than the screen and can be moved around, "Tap to enlarge" stands under the picture, and a guide ends with room below it.
+
+- **Below 1280 px the opened picture is large.** It sits in a box that scrolls both ways, by finger, wheel, trackpad or the arrow keys. A desktop picture is drawn 1,800 px wide and a phone picture 500 px, never wider than its file. It opens with its first outline in the middle, or at the top left when it has none. From 1280 px up the picture is the size it was in v3.1.0, and opens with its first outline in sight.
+- **"Whole picture" / "Full size"**, one button of at least 44 px, shows all of it and goes back to the same place. Turning the phone or changing the window's width keeps the place too.
+- **Below 640 px a picture with a phone version opens as that version,** the one the reader pressed. Phone pictures carry no outlines.
+- The box can be focused and has a name, and Tab goes round the close button, the size button and the box. Escape, the close button, the caption, the return of focus and pinch to zoom work as before.
+- **"Tap to enlarge" stands under the picture** at every width. Picture and label together are still the button.
+- **The meaning of a word** stays whole: inside the page's own width (also on a phone, whose browser counts a wider window while the popover is out) and inside any box around it that cuts off what runs past it, such as the Help tab's panel on a computer. It is placed the same way every time it opens.
+- **A guide's page ends with room** for a round help button at 1024 px and below (the article page only, not the panel).
+- **Full screen:** a refusal that arrives once film and strip already fill the screen (the second of two quick presses) leaves "Exit full screen" in place.
+- **`StepScreenshotCopy` gains** `wholePicture`, `fullSize` and `pictureBox`, each with a default. They are optional, so a whole copy object from before still fits; `STEP_SCREENSHOT_DEFAULT_COPY` has all of them.
+
 ## v3.1.0 — 2026-12-29
 
 **`VideoSlot` draws the captions in a strip under the film** (HELP PAGES 576), so the words never lie on what the film is showing. A dark strip with large text and two buttons, "Captions on" and "Full screen".

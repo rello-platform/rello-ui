@@ -7,14 +7,18 @@ import { STEP_SCREENSHOT_DEFAULT_COPY, resolveHelpCopy, type StepScreenshotCopy 
 import { HELP_ARTICLE_CSS } from "../help-article/help-styles";
 import { CloseIcon } from "../help-article/help-icons";
 import { HELP_PICTURE_NUMBERS_ON, HelpPicture, usableHelpPicture } from "./help-picture";
+import { useEnlarged } from "./use-enlarged";
 
 /*
  * ScreenshotLightbox (v2.65.0, HELP PAGES P-6; platform spec §4.5). A step's picture, full screen (M2 "03-lightbox").
  *   - role="dialog" aria-modal="true", named "Picture, full screen".
  *   - Opening moves focus to "Close picture"; closing (Esc, the button, a press on the dark backdrop) or unmounting
  *     puts focus back where it was (the picture's button).
- *   - Focus is trapped: Tab and Shift+Tab stay on the close button (the only control). Keys are stopped here, so a
- *     HelpBubble around the article neither closes on this Esc nor pulls focus back into its panel.
+ *   - Focus is trapped: Tab and Shift+Tab go round the dialog's own controls (the close button; below 1280 px also
+ *     "Whole picture" and the box the picture moves in). Keys are stopped here, so a HelpBubble around the article
+ *     neither closes on this Esc nor pulls focus back into its panel.
+ *   - Below 1280 px (v3.3.0, use-enlarged.ts) the picture is drawn larger than the screen and moved in its box by finger,
+ *     wheel, trackpad or the arrow keys; "Whole picture" / "Full size" switches. Both controls stand above the box.
  *   - The page under it doesn't scroll while it is open; the scroll lock is released on close AND on unmount.
  *   - Rendered into <body> (a portal), so a panel's overflow or stacking can't clip it.
  */
@@ -50,9 +54,12 @@ function unlockScroll() {
 export function ScreenshotLightbox({ image, open, onClose, caption, returnFocusRef, copy: copyIn }: ScreenshotLightboxProps) {
   const copy = resolveHelpCopy(STEP_SCREENSHOT_DEFAULT_COPY, copyIn);
   const closeRef = React.useRef<HTMLButtonElement>(null);
+  const sizeRef = React.useRef<HTMLButtonElement>(null);
   const onCloseRef = React.useRef(onClose);
   onCloseRef.current = onClose;
   const showable = open && typeof document !== "undefined" && usableHelpPicture(image) !== null;
+  const view = useEnlarged(image, showable);
+  const viewBox = view.box;
 
   const requestClose = React.useCallback(() => {
     try {
@@ -81,7 +88,7 @@ export function ScreenshotLightbox({ image, open, onClose, caption, returnFocusR
     // The opener is read when the lightbox opens; a later ref change can't move where focus returns.
   }, [showable]);
 
-  // Keys: Esc closes; Tab stays on the close button. Captured at the document so nothing behind the dialog sees them.
+  // Keys: Esc closes; Tab goes round the dialog's controls. Captured at the document so nothing behind the dialog sees them.
   React.useEffect(() => {
     if (!showable) return undefined;
     const onKey = (e: KeyboardEvent) => {
@@ -92,17 +99,24 @@ export function ScreenshotLightbox({ image, open, onClose, caption, returnFocusR
       } else if (e.key === "Tab") {
         e.preventDefault();
         e.stopPropagation();
-        closeRef.current?.focus();
+        // The box is a stop only while it takes the keys (below 1280 px).
+        const stops = [closeRef.current, sizeRef.current, viewBox.current?.tabIndex === 0 ? viewBox.current : null].filter(
+          (el): el is HTMLButtonElement | HTMLDivElement => el !== null,
+        );
+        const at = stops.indexOf(document.activeElement as HTMLDivElement);
+        const next = e.shiftKey ? (at <= 0 ? stops.length - 1 : at - 1) : (at + 1) % stops.length;
+        stops[next]?.focus();
       }
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [showable, requestClose]);
+  }, [showable, requestClose, viewBox]);
 
   if (open && !showable && typeof document !== "undefined") {
     console.error("[rello-ui.screenshot-lightbox] no picture to show", { imageId: image?.id });
   }
   if (!showable) return null;
+  const large = !!view.opened?.large;
 
   return createPortal(
     <div
@@ -111,6 +125,7 @@ export function ScreenshotLightbox({ image, open, onClose, caption, returnFocusR
       aria-modal="true"
       aria-label={copy.dialogLabel}
       data-help-lightbox=""
+      data-enlarge={large ? "" : undefined}
       onClick={(e) => {
         if (e.target === e.currentTarget) requestClose();
       }}
@@ -119,9 +134,24 @@ export function ScreenshotLightbox({ image, open, onClose, caption, returnFocusR
       <button ref={closeRef} type="button" className="rha-lb-x" aria-label={copy.close} onClick={requestClose}>
         <CloseIcon />
       </button>
-      <div className="rha-lb-in">
+      {large ? (
+        <button ref={sizeRef} type="button" className="rha-lb-size" onClick={view.toggleWhole}>
+          {view.whole ? copy.fullSize : copy.wholePicture}
+        </button>
+      ) : null}
+      <div
+        ref={view.box}
+        className="rha-lb-in"
+        {...(large
+          ? { tabIndex: 0, role: "region", "aria-label": copy.pictureBox, "data-size": view.whole ? "whole" : "full", style: view.style }
+          : {})}
+        onScroll={view.onScroll}
+        onLoad={view.onLoad}
+      >
         {/* R-105d: no numbers in any view (outlines and rings only); the switch is HELP_PICTURE_NUMBERS_ON. */}
-        <HelpPicture image={image} phone={false} eager numbers={HELP_PICTURE_NUMBERS_ON} />
+        {view.opened ? (
+          <HelpPicture image={image} phone={false} onlyPhone={large && view.opened.phone} eager numbers={HELP_PICTURE_NUMBERS_ON} />
+        ) : null}
       </div>
       {caption ? <p className="rha-lb-cap">{caption}</p> : null}
     </div>,

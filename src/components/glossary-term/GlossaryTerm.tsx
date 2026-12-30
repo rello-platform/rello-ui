@@ -55,6 +55,25 @@ export interface GlossaryTermProps {
   className?: string;
 }
 
+/**
+ * The left and right edges a popover has to stay between: the page's own width, narrowed by every box around it that
+ * cuts off what runs past it (the Help tab's panel on a computer). The page's width, not window.innerWidth: a phone's
+ * browser widens that to take in the popover itself. The body's overflow is the window's, so the body is not such a box.
+ */
+function edgesAround(pop: HTMLElement): { left: number; right: number } {
+  let left = 0;
+  let right = document.documentElement.clientWidth || window.innerWidth;
+  for (let box = pop.parentElement; box && box !== document.body; box = box.parentElement) {
+    const overflow = window.getComputedStyle(box).overflowX;
+    if (!overflow || overflow === "visible") continue;
+    const r = box.getBoundingClientRect();
+    const inside = r.left + box.clientLeft;
+    left = Math.max(left, inside);
+    right = Math.min(right, box.clientWidth ? inside + box.clientWidth : r.right); // clientWidth leaves out a scrollbar
+  }
+  return { left, right };
+}
+
 export function GlossaryTerm({ term, children, copy: copyIn, className }: GlossaryTermProps) {
   const copy = resolveHelpCopy(GLOSSARY_TERM_DEFAULT_COPY, copyIn);
   const [open, setOpen] = React.useState(false);
@@ -115,13 +134,19 @@ export function GlossaryTerm({ term, children, copy: copyIn, className }: Glossa
   }, []);
 
   React.useEffect(() => {
-    if (!open) return undefined;
-    // Keep the popover on screen: measure once it is laid out and slide it left when it would run past the edge.
+    if (!open) {
+      setShift(0); // the next open is measured where the popover stands by itself, not where the last one was slid to
+      return undefined;
+    }
+    // Keep the popover whole: measure once it is laid out and slide it left when it would run past the edge. It stands
+    // 8 px in from the edges, less where there is hardly more room than it is wide.
     const pop = popRef.current;
     if (pop && typeof window !== "undefined") {
       const r = pop.getBoundingClientRect();
-      const over = r.right - (window.innerWidth - 8);
-      setShift(over > 0 ? -Math.min(over, Math.max(0, r.left - 8)) : 0);
+      const edge = edgesAround(pop);
+      const margin = Math.max(0, Math.min(8, (edge.right - edge.left - r.width) / 2));
+      const over = r.right - (edge.right - margin);
+      setShift(over > 0 ? -Math.min(over, Math.max(0, r.left - (edge.left + margin))) : 0);
       pop.focus();
     }
     const onKey = (e: KeyboardEvent) => {
@@ -177,7 +202,8 @@ export function GlossaryTerm({ term, children, copy: copyIn, className }: Glossa
           aria-label={copy.dialogLabel(term.term)}
           tabIndex={-1}
           className="rha-pop"
-          style={shift ? { transform: `translateX(${shift}px)` } : undefined}
+          // `left`, not a transform: a phone's browser keeps the page widened for a box that is only drawn elsewhere.
+          style={shift ? { left: shift } : undefined}
         >
           <b>{term.term}</b>
           <span>{term.meaning}</span>

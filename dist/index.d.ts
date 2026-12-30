@@ -700,6 +700,12 @@ interface StepScreenshotCopy {
     standIn: string;
     dialogLabel: string;
     close: string;
+    /** Below 1280 px, the opened picture's two ways to be seen (v3.3.0): the button that shows it all at once. */
+    wholePicture?: string;
+    /** The same button while it shows the whole picture: back to the large one. */
+    fullSize?: string;
+    /** The screen-reader name of the box the large picture moves in. */
+    pictureBox?: string;
 }
 interface VideoSlotCopy {
     comingSoonTitle: string;
@@ -779,7 +785,7 @@ declare function helpOrList(names: readonly string[]): string;
 declare function helpAndList(names: readonly string[]): string;
 declare const QUICK_ANSWER_DEFAULT_COPY: QuickAnswerCopy;
 declare const PLAN_BADGE_DEFAULT_COPY: PlanBadgeCopy;
-declare const STEP_SCREENSHOT_DEFAULT_COPY: StepScreenshotCopy;
+declare const STEP_SCREENSHOT_DEFAULT_COPY: Required<StepScreenshotCopy>;
 declare const VIDEO_SLOT_DEFAULT_COPY: Required<VideoSlotCopy>;
 declare const GLOSSARY_TERM_DEFAULT_COPY: GlossaryTermCopy;
 declare const WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY: WasThisHelpfulNoteCopy;

@@ -97,7 +97,7 @@ export const HELP_ARTICLE_CSS = `
 .rha-hl{position:absolute;box-sizing:border-box;border:3px solid ${MARK};border-radius:8px;box-shadow:0 0 0 4px rgba(228,87,46,.18);pointer-events:none}
 .rha-ring{position:absolute;box-sizing:border-box;transform:translate(-50%,-50%);width:${RING_D};height:${RING_D};border:3px solid ${MARK};border-radius:999px;box-shadow:0 0 0 4px rgba(228,87,46,.18);pointer-events:none}
 .rha-mk{position:absolute;box-sizing:border-box;left:var(--rha-x, 0px);top:var(--rha-y, 0px);width:${MK_S};height:${MK_S};border:1.5px solid ${MARK};border-radius:999px;background:${MARK_BG};color:${MARK_INK};font:600 12px/1 system-ui,sans-serif;line-height:calc(${MK_S} - 3px);text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.22);pointer-events:none}
-.rha-zoomhint{position:absolute;right:10px;bottom:10px;display:inline-flex;gap:6px;align-items:center;background:rgba(17,24,39,.78);color:#FFFFFF;font:600 13px/1 system-ui,sans-serif;padding:8px 10px;border-radius:8px;pointer-events:none}
+.rha-zoomhint{display:flex;justify-content:flex-end;gap:6px;align-items:center;border-top:1px solid ${BORDER};background:${CARD};color:${MUTED};font:600 13px/1.2 system-ui,sans-serif;padding:9px 12px}
 .rha-shot figcaption,.rha-figure figcaption{font-size:14px;color:${MUTED};margin-top:6px;line-height:1.45}
 .rha-standin{display:inline-block;font-size:12px;font-weight:700;line-height:1.4;color:var(--help-standin-fg, #92400E);background:var(--help-standin-bg, #FEF3C7);border-radius:4px;padding:1px 6px}
 .rha-iw[data-has-phone] .rha-mk,.rha-iw[data-has-phone] .rha-hl,.rha-iw[data-has-phone] .rha-ring{display:var(--rha-phone-markers, block)}
@@ -189,6 +189,15 @@ export const HELP_ARTICLE_CSS = `
 .rha-lb-in .rha-iw img{display:block;max-width:100%;width:auto;height:auto}
 .rha-lb-cap{max-width:900px;margin:12px 0 0;font-size:15px;line-height:1.45;text-align:center}
 .rha-lb-x{position:absolute;top:8px;right:8px;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border:0;border-radius:999px;background:#FFFFFF;color:#111827;font-size:22px;cursor:pointer}
+/* below 1280 px the opened picture is large and moves in its box (v3.3.0); the two controls stand above the box */
+.rha-lb-size{position:absolute;top:8px;left:8px;min-height:48px;min-width:44px;padding:0 18px;border:0;border-radius:999px;background:#FFFFFF;color:#111827;font:600 15px/1.2 system-ui,sans-serif;cursor:pointer}
+.rha-lb[data-enlarge] .rha-lb-in{min-height:0;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px);overscroll-behavior:contain}
+.rha-lb[data-enlarge] .rha-lb-in:focus-visible{outline:2px solid #FFFFFF;outline-offset:2px}
+.rha-lb[data-enlarge] .rha-lb-in .rha-iw img{width:100%;max-width:none}
+.rha-lb[data-enlarge] .rha-lb-in[data-size="full"] .rha-iw{width:var(--rha-drawn, 1800px)}
+.rha-lb[data-enlarge] .rha-lb-in[data-size="whole"] .rha-iw{width:min(calc(100vw - 32px), calc((100vh - 150px) * var(--rha-shape, 1.6)), var(--rha-file, 1800px));width:min(calc(100vw - 32px), calc((100dvh - 150px) * var(--rha-shape, 1.6)), var(--rha-file, 1800px))}
+/* the end of a guide, on a phone and a tablet: room for a round help button that floats over the page's corner */
+@media (max-width: 1024px){.rha-page{padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px))}}
 /* narrow: the rail stacks, the page's step numbers sit above the step (M2 phone) */
 @container rha (max-width: 900px){.rha-grid{grid-template-columns:minmax(0,1fr)}.rha-rail{position:static}.rha-toc{display:none}}
 @container rha (max-width: 639.98px){

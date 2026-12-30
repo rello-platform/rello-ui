@@ -1,0 +1,432 @@
+import * as React from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StepScreenshot } from "./StepScreenshot";
+import { HELP_ARTICLE_CSS } from "../help-article/help-styles";
+import { STEP_SCREENSHOT_DEFAULT_COPY } from "../../lib/help-article";
+import { fixturePicture } from "../../test/help-article-fixture";
+
+/*
+ * v3.3.0 (HELP PAGES 589): below 1280 px the opened picture is large and moves in its box; a phone picture is the phone
+ * picture; the label stands under the picture; a guide's end leaves room for the round help button. jsdom lays nothing
+ * out, so the sizes and the scroll position are stood in for here; the real ones were measured in three browsers.
+ */
+
+const desktop = { src: "https://help.example/a/list.png", w: 2880, h: 1800 };
+const phone = { src: "https://help.example/a/list.phone.png", w: 1170, h: 2000 };
+const shot = fixturePicture("pfp.rate-widget.list", { desktop, markers: [{ kind: "box", x: 0.6, y: 0.5, w: 0.1, h: 0.04 }] });
+const two = fixturePicture("pfp.two", { desktop, phone, markers: [{ kind: "box", x: 0.6, y: 0.5, w: 0.1, h: 0.04 }] });
+
+let width = 375;
+/** The drawn size of the picture, and the size of the box it moves in. */
+let picture = { w: 1800, h: 1125 };
+let room = { w: 343, h: 600 };
+const scrolled = new WeakMap<Element, { left: number; top: number }>();
+const at = (el: Element) => scrolled.get(el) ?? { left: 0, top: 0 };
+
+function stand(proto: object, name: string, get: (this: HTMLElement) => number, set?: (this: HTMLElement, v: number) => void) {
+  const was = Object.getOwnPropertyDescriptor(proto, name);
+  Object.defineProperty(proto, name, { configurable: true, get, set });
+  return () => {
+    if (was) Object.defineProperty(proto, name, was);
+    else delete (proto as Record<string, unknown>)[name];
+  };
+}
+let undo: Array<() => void> = [];
+
+beforeEach(() => {
+  width = 375;
+  picture = { w: 1800, h: 1125 };
+  room = { w: 343, h: 600 };
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: width <= parseFloat(q.split("max-width:")[1]!) }));
+  const isPicture = (el: HTMLElement) => el.classList.contains("rha-iw") && !!el.closest(".rha-lb-in");
+  const isBox = (el: HTMLElement) => el.classList.contains("rha-lb-in");
+  undo = [
+    stand(HTMLElement.prototype, "offsetWidth", function () { return isPicture(this) ? picture.w : 0; }),
+    stand(HTMLElement.prototype, "offsetHeight", function () { return isPicture(this) ? picture.h : 0; }),
+    stand(HTMLElement.prototype, "clientWidth", function () { return isBox(this) ? room.w : 0; }),
+    stand(HTMLElement.prototype, "clientHeight", function () { return isBox(this) ? room.h : 0; }),
+    stand(HTMLElement.prototype, "scrollLeft", function () { return at(this).left; }, function (v) { scrolled.set(this, { ...at(this), left: Math.max(0, v) }); }),
+    stand(HTMLElement.prototype, "scrollTop", function () { return at(this).top; }, function (v) { scrolled.set(this, { ...at(this), top: Math.max(0, v) }); }),
+  ];
+});
+afterEach(() => {
+  cleanup();
+  undo.forEach((u) => u());
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const open = (image = shot) => {
+  render(<StepScreenshot image={image} stepNumber={2} />);
+  fireEvent.click(screen.getByRole("button", { name: "Open the picture for step 2 full screen" }));
+};
+const dialog = () => screen.getByRole("dialog", { name: "Picture, full screen" });
+const box = () => dialog().querySelector<HTMLElement>(".rha-lb-in")!;
+const shown = () => box().querySelector("img")!;
+const sizeButton = () => screen.queryByRole("button", { name: /^(Whole picture|Full size)$/ });
+const turn = (w: number, h = room) => {
+  width = w;
+  room = h;
+  act(() => void window.dispatchEvent(new Event("resize")));
+};
+
+describe("the opened picture below 1280 px", () => {
+  it("is drawn 1,800 px wide in a box that can be focused and has a name", () => {
+    width = 768;
+    open();
+    expect(box()).toHaveAttribute("tabindex", "0");
+    expect(box()).toHaveAttribute("role", "region");
+    expect(box()).toHaveAttribute("aria-label", "The picture. Scroll to move around it.");
+    expect(box().style.getPropertyValue("--rha-drawn")).toBe("1800px");
+    expect(box()).toHaveAttribute("data-size", "full");
+    expect(dialog()).toHaveAttribute("data-enlarge", "");
+    // what the whole-picture view is sized from
+    expect(box().style.getPropertyValue("--rha-file")).toBe("2880px");
+    expect(box().style.getPropertyValue("--rha-shape")).toBe("1.6");
+  });
+
+  it("is large up to 1279 px, and the phone picture up to 639 px", () => {
+    width = 1279;
+    open(two);
+    expect(sizeButton()).not.toBeNull();
+    cleanup();
+    width = 639;
+    open(two);
+    expect(shown()).toHaveAttribute("src", phone.src);
+  });
+
+  it("a file that states no size is drawn at the set width", () => {
+    width = 768;
+    open(fixturePicture("pfp.nosize", { desktop: { src: desktop.src } as typeof desktop, markers: [] }));
+    expect(box().style.getPropertyValue("--rha-drawn")).toBe("1800px");
+  });
+
+  it("a file that states a size below nothing is drawn at the set width", () => {
+    width = 768;
+    open(fixturePicture("pfp.negative", { desktop: { src: desktop.src, w: -10, h: 1800 }, markers: [] }));
+    expect(box().style.getPropertyValue("--rha-drawn")).toBe("1800px");
+    expect(box().style.getPropertyValue("--rha-file")).toBe("1800px");
+    expect(box().style.getPropertyValue("--rha-shape")).toBe("1.6");
+  });
+
+  it("on a phone, a picture with no phone version is the desktop one", () => {
+    open();
+    expect(shown()).toHaveAttribute("src", desktop.src);
+  });
+
+  it("the phone picture starts at the top left: the outlines belong to the desktop one", () => {
+    picture = { w: 500, h: 855 };
+    open(two);
+    expect([box().scrollLeft, box().scrollTop]).toEqual([0, 0]);
+    expect(shown()).toHaveAttribute("loading", "eager");
+  });
+
+  it("starts an outline taller than the box just inside its top edge", () => {
+    open(fixturePicture("pfp.tall", { desktop, markers: [{ kind: "box", x: 0.5, y: 0.2, w: 0.04, h: 0.7 }] }));
+    expect(box().scrollTop).toBeCloseTo(0.2 * 1125 - 12);
+  });
+
+  it("is never drawn wider than its file", () => {
+    width = 768;
+    open(fixturePicture("pfp.small", { desktop: { src: desktop.src, w: 1200, h: 800 } }));
+    expect(box().style.getPropertyValue("--rha-drawn")).toBe("1200px");
+  });
+
+  it("on a phone, is the phone picture, 500 px wide, with no outlines", () => {
+    open(two);
+    expect(shown()).toHaveAttribute("src", phone.src);
+    expect(box().style.getPropertyValue("--rha-drawn")).toBe("500px");
+    expect(box().querySelector(".rha-hl, .rha-ring")).toBeNull();
+  });
+
+  it("from 640 px, is the desktop picture with its outlines", () => {
+    width = 640;
+    open(two);
+    expect(shown()).toHaveAttribute("src", desktop.src);
+    expect(box().querySelector(".rha-hl")).not.toBeNull();
+  });
+
+  it("keeps the phone picture when the phone is turned", () => {
+    open(two);
+    turn(812);
+    expect(shown()).toHaveAttribute("src", phone.src);
+    turn(1440);
+    expect(shown()).toHaveAttribute("src", desktop.src);
+  });
+
+  it("opens with the first outline in the middle of the box", () => {
+    open();
+    // the outline's middle: 0.65 of 1,800 across and 0.52 of 1,125 down
+    expect([box().scrollLeft, box().scrollTop]).toEqual([0.65 * 1800 - 343 / 2, 0.52 * 1125 - 600 / 2]);
+  });
+
+  it("starts an outline wider than the box just inside its left edge", () => {
+    open(fixturePicture("pfp.wide", { desktop, markers: [{ kind: "box", x: 0.2, y: 0.5, w: 0.6, h: 0.04 }] }));
+    expect(box().scrollLeft).toBeCloseTo(0.2 * 1800 - 12);
+  });
+
+  it("opens at the top left when the picture has no outline", () => {
+    open(fixturePicture("pfp.plain", { desktop, markers: [] }));
+    expect([box().scrollLeft, box().scrollTop]).toEqual([0, 0]);
+  });
+
+  it("is placed when the picture arrives, if it had no size before", () => {
+    picture = { w: 0, h: 0 };
+    open();
+    expect(box().scrollLeft).toBe(0);
+    picture = { w: 1800, h: 1125 };
+    fireEvent.load(shown());
+    expect(box().scrollLeft).toBe(0.65 * 1800 - 343 / 2);
+  });
+
+  it("works out the place only once the picture has a size: a wide outline still starts at its left edge", () => {
+    picture = { w: 0, h: 0 };
+    open(fixturePicture("pfp.wide", { desktop, markers: [{ kind: "box", x: 0.2, y: 0.5, w: 0.6, h: 0.04 }] }));
+    picture = { w: 1800, h: 1125 };
+    fireEvent.load(shown());
+    expect(box().scrollLeft).toBeCloseTo(0.2 * 1800 - 12);
+  });
+
+  it("keeps what was in the middle when the screen is turned before the reader has moved", () => {
+    width = 812;
+    room = { w: 780, h: 225 };
+    open(fixturePicture("pfp.plain", { desktop, markers: [] }));
+    turn(375, { w: 343, h: 600 });
+    expect(box().scrollLeft).toBe(780 / 2 - 343 / 2);
+  });
+
+  it("keeps the place the reader moved to when the screen's width changes", () => {
+    open();
+    box().scrollLeft = 1000;
+    box().scrollTop = 200;
+    fireEvent.scroll(box());
+    turn(812, { w: 780, h: 225 });
+    expect(box().scrollLeft).toBe(1000 + 343 / 2 - 780 / 2);
+    expect(box().scrollTop).toBe(200 + 600 / 2 - 225 / 2);
+  });
+
+  it("its own placing is not taken for the reader's move, so turning there and back returns to the same place", () => {
+    open(fixturePicture("pfp.corner", { desktop, markers: [{ kind: "box", x: 0, y: 0, w: 0.02, h: 0.02 }] }));
+    const before = at(box());
+    turn(812, { w: 780, h: 225 });
+    fireEvent.scroll(box());
+    turn(375, { w: 343, h: 600 });
+    expect(at(box())).toEqual(before);
+  });
+
+  it("'Whole picture' shows it all, 'Full size' goes back to the same place", () => {
+    open();
+    box().scrollLeft = 900;
+    box().scrollTop = 100;
+    fireEvent.scroll(box());
+    fireEvent.click(screen.getByRole("button", { name: "Whole picture" }));
+    expect(box()).toHaveAttribute("data-size", "whole");
+    box().scrollLeft = 0; // the browser clamps the box when its contents shrink
+    box().scrollTop = 0;
+    fireEvent.scroll(box());
+    fireEvent.click(screen.getByRole("button", { name: "Full size" }));
+    expect(box()).toHaveAttribute("data-size", "full");
+    expect([box().scrollLeft, box().scrollTop]).toEqual([900, 100]);
+  });
+
+  it("opens large again, at the outline, after being moved and closed on the whole picture", () => {
+    open();
+    box().scrollLeft = 900;
+    fireEvent.scroll(box());
+    fireEvent.click(screen.getByRole("button", { name: "Whole picture" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close picture" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open the picture for step 2 full screen" }));
+    expect(box()).toHaveAttribute("data-size", "full");
+    expect(box().scrollLeft).toBe(0.65 * 1800 - 343 / 2);
+  });
+
+  it("opened again on a narrower screen, never asks for the picture of the screen before", () => {
+    width = 1440;
+    open(two);
+    fireEvent.click(screen.getByRole("button", { name: "Close picture" }));
+    width = 375;
+    const asked: string[] = [];
+    const set = Element.prototype.setAttribute;
+    vi.spyOn(Element.prototype, "setAttribute").mockImplementation(function (this: Element, name: string, value: string) {
+      if (name === "src" || name === "srcset") asked.push(value);
+      set.call(this, name, value);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Open the picture for step 2 full screen" }));
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked).not.toContain(desktop.src);
+  });
+
+  it("uses an app's own words, and ours for any it doesn't give", () => {
+    render(<StepScreenshot image={shot} stepNumber={2} copy={{ ...STEP_SCREENSHOT_DEFAULT_COPY, wholePicture: "All of it", fullSize: undefined, pictureBox: "Move about" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open the picture for step 2 full screen" }));
+    expect(box()).toHaveAttribute("aria-label", "Move about");
+    fireEvent.click(screen.getByRole("button", { name: "All of it" }));
+    expect(screen.getByRole("button", { name: "Full size" })).toBeInTheDocument();
+  });
+
+  it("Tab and Shift+Tab go round the close button, the size button and the box", () => {
+    open();
+    const close = screen.getByRole("button", { name: "Close picture" });
+    const size = screen.getByRole("button", { name: "Whole picture" });
+    expect(document.activeElement).toBe(close);
+    const tab = (shiftKey = false) => fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey });
+    tab();
+    expect(document.activeElement).toBe(size);
+    tab();
+    expect(document.activeElement).toBe(box());
+    tab();
+    expect(document.activeElement).toBe(close);
+    tab(true);
+    expect(document.activeElement).toBe(box());
+    tab(true);
+    expect(document.activeElement).toBe(size);
+  });
+
+  it("Esc from the box closes it and focus returns to the picture's button", () => {
+    open();
+    box().focus();
+    fireEvent.keyDown(box(), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open the picture for step 2 full screen" }));
+  });
+
+  it("the arrow keys are left to the browser, which moves the focused box", () => {
+    open();
+    for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) {
+      expect(fireEvent.keyDown(box(), { key })).toBe(true); // not cancelled
+    }
+  });
+});
+
+describe("the opened picture from 1280 px", () => {
+  /** The box of a 1280 x 800 window, and the picture as it is drawn there: taller than the box. */
+  const desk = () => {
+    width = 1280;
+    room = { w: 1248, h: 650 };
+    picture = { w: 1248, h: 780 };
+  };
+  const marked = (y: number, h = 0.04) => fixturePicture("pfp.desk", { desktop, markers: [{ kind: "box", x: 0.3, y, w: 0.2, h }] });
+
+  it("opens with a first outline that would be out of sight in the middle of the box", () => {
+    desk();
+    open(marked(0.88));
+    fireEvent.load(shown());
+    expect(box().scrollTop).toBeCloseTo(0.9 * 780 - 650 / 2);
+  });
+
+  it("brings down an outline whose foot alone is out of sight", () => {
+    desk();
+    open(marked(0.8, 0.1)); // 624 to 702 px in a box 650 high
+    fireEvent.load(shown());
+    expect(box().scrollTop).toBeCloseTo(0.85 * 780 - 650 / 2);
+  });
+
+  it("opens at the top when the first outline is already wholly in sight, or there is none", () => {
+    desk();
+    open(marked(0.5));
+    fireEvent.load(shown());
+    expect([box().scrollLeft, box().scrollTop]).toEqual([0, 0]);
+    cleanup();
+    open(fixturePicture("pfp.plain", { desktop, markers: [] }));
+    fireEvent.load(shown());
+    expect([box().scrollLeft, box().scrollTop]).toEqual([0, 0]);
+  });
+
+  it("starts an outline taller than the box just inside its top edge", () => {
+    desk();
+    open(marked(0.1, 0.88));
+    fireEvent.load(shown());
+    expect(box().scrollTop).toBeCloseTo(0.1 * 780 - 12);
+  });
+
+  it("finds it once the picture has a size, and only that once: the reader's own scrolling stands", () => {
+    desk();
+    picture = { w: 0, h: 0 };
+    open(marked(0.88));
+    expect(box().scrollTop).toBe(0);
+    picture = { w: 1248, h: 780 };
+    fireEvent.load(shown());
+    expect(box().scrollTop).toBeCloseTo(0.9 * 780 - 650 / 2);
+    box().scrollTop = 40;
+    fireEvent.scroll(box());
+    fireEvent.load(shown());
+    turn(1440);
+    expect(box().scrollTop).toBe(40);
+  });
+
+  it("finds it again when opened again", () => {
+    desk();
+    open(marked(0.88));
+    fireEvent.load(shown());
+    fireEvent.click(screen.getByRole("button", { name: "Close picture" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open the picture for step 2 full screen" }));
+    fireEvent.load(shown());
+    expect(box().scrollTop).toBeCloseTo(0.9 * 780 - 650 / 2);
+  });
+
+  it("is otherwise as before: the desktop picture, one button, a box that can't be focused", () => {
+    desk();
+    open(two);
+    expect(sizeButton()).toBeNull();
+    expect(shown()).toHaveAttribute("src", desktop.src);
+    expect(box()).not.toHaveAttribute("tabindex");
+    expect(dialog()).not.toHaveAttribute("data-enlarge");
+    fireEvent.load(shown());
+    expect([box().scrollLeft, box().scrollTop]).toEqual([0, 0]);
+    const boxFocus = vi.spyOn(box(), "focus");
+    fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+    expect(boxFocus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close picture" }));
+  });
+
+  it("changes over when the window is made narrower, and back", () => {
+    width = 1440;
+    open();
+    turn(1024);
+    expect(sizeButton()).not.toBeNull();
+    expect(box().scrollLeft).toBe(0.65 * 1800 - 343 / 2);
+    turn(1440);
+    expect(sizeButton()).toBeNull();
+    expect(box()).not.toHaveAttribute("data-size");
+  });
+});
+
+describe("the opened picture's stylesheet (measured in three browsers; pinned here)", () => {
+  const rule = (selector: string) => {
+    const line = HELP_ARTICLE_CSS.split("\n").find((l) => l.startsWith(selector + "{"));
+    expect(line, selector).toBeDefined();
+    return line!.slice(selector.length);
+  };
+  it("the two controls stand above the box, 44 px or more", () => {
+    expect(rule(".rha-lb-size")).toMatch(/position:absolute;top:8px;left:8px;min-height:48px;min-width:44px/);
+    expect(rule(".rha-lb-x")).toMatch(/position:absolute;top:8px;right:8px/);
+    expect(HELP_ARTICLE_CSS).toMatch(/\.rha-lb\{[^}]*padding:64px 16px 16px/);
+  });
+  it("the box fits under them, scrolls on its own and shows its focus", () => {
+    expect(rule(".rha-lb[data-enlarge] .rha-lb-in")).toBe("{min-height:0;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px);overscroll-behavior:contain}");
+    expect(rule(".rha-lb[data-enlarge] .rha-lb-in:focus-visible")).toMatch(/outline:2px solid #FFFFFF/);
+  });
+  it("the large picture takes its drawn width, and the whole one the screen", () => {
+    expect(rule(".rha-lb[data-enlarge] .rha-lb-in .rha-iw img")).toBe("{width:100%;max-width:none}");
+    expect(rule('.rha-lb[data-enlarge] .rha-lb-in[data-size="full"] .rha-iw')).toBe("{width:var(--rha-drawn, 1800px)}");
+    expect(rule('.rha-lb[data-enlarge] .rha-lb-in[data-size="whole"] .rha-iw')).toMatch(/100dvh - 150px\) \* var\(--rha-shape, 1\.6\)\), var\(--rha-file, 1800px\)/);
+  });
+});
+
+describe("the label and the end of a guide", () => {
+  it("'Tap to enlarge' follows the picture inside the button, and is not laid over it", () => {
+    render(<StepScreenshot image={shot} stepNumber={2} />);
+    const button = screen.getByRole("button", { name: "Open the picture for step 2 full screen" });
+    const hint = button.querySelector(".rha-zoomhint")!;
+    expect(button.lastElementChild).toBe(hint);
+    expect(hint.textContent).toBe("Tap to enlarge");
+    const rule = HELP_ARTICLE_CSS.match(/^\.rha-zoomhint\{([^}]*)\}/m)![1]!;
+    expect(rule).not.toMatch(/position|bottom:|right:/);
+  });
+
+  it("at 1024 px and below an article's page ends with room for the round help button; the panel doesn't", () => {
+    expect(HELP_ARTICLE_CSS).toMatch(/@media \(max-width: 1024px\)\{\.rha-page\{padding-bottom:calc\(88px \+ env\(safe-area-inset-bottom, 0px\)\)\}\}/);
+    expect(HELP_ARTICLE_CSS).not.toMatch(/\.rha-panel\{[^}]*padding-bottom:calc\(88px/);
+  });
+});

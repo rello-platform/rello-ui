@@ -597,7 +597,10 @@ var STEP_SCREENSHOT_DEFAULT_COPY = {
   zoomHint: "Tap to enlarge",
   standIn: "Stand-in",
   dialogLabel: "Picture, full screen",
-  close: "Close picture"
+  close: "Close picture",
+  wholePicture: "Whole picture",
+  fullSize: "Full size",
+  pictureBox: "The picture. Scroll to move around it."
 };
 var VIDEO_SLOT_DEFAULT_COPY = {
   comingSoonTitle: "Video coming soon",

@@ -15,7 +15,9 @@ import * as React from "react";
  *   - On the stage a phone is asked to turn sideways for a film that is wider than high, as Chrome's own button does on
  *     Android. A computer, an iPhone and Firefox refuse or have no such thing: that is their normal answer, not a fault.
  *   - After the stage, left by a button or by Escape, the focus is back on our button.
- *   - When the browser refuses the stage, our button steps back (`can` is false) and the browser's own is there again.
+ *   - When the browser refuses the stage, our button steps back (`can` is false) and the browser's own is there again. A
+ *     refusal that arrives while the stage fills the screen (the second of two quick presses) changes nothing: the button
+ *     that leaves stays (v3.3.0, HA-2315).
  */
 
 type Full = "no" | "stage" | "film-and-strip" | "film" | "leaving";
@@ -98,8 +100,8 @@ export function useFullScreen(parts: FullScreenParts, shown: boolean): FullScree
   const [full, setFull] = React.useState<Full>("no");
   const stepBack = React.useCallback((err: unknown) => {
     refused("enter", err);
-    setCan(false);
-  }, []);
+    if (inFullScreen() !== parts.stage.current) setCan(false);
+  }, [parts]);
 
   React.useEffect(() => {
     const stage = parts.stage.current;
