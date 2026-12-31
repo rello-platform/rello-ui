@@ -132,16 +132,26 @@ interface HelpVideoChapter {
     title: string;
     startSeconds: number;
 }
+/** The film made for a phone (v3.4.0): the same recording, sound, length and captions in an upright picture. */
+interface HelpVideoPhone {
+    src: string;
+    poster: string;
+    /** The film's measured size in pixels; the still has the same shape. */
+    width: number;
+    height: number;
+}
 /**
  * A ready video as the help bundle carries it from R-111 on. `durationSeconds` (measured from the file by the build) and
  * `chapters` are optional here: bundles built before R-111 have neither. The fields help-content already types come from
- * its HelpVideo (one source); only the two new ones are added, until rello-ui's help-content pin carries them.
+ * its HelpVideo (one source); only the new ones are added, until rello-ui's help-content pin carries them. `phone` came
+ * with help-content 0.8.0; a video may have none.
  */
 type HelpReadyVideo = Extract<HelpVideo, {
     status: "ready";
 }> & {
     durationSeconds?: number;
     chapters?: HelpVideoChapter[];
+    phone?: HelpVideoPhone;
 };
 /** What VideoSlot takes: help-content's HelpVideo, with a ready video's running time and chapters. */
 type HelpSlotVideo = Exclude<HelpVideo, {

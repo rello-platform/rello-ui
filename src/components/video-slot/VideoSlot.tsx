@@ -8,13 +8,16 @@ import {
   helpVideoChapterAnchorId,
   readHelpVideoChapters,
   readHelpVideoDuration,
+  readHelpVideoPhone,
   resolveHelpCopy,
   safeHelpHref,
+  type HelpReadyVideo,
   type HelpSlotVideo,
   type HelpVideoChapter,
+  type HelpVideoPhone,
   type VideoSlotCopy,
 } from "../../lib/help-article";
-import { HELP_VIDEO_PLAYER_CSS, HELP_VIDEO_STRIP_CSS, HelpStyles } from "../help-article/help-styles";
+import { HELP_VIDEO_PLAYER_CSS, HELP_VIDEO_STRIP_CSS, HelpStyles, helpVideoPhoneCss } from "../help-article/help-styles";
 import { PlayIcon } from "../help-article/help-icons";
 import { HelpBlocks, numberHelpSteps } from "../help-article/help-blocks";
 import { HELP_ARTICLE_DEFAULT_COPY } from "../../lib/help-article";
@@ -22,6 +25,7 @@ import { cn } from "../../lib/cn";
 import { useCaptionFile } from "./use-caption-file";
 import { useCaptionStrip, useIsoLayoutEffect } from "./use-caption-strip";
 import { useFullScreen } from "./use-full-screen";
+import { usePhoneFilm } from "./use-phone-film";
 
 /*
  * VideoSlot (v2.65.0, HELP PAGES P-6; platform spec §4.5; v2.69.0 running time, chapters and anchor, R-111 point 4).
@@ -45,6 +49,8 @@ import { useFullScreen } from "./use-full-screen";
  *     (use-full-screen.ts). The server writes the strip, so nothing moves when the script starts; the buttons show once
  *     they work. When it is known that no captions come, the strip goes and the film is as it is without one. Before the
  *     script runs, or with none, the browser draws the captions itself.
+ *     A video may carry a film made for a phone (`phone`, v3.4.0). A screen under 640 px gets that one, with its still, in
+ *     the same player; the choice is made once (use-phone-film.ts). One that is there but not usable is logged once.
  *   - `null` → nothing.
  * The bubble's panel view of an article does not draw the slot, so a page holding the full article and the bubble has
  * one id="video".
@@ -95,69 +101,41 @@ function StripButton({ film, buttonRef, ...rest }: StripButtonProps) {
 /** Each caption on a line of its own; a line break inside one stays a line break. */
 const captionLines = (lines: readonly string[]) => lines.map((line, i) => <span key={i}>{line}</span>);
 
-export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotProps) {
-  const copy = resolveHelpCopy(VIDEO_SLOT_DEFAULT_COPY, copyIn);
-  const ready = video && typeof video === "object" && video.status === "ready" ? video : null;
-  const src = ready ? safeHelpHref(ready.src) : null;
-  const captions = ready ? safeHelpHref(ready.captions) : null;
-  const poster = ready && ready.poster !== undefined ? safeHelpHref(ready.poster) : null;
-  const broken = !!ready && (!src || !captions);
-  const unknown = !!video && typeof video === "object" && video.status !== "ready" && video.status !== "coming-soon";
-  const shown = !!ready && !broken;
+interface FilmProps {
+  ready: HelpReadyVideo;
+  src: string;
+  captions: string;
+  poster: string | null;
+  phoneFilm: HelpVideoPhone | null;
+  timed: { seconds: number; text: string } | null;
+  chapters: readonly HelpVideoChapter[];
+  title: string;
+  copy: VideoSlotCopy;
+  className?: string;
+  uid: string;
+  enhanced: boolean;
+  captionsOn: React.RefObject<boolean>;
+}
 
-  const duration = readHelpVideoDuration(ready ? ready.durationSeconds : undefined);
-  const chapterRead = readHelpVideoChapters(ready ? ready.chapters : undefined, duration.status === "ok" ? duration.seconds : null);
-  /* Keyed on the list's content, so a parent re-render with an equal (new) array does not re-run the hash effect. */
-  const chaptersKey = chapterRead.status === "ok" ? JSON.stringify(chapterRead.chapters) : "";
-  const chapters = React.useMemo<HelpVideoChapter[]>(() => (chaptersKey ? (JSON.parse(chaptersKey) as HelpVideoChapter[]) : []), [chaptersKey]);
-  const durationStatus = duration.status;
-  const durationValue = duration.status === "invalid" ? duration.value : undefined;
-  const chapterProblem = chapterRead.status === "invalid" ? chapterRead.reason : null;
-
+/**
+ * One film, from when it is first shown until another takes its place (its key is the film's address): the choice of a
+ * phone film, its failure, the second it stood at and a start asked for before it loaded all end with it.
+ */
+function Film({ ready, src, captions, poster, phoneFilm, timed, chapters, title, copy, className, uid, enhanced, captionsOn }: FilmProps) {
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const rootRef = React.useRef<HTMLElement>(null);
   const stageRef = React.useRef<HTMLDivElement>(null);
   const stripRef = React.useRef<HTMLDivElement>(null);
   const fullButtonRef = React.useRef<HTMLButtonElement>(null);
   const parts = React.useMemo(() => ({ stage: stageRef, video: videoRef, strip: stripRef, button: fullButtonRef }), []);
-  const captionFile = useCaptionFile(shown ? captions : null, title);
-  const full = useFullScreen(parts, shown);
-  const strip = useCaptionStrip(videoRef, captionFile.track, full.filmAlone);
+  const captionFile = useCaptionFile(captions, title);
+  const full = useFullScreen(parts);
+  const strip = useCaptionStrip(videoRef, captionFile.track, full.filmAlone, captionsOn);
   const noCaptions = captionFile.state === "failed" || (captionFile.state === "given" && strip.empty);
   /* In full screen the strip stays until the reader leaves: it has the button that does. */
   const hasStrip = !noCaptions || full.withStrip !== null;
   /* A start asked for before the video has loaded: applied again once it has (the video has preload="none"). */
   const pendingStart = React.useRef<number | null>(null);
-  /* The chapters are links until this runs (server render, no script); then they are buttons. */
-  const [enhanced, setEnhanced] = React.useState(false);
-  const logged = React.useRef(new Set<string>());
-  const uid = React.useId();
-
-  React.useEffect(() => {
-    if (broken) console.error("[rello-ui.video-slot] video or captions address not allowed; no video shown", { title });
-    if (unknown) console.error("[rello-ui.video-slot] unknown video status; no video shown", { title, status: (video as { status?: unknown }).status });
-  }, [broken, unknown, title, video]);
-
-  /* Logged once per slot and value: a running time that is present but not usable, and a chapter list that was dropped.
-   * An absent duration (a bundle from before R-111) and an absent or empty chapter list are normal and are not logged. */
-  React.useEffect(() => {
-    if (!shown) return;
-    const once = (key: string, log: () => void) => {
-      if (logged.current.has(key)) return;
-      logged.current.add(key);
-      log();
-    };
-    if (durationStatus === "invalid")
-      once(`d:invalid:${title}:${String(durationValue)}`, () =>
-        console.error("[rello-ui.video-slot] durationSeconds is not a whole number of seconds above 0; no running time shown", { title, durationSeconds: durationValue }),
-      );
-    if (chapterProblem !== null)
-      once(`c:${title}:${chapterProblem}`, () => console.error("[rello-ui.video-slot] chapters break the contract; chapter list dropped, video kept", { title, reason: chapterProblem }));
-  }, [shown, durationStatus, durationValue, chapterProblem, title]);
-
-  React.useEffect(() => {
-    setEnhanced(true);
-  }, []);
 
   const seekTo = React.useCallback((start: number, focus: boolean) => {
     const v = videoRef.current;
@@ -171,10 +149,23 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
     if (focus) v.focus();
   }, []);
 
+  const goOn = React.useCallback(
+    (at: number, playing: boolean) => {
+      seekTo(pendingStart.current ?? at, false);
+      if (!playing) return;
+      videoRef.current?.play().catch((err: unknown) => {
+        /* Any other refusal is the reader's own stop, or today's film failing too, which is as it is without a phone film. */
+        if (err instanceof DOMException && err.name === "NotAllowedError") console.error("[rello-ui.video-slot] the browser asks for a press to play on", { err });
+      });
+    },
+    [seekTo],
+  );
+  const phone = usePhoneFilm(phoneFilm, title, videoRef, goOn);
+
   /* Once the video loads, a start asked for before then is applied (some engines drop a seek made before loading). */
   React.useEffect(() => {
     const v = videoRef.current;
-    if (!shown || !v) return;
+    if (!v) return;
     const onMeta = () => {
       const start = pendingStart.current;
       pendingStart.current = null;
@@ -188,7 +179,7 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
     };
     v.addEventListener("loadedmetadata", onMeta);
     return () => v.removeEventListener("loadedmetadata", onMeta);
-  }, [shown]);
+  }, []);
 
   /* `#video-<chapter id>` on load (and when the hash changes): the video in view, at that chapter, not playing. An id we
    * don't have lands on the video itself, at 0, and so does `#video` alone (the browser's own jump to the slot, done here
@@ -196,7 +187,7 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
    * The slot always goes to 0 through the same seek as a chapter (so a start still pending is replaced too), including
    * after an earlier seek; it never plays. */
   React.useEffect(() => {
-    if (!shown || typeof window === "undefined") return;
+    if (typeof window === "undefined") return;
     let frame = 0;
     const scrollToVideo = () => {
       const root = rootRef.current;
@@ -224,24 +215,9 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
       window.removeEventListener("load", afterLoad);
       if (frame && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(frame);
     };
-  }, [shown, chapters, seekTo]);
+  }, [chapters, seekTo]);
 
-  if (!video || typeof video !== "object") return null;
-  if (video.status === "coming-soon") {
-    return (
-      <div className={cn("rha-video", className)} role="note">
-        <HelpStyles />
-        <PlayIcon />
-        <div>
-          <b>{copy.comingSoonTitle}</b>
-          <span>{copy.comingSoonBody}</span>
-        </div>
-      </div>
-    );
-  }
-  if (!ready || broken) return null;
   const transcript = Array.isArray(ready.transcript) ? ready.transcript : [];
-  const timed = duration.status === "ok" ? duration : null;
   const listed = chapters.length > 0;
   return (
     <figure ref={rootRef} id={HELP_VIDEO_ANCHOR_ID} className={cn("rha-video-ready", className)}>
@@ -261,15 +237,23 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
       <noscript>
         <style>{".rha-vbar{display:none}"}</style>
       </noscript>
-      <div ref={stageRef} className="rha-vstage" data-strip={hasStrip ? "" : undefined} data-full={full.withStrip ?? undefined}>
+      {phoneFilm && phone.mark ? (
+        <>
+          <style data-rello-help-phone-film-css="">{helpVideoPhoneCss(phoneFilm)}</style>
+          <noscript>
+            <style>{".rha-vstage[data-phone-film] video{aspect-ratio:auto;max-height:none}"}</style>
+          </noscript>
+        </>
+      ) : null}
+      <div ref={stageRef} className="rha-vstage" data-phone-film={phone.mark} data-strip={hasStrip ? "" : undefined} data-full={full.withStrip ?? undefined}>
         <video
           ref={videoRef}
           controls
           controlsList={hasStrip && full.can ? "nofullscreen" : undefined}
           playsInline
           preload="none"
-          src={src!}
-          poster={poster ?? undefined}
+          src={phoneFilm && phone.on ? phoneFilm.src : src}
+          poster={(phoneFilm && phone.on ? phoneFilm.poster : poster) ?? undefined}
           aria-label={copy.videoLabel(title)}
         >
           <track key={captionFile.track.key} kind="captions" src={captionFile.track.src} srcLang="en" label={copy.captionsLabel} default={strip.on} />
@@ -353,5 +337,95 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
         </details>
       ) : null}
     </figure>
+  );
+}
+
+export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotProps) {
+  const copy = resolveHelpCopy(VIDEO_SLOT_DEFAULT_COPY, copyIn);
+  const ready = video && typeof video === "object" && video.status === "ready" ? video : null;
+  const src = ready ? safeHelpHref(ready.src) : null;
+  const captions = ready ? safeHelpHref(ready.captions) : null;
+  const poster = ready && ready.poster !== undefined ? safeHelpHref(ready.poster) : null;
+  const broken = !!ready && (!src || !captions);
+  const unknown = !!video && typeof video === "object" && video.status !== "ready" && video.status !== "coming-soon";
+  const shown = !!ready && !broken;
+
+  const duration = readHelpVideoDuration(ready ? ready.durationSeconds : undefined);
+  const chapterRead = readHelpVideoChapters(ready ? ready.chapters : undefined, duration.status === "ok" ? duration.seconds : null);
+  /* Keyed on the list's content, so a parent re-render with an equal (new) array does not re-run the hash effect. */
+  const chaptersKey = chapterRead.status === "ok" ? JSON.stringify(chapterRead.chapters) : "";
+  const chapters = React.useMemo<HelpVideoChapter[]>(() => (chaptersKey ? (JSON.parse(chaptersKey) as HelpVideoChapter[]) : []), [chaptersKey]);
+  const durationStatus = duration.status;
+  const durationValue = duration.status === "invalid" ? duration.value : undefined;
+  const phoneRead = readHelpVideoPhone(ready ? ready.phone : undefined);
+  const phoneStatus = phoneRead.status;
+  const chapterProblem = chapterRead.status === "invalid" ? chapterRead.reason : null;
+
+  /* The chapters are links until this runs (server render, no script); then they are buttons. */
+  const [enhanced, setEnhanced] = React.useState(false);
+  /* The reader's own choice, for every film they come to here. */
+  const captionsOn = React.useRef(true);
+  const logged = React.useRef(new Set<string>());
+  const uid = React.useId();
+
+  React.useEffect(() => {
+    if (broken) console.error("[rello-ui.video-slot] video or captions address not allowed; no video shown", { title });
+    if (unknown) console.error("[rello-ui.video-slot] unknown video status; no video shown", { title, status: (video as { status?: unknown }).status });
+  }, [broken, unknown, title, video]);
+
+  /* Logged once per slot and value: a running time that is present but not usable, and a chapter list that was dropped.
+   * An absent duration (a bundle from before R-111) and an absent or empty chapter list are normal and are not logged. */
+  React.useEffect(() => {
+    if (!shown) return;
+    const once = (key: string, log: () => void) => {
+      if (logged.current.has(key)) return;
+      logged.current.add(key);
+      log();
+    };
+    if (durationStatus === "invalid")
+      once(`d:invalid:${title}:${String(durationValue)}`, () =>
+        console.error("[rello-ui.video-slot] durationSeconds is not a whole number of seconds above 0; no running time shown", { title, durationSeconds: durationValue }),
+      );
+    if (chapterProblem !== null)
+      once(`c:${title}:${chapterProblem}`, () => console.error("[rello-ui.video-slot] chapters break the contract; chapter list dropped, video kept", { title, reason: chapterProblem }));
+    if (phoneStatus === "invalid")
+      once(`p:${title}`, () => console.error("[rello-ui.video-slot] the phone film can't be used; today's film shown", { title, phone: ready?.phone }));
+  }, [shown, durationStatus, durationValue, chapterProblem, phoneStatus, title]);
+
+  React.useEffect(() => {
+    setEnhanced(true);
+  }, []);
+
+  if (!video || typeof video !== "object") return null;
+  if (video.status === "coming-soon") {
+    return (
+      <div className={cn("rha-video", className)} role="note">
+        <HelpStyles />
+        <PlayIcon />
+        <div>
+          <b>{copy.comingSoonTitle}</b>
+          <span>{copy.comingSoonBody}</span>
+        </div>
+      </div>
+    );
+  }
+  if (!ready || !src || !captions) return null;
+  return (
+    <Film
+      key={src}
+      ready={ready}
+      src={src}
+      captions={captions}
+      poster={poster}
+      phoneFilm={phoneRead.status === "ok" ? phoneRead.film : null}
+      timed={duration.status === "ok" ? duration : null}
+      chapters={chapters}
+      title={title}
+      copy={copy}
+      className={className}
+      uid={uid}
+      enhanced={enhanced}
+      captionsOn={captionsOn}
+    />
   );
 }

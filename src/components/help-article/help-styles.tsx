@@ -269,6 +269,19 @@ export const HELP_VIDEO_STRIP_CSS = `
 @media (orientation: landscape) and (max-height: 480px){.rha-vstage[data-full] .rha-vbar{padding-top:8px;padding-bottom:8px}.rha-vstage[data-full] .rha-vcap{min-height:2.7em;font-size:16px}}
 `;
 
+/*
+ * The room of a phone film (v3.4.0), from its measured size: by the screen's width until the script has made its choice,
+ * then for as long as the phone film is the one shown. No higher than the screen, so that a phone held sideways shows all
+ * of it. Printed only while a slot needs it.
+ */
+export function helpVideoPhoneCss({ width, height }: { width: number; height: number }): string {
+  const room = `aspect-ratio:${width} / ${height};max-height:100vh;max-height:100svh`;
+  return `
+@media screen and (max-width: 639.98px){.rha-vstage[data-phone-film="by-width"] video{${room}}}
+.rha-vstage[data-phone-film="on"] video{${room}}
+`;
+}
+
 const HelpStyleContext = React.createContext(false);
 
 /** Prints the help stylesheet unless an enclosing HelpArticle already did. */
