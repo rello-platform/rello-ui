@@ -200,10 +200,20 @@ export function WayThereRing({ mark, ring, pulse }: { mark: string; ring: Box; p
 /** The note above (or below) the outline. Its words are the caller's. */
 export const WayThereNote = React.forwardRef<
   HTMLDivElement,
-  { label: string; arrow: NotePlace["arrow"]; top: number; left: number; width: number; className?: string; children: React.ReactNode }
->(function WayThereNote({ label, arrow, top, left, width, className, children }, ref) {
+  {
+    label: string;
+    arrow: NotePlace["arrow"];
+    top: number;
+    left: number;
+    width: number;
+    /** Kept in the page to be measured, but neither seen nor read (7152: no clear place for it). */
+    veiled?: boolean;
+    className?: string;
+    children: React.ReactNode;
+  }
+>(function WayThereNote({ label, arrow, top, left, width, veiled, className, children }, ref) {
   return (
-    <div ref={ref} className={cn("sg-note", className)} role="note" aria-label={label} data-arrow={arrow} style={{ top, left, width }}>
+    <div ref={ref} className={cn("sg-note", className)} role="note" aria-label={label} data-arrow={arrow} style={{ top, left, width, visibility: veiled ? "hidden" : undefined }}>
       {children}
     </div>
   );

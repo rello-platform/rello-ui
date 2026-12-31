@@ -9821,7 +9821,7 @@ function recompute() {
   for (const o of occupants.values()) {
     if (!top || o.fromBottom > top.fromBottom) top = o;
   }
-  const same2 = top === snapshot || top !== null && snapshot !== null && top.fromBottom === snapshot.fromBottom && top.fromRight === snapshot.fromRight;
+  const same2 = top === snapshot || top !== null && snapshot !== null && top.fromBottom === snapshot.fromBottom && top.fromRight === snapshot.fromRight && top.beside === snapshot.beside;
   if (same2) return;
   snapshot = top ? { ...top } : null;
   for (const l of Array.from(listeners)) {
@@ -9834,7 +9834,7 @@ function recompute() {
 }
 function reportCornerOccupant(id, occupant) {
   const usable = occupant !== null && Number.isFinite(occupant.fromBottom) && Number.isFinite(occupant.fromRight) && occupant.fromBottom > 0 && occupant.fromRight > 0;
-  if (usable) occupants.set(id, { fromBottom: occupant.fromBottom, fromRight: occupant.fromRight });
+  if (usable) occupants.set(id, { fromBottom: occupant.fromBottom, fromRight: occupant.fromRight, ...occupant.beside ? { beside: true } : {} });
   else occupants.delete(id);
   recompute();
 }
@@ -9864,78 +9864,120 @@ function measureCornerOccupant(el) {
   }
 }
 
-// src/lib/setup-guide.ts
-function setupMissingItems(step) {
-  const raw = step.missing;
-  if (!Array.isArray(raw)) return [];
-  const out = [];
-  for (const m of raw) {
-    if (typeof m === "string") {
-      if (m.trim() !== "") out.push({ label: m.trim() });
-    } else if (m !== null && typeof m === "object" && typeof m.label === "string" && m.label.trim() !== "") {
-      const field = m.field;
-      out.push(typeof field === "string" && field.trim() !== "" ? { label: m.label.trim(), field } : { label: m.label.trim() });
-    }
+// src/lib/help-bubble.ts
+var HELP_BUBBLE_CODES = {
+  /** The hub refused the message itself (400/413/422): change it and try again. */
+  REFUSED: "REFUSED",
+  /** The app can't reach support right now (a key problem, or the hub refusing the app's key): the words stay, try later. */
+  UNAVAILABLE: "UNAVAILABLE",
+  /** The outcome isn't known (5xx, 429, network or timeout): the safe retry, a replay that is never a second message. */
+  UNCONFIRMED: "UNCONFIRMED",
+  /** The server refused this id for these words: the next try is a new message. */
+  REQUEST_ID_REUSED: "REQUEST_ID_REUSED",
+  /** The screenshot was refused: sending without it is the way through. */
+  SCREENSHOT_REFUSED: "SCREENSHOT_REFUSED"
+};
+var HELP_BUBBLE_SEND_TIMEOUT_MS = 6e4;
+var HELP_BUBBLE_COMPOSER_TAB_ID = "message";
+var SCREENSHOT_TYPES = ["image/png", "image/jpeg", "image/webp"];
+var HELP_BUBBLE_SCREENSHOT_ACCEPT = SCREENSHOT_TYPES.join(",");
+var HELP_BUBBLE_SCREENSHOT_MAX_BYTES = 5 * 1024 * 1024;
+var SUPPORT = `${PLATFORM_BRAND.name} Support`;
+var filled = (v) => typeof v === "string" && v.trim() !== "";
+var HELP_BUBBLE_DEFAULT_COPY = Object.freeze({
+  launcherLabel: "Open help and support",
+  launcherLabelUnread: (count) => `Open help and support, ${count} unread`,
+  title: "Help",
+  intro: `Send us a message. ${SUPPORT} will answer you by email.`,
+  closeLabel: "Close help",
+  tabsLabel: "Help sections",
+  composerTab: "Messages",
+  messageLabel: "Your message",
+  youLabel: "You",
+  categoryLabel: "Ticket category",
+  placeholder: "What's on your mind?",
+  send: "Send",
+  sending: "Sending\u2026",
+  sendingStatus: "Sending your message\u2026",
+  sent: ({ ticket, email }) => [
+    "We got your message.",
+    filled(ticket) ? `Your ticket number is #${ticket.trim()}.` : null,
+    filled(email) ? `${SUPPORT} will answer you at ${email.trim()}.` : `${SUPPORT} will answer you by email.`
+  ].filter(Boolean).join(" "),
+  empty: "Type a message first.",
+  retry: "Try again",
+  unconfirmed: "We couldn't confirm your message was sent. Check your connection, then try again. It won't be sent twice.",
+  refused: "This message couldn't be sent. Shorten or change it, then try again.",
+  unavailable: "Support can't be reached right now. Your message is saved here; try again in a minute.",
+  screenshotAdd: "Add a screenshot (optional)",
+  screenshotRemove: "Remove screenshot",
+  screenshotAlt: "Screenshot to attach",
+  screenshotFileLabel: "Screenshot file",
+  screenshotUploading: "Uploading the screenshot\u2026",
+  screenshotFailed: "The screenshot didn't upload. Try again, or send your message without it.",
+  sendWithoutScreenshot: "Send without the screenshot",
+  screenshotWrongType: "The screenshot must be a PNG, JPEG or WebP image.",
+  screenshotEmpty: "The screenshot file is empty.",
+  screenshotTooLarge: "The screenshot must be 5 MB or smaller."
+});
+function resolveHelpBubbleCopy(overrides) {
+  if (!overrides || typeof overrides !== "object") return HELP_BUBBLE_DEFAULT_COPY;
+  const out = { ...HELP_BUBBLE_DEFAULT_COPY };
+  for (const key of Object.keys(HELP_BUBBLE_DEFAULT_COPY)) {
+    const value = overrides[key];
+    const fallback = HELP_BUBBLE_DEFAULT_COPY[key];
+    if (typeof fallback === "function" ? typeof value === "function" : filled(value)) out[key] = value;
   }
   return out;
 }
-var SETUP_GUIDE_STATE_INITIAL = Object.freeze({
-  version: 1,
-  started: false,
-  currentStepId: null,
-  minimized: false,
-  later: Object.freeze([])
-});
-var MAX_ID_LENGTH = 200;
-var MAX_LATER = 200;
-function freshInitial() {
-  return { version: 1, started: false, currentStepId: null, minimized: false, later: [] };
+function helpBubbleScreenshotProblem(contentType, sizeBytes, copy = HELP_BUBBLE_DEFAULT_COPY) {
+  if (typeof contentType !== "string" || !SCREENSHOT_TYPES.includes(contentType)) return copy.screenshotWrongType;
+  if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) return copy.screenshotEmpty;
+  if (sizeBytes > HELP_BUBBLE_SCREENSHOT_MAX_BYTES) return copy.screenshotTooLarge;
+  return null;
 }
-function isId(v) {
-  return typeof v === "string" && v.trim() !== "" && v.length <= MAX_ID_LENGTH;
+function helpBubbleFailure(result, copy) {
+  const unconfirmed = { message: copy.unconfirmed, clearIntent: false, screenshotFailed: false };
+  if (!result || typeof result !== "object" || result.ok !== false) return unconfirmed;
+  const { error, code } = result;
+  const byCode = code === HELP_BUBBLE_CODES.REFUSED ? copy.refused : code === HELP_BUBBLE_CODES.UNAVAILABLE ? copy.unavailable : copy.unconfirmed;
+  return {
+    message: filled(error) ? error.trim() : byCode,
+    clearIntent: code === HELP_BUBBLE_CODES.REQUEST_ID_REUSED,
+    screenshotFailed: code === HELP_BUBBLE_CODES.SCREENSHOT_REFUSED
+  };
 }
-function parseSetupGuideState(x) {
-  try {
-    if (x === null || typeof x !== "object" || Array.isArray(x)) return freshInitial();
-    const o = x;
-    if (o.version !== 1) return freshInitial();
-    const later = [];
-    if (Array.isArray(o.later)) {
-      for (const id of o.later) {
-        if (later.length >= MAX_LATER) break;
-        if (isId(id) && !later.includes(id)) later.push(id);
-      }
-    }
-    return {
-      version: 1,
-      started: typeof o.started === "boolean" ? o.started : false,
-      currentStepId: isId(o.currentStepId) ? o.currentStepId : null,
-      minimized: typeof o.minimized === "boolean" ? o.minimized : false,
-      later,
-      // S-32 (2703): kept only when exactly true; any other value is dropped (the key stays absent).
-      ...o.closedEarly === true ? { closedEarly: true } : {}
-    };
-  } catch {
-    return freshInitial();
-  }
+var HELP_BUBBLE_CORNER_MARGIN = 16;
+var HELP_BUBBLE_CORNER_GAP = 12;
+var HELP_BUBBLE_LAUNCHER_SIZE = 56;
+var finitePositive = (n) => typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0;
+function helpBubbleCornerPlacement(input) {
+  const M = HELP_BUBBLE_CORNER_MARGIN;
+  const G = HELP_BUBBLE_CORNER_GAP;
+  const S = HELP_BUBBLE_LAUNCHER_SIZE;
+  const lift = M + finitePositive(input.bottomOffset);
+  const rest = {
+    bottom: `calc(env(safe-area-inset-bottom, 0px) + ${lift}px)`,
+    right: `max(${M}px, calc(env(safe-area-inset-right, 0px) + ${M}px))`
+  };
+  const o = input.occupant;
+  const fromBottom = finitePositive(o?.fromBottom);
+  const fromRight = finitePositive(o?.fromRight);
+  if (!o || fromBottom === 0) return { ...rest, stack: "rest" };
+  const vh = finitePositive(input.viewportHeight);
+  const vw = finitePositive(input.viewportWidth);
+  const beside = fromRight + G;
+  const fitsBeside = fromRight > 0 && beside + S + M <= vw;
+  if (o.beside && fitsBeside) return { bottom: rest.bottom, right: `${beside}px`, stack: "beside" };
+  const above = fromBottom + G;
+  if (lift >= above) return { ...rest, stack: "rest" };
+  if (vh === 0 || above + S + M <= vh) return { bottom: `${above}px`, right: rest.right, stack: "above" };
+  if (fitsBeside) return { bottom: rest.bottom, right: `${beside}px`, stack: "beside" };
+  return { bottom: `${Math.max(lift, vh - S - M)}px`, right: rest.right, stack: "overlap" };
 }
-function validSetupSteps(steps) {
-  if (!Array.isArray(steps)) return [];
-  return steps.filter((s) => s !== null && typeof s === "object" && isId(s.id));
-}
-function nextSetupStep(steps, state) {
-  const list = validSetupSteps(steps);
-  if (list.length === 0) return null;
-  const st = parseSetupGuideState(state);
-  const at = st.currentStepId === null ? -1 : list.findIndex((s) => s.id === st.currentStepId);
-  const ordered = [];
-  for (let n = 1; n <= list.length; n++) ordered.push(list[(at + n + list.length) % list.length]);
-  const notDone = (s) => s.done !== true;
-  const first = ordered.find((s) => notDone(s) && !st.later.includes(s.id));
-  if (first) return first.id;
-  const required = ordered.find((s) => s.required === true && notDone(s));
-  return required ? required.id : null;
-}
+
+// src/components/way-there/way-there-parts.tsx
+import * as React45 from "react";
 
 // src/lib/help-home.ts
 var WAY_THERE_DEFAULT_COPY = {
@@ -9946,7 +9988,6 @@ var WAY_THERE_DEFAULT_COPY = {
 };
 
 // src/components/way-there/way-there-parts.tsx
-import * as React45 from "react";
 import { jsx as jsx82 } from "react/jsx-runtime";
 var NOTE_GAP = 12;
 var RING_PAD = 6;
@@ -10076,8 +10117,8 @@ function WayThereRing({ mark, ring, pulse }) {
     }
   );
 }
-var WayThereNote = React45.forwardRef(function WayThereNote2({ label, arrow, top, left, width, className, children }, ref) {
-  return /* @__PURE__ */ jsx82("div", { ref, className: cn("sg-note", className), role: "note", "aria-label": label, "data-arrow": arrow, style: { top, left, width }, children });
+var WayThereNote = React45.forwardRef(function WayThereNote2({ label, arrow, top, left, width, veiled, className, children }, ref) {
+  return /* @__PURE__ */ jsx82("div", { ref, className: cn("sg-note", className), role: "note", "aria-label": label, "data-arrow": arrow, style: { top, left, width, visibility: veiled ? "hidden" : void 0 }, children });
 });
 function WayThereCue({
   dir,
@@ -10086,6 +10127,170 @@ function WayThereCue({
   copy = WAY_THERE_DEFAULT_COPY
 }) {
   return /* @__PURE__ */ jsx82("button", { type: "button", className: cn("sg-where", className), "data-dir": className ? dir : void 0, onClick, children: dir === "up" ? copy.scrollUp : copy.scrollDown });
+}
+
+// src/components/setup-guide/note-place.ts
+var SIDE_MIN_WIDTH = 200;
+var SIDE_MAX_WIDTH = 280;
+var EDGE = 8;
+var CONTROLS = "input, select, textarea, button, [role='button'], [role='tab'], img, video, iframe, canvas";
+var NOT_TEXT = "script, style, noscript, template, option";
+var overlaps = (a, b) => a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
+function pageTextBoxes(skip, region) {
+  const boxes = [];
+  const visible = (el) => isShown(el, "[SetupGuide]");
+  const counts = (r) => r.width > 1 && r.height > 1 && overlaps(r, region);
+  const add = (r) => {
+    if (counts(r)) boxes.push(r);
+  };
+  try {
+    for (const el of Array.from(document.body.querySelectorAll(CONTROLS))) {
+      if (el.closest(skip) || !visible(el)) continue;
+      add(el.getBoundingClientRect());
+    }
+    const walker = document.createTreeWalker(
+      document.body,
+      4
+      /* NodeFilter.SHOW_TEXT */
+    );
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (!parent || !node.textContent?.trim() || parent.closest(skip) || parent.closest(NOT_TEXT)) continue;
+      let holder = parent;
+      let around = parent.getBoundingClientRect();
+      while (!around.width && !around.height && holder.parentElement && window.getComputedStyle(holder).display === "contents") {
+        holder = holder.parentElement;
+        around = holder.getBoundingClientRect();
+      }
+      if (!counts(around) || !visible(holder)) continue;
+      if (holder !== parent && window.getComputedStyle(parent).visibility !== "visible") continue;
+      if (typeof range.getClientRects === "function") {
+        range.selectNodeContents(node);
+        for (const r of Array.from(range.getClientRects())) add(r);
+      } else {
+        add(around);
+      }
+    }
+  } catch (err) {
+    console.error("[SetupGuide] could not read what lies under the note", { err });
+  }
+  return boxes;
+}
+function noteHeightAt(note, width) {
+  if (!note) return 140;
+  const before = note.style.width;
+  note.style.width = `${Math.round(width)}px`;
+  const height = note.offsetHeight;
+  note.style.width = before;
+  return height || 140;
+}
+var IN_CARD_GAP = 7;
+function cardTopWithout(card, selector) {
+  const r = card.getBoundingClientRect();
+  let natural = r.height + card.scrollHeight - card.clientHeight;
+  for (const el of Array.from(card.querySelectorAll(selector))) natural -= el.getBoundingClientRect().height + IN_CARD_GAP;
+  return r.bottom - Math.min(r.height, natural);
+}
+function placeGuideNote(input) {
+  const { ring, heightAt, left, width, bandTop, bandBottom, vh, obstacles, rightEdge, phone } = input;
+  const h = heightAt(width);
+  const usual = placeNote(ring, h, bandTop, bandBottom);
+  const clear = (box) => !obstacles.some((o) => overlaps(box, o));
+  const inBand = (box) => box.top >= bandTop + EDGE && box.top + box.height <= bandBottom - EDGE;
+  const at = { top: usual.top, left, width, arrow: "none" };
+  const ringEnd = ring.top + ring.height;
+  if (!phone && (ring.top >= vh || ringEnd <= 0)) {
+    return clear({ ...at, height: h }) ? { where: "page", ...at, arrow: usual.arrow } : { where: "off", ...at };
+  }
+  const inset = RING_PAD + 1;
+  if (phone && (ring.top + inset >= bandBottom || ringEnd - inset <= bandTop)) return { where: "card", ...at };
+  const tryAt = (top, atLeft, w, arrow, height = h) => {
+    const box = { top, left: atLeft, width: w, height };
+    return inBand(box) && clear(box) && { where: "page", top, left: atLeft, width: w, arrow };
+  };
+  const beside = (w, atLeft) => {
+    if (w < SIDE_MIN_WIDTH) return false;
+    const height = heightAt(w);
+    return tryAt(Math.max(bandTop + EDGE, Math.min(ring.top, bandBottom - EDGE - height)), atLeft, w, "none", height);
+  };
+  const rightAt = ring.left + ring.width + NOTE_GAP;
+  const leftWidth = Math.min(SIDE_MAX_WIDTH, ring.left - NOTE_GAP - EDGE);
+  const pinned = bandTop + EDGE;
+  return !phone && tryAt(usual.top, left, width, usual.arrow) || tryAt(ring.top - NOTE_GAP - h, left, width, "down") || tryAt(ringEnd + NOTE_GAP, left, width, "up") || (phone ? ring.top >= bandTop && tryAt(pinned, left, width, pinned + h + NOTE_GAP <= ring.top ? "down" : "none") : beside(Math.min(SIDE_MAX_WIDTH, rightEdge - rightAt - EDGE), rightAt) || beside(leftWidth, ring.left - NOTE_GAP - leftWidth)) || { where: "card", ...at };
+}
+
+// src/lib/setup-guide.ts
+function setupMissingItems(step) {
+  const raw = step.missing;
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const m of raw) {
+    if (typeof m === "string") {
+      if (m.trim() !== "") out.push({ label: m.trim() });
+    } else if (m !== null && typeof m === "object" && typeof m.label === "string" && m.label.trim() !== "") {
+      const field = m.field;
+      out.push(typeof field === "string" && field.trim() !== "" ? { label: m.label.trim(), field } : { label: m.label.trim() });
+    }
+  }
+  return out;
+}
+var SETUP_GUIDE_STATE_INITIAL = Object.freeze({
+  version: 1,
+  started: false,
+  currentStepId: null,
+  minimized: false,
+  later: Object.freeze([])
+});
+var MAX_ID_LENGTH = 200;
+var MAX_LATER = 200;
+function freshInitial() {
+  return { version: 1, started: false, currentStepId: null, minimized: false, later: [] };
+}
+function isId(v) {
+  return typeof v === "string" && v.trim() !== "" && v.length <= MAX_ID_LENGTH;
+}
+function parseSetupGuideState(x) {
+  try {
+    if (x === null || typeof x !== "object" || Array.isArray(x)) return freshInitial();
+    const o = x;
+    if (o.version !== 1) return freshInitial();
+    const later = [];
+    if (Array.isArray(o.later)) {
+      for (const id of o.later) {
+        if (later.length >= MAX_LATER) break;
+        if (isId(id) && !later.includes(id)) later.push(id);
+      }
+    }
+    return {
+      version: 1,
+      started: typeof o.started === "boolean" ? o.started : false,
+      currentStepId: isId(o.currentStepId) ? o.currentStepId : null,
+      minimized: typeof o.minimized === "boolean" ? o.minimized : false,
+      later,
+      // S-32 (2703): kept only when exactly true; any other value is dropped (the key stays absent).
+      ...o.closedEarly === true ? { closedEarly: true } : {}
+    };
+  } catch {
+    return freshInitial();
+  }
+}
+function validSetupSteps(steps) {
+  if (!Array.isArray(steps)) return [];
+  return steps.filter((s) => s !== null && typeof s === "object" && isId(s.id));
+}
+function nextSetupStep(steps, state) {
+  const list = validSetupSteps(steps);
+  if (list.length === 0) return null;
+  const st = parseSetupGuideState(state);
+  const at = st.currentStepId === null ? -1 : list.findIndex((s) => s.id === st.currentStepId);
+  const ordered = [];
+  for (let n = 1; n <= list.length; n++) ordered.push(list[(at + n + list.length) % list.length]);
+  const notDone = (s) => s.done !== true;
+  const first = ordered.find((s) => notDone(s) && !st.later.includes(s.id));
+  if (first) return first.id;
+  const required = ordered.find((s) => s.required === true && notDone(s));
+  return required ? required.id : null;
 }
 
 // src/components/setup-guide/SetupGuide.tsx
@@ -10097,12 +10302,13 @@ var ACTIVE_ATTR = "data-setup-guide-active";
 var OWN_ATTR = "data-setup-guide-own";
 var NOTE_SPACE_VAR = "--setup-guide-note-space";
 var DEFAULT_WAY_THERE_LABEL = "Take me there";
-var EMPTY_VIEW = { phase: null, hopKey: null, dir: null, hop: null, section: null, dock: null, bandTop: 0, bandBottom: 0, vw: 0, vh: 0 };
+var EMPTY_VIEW = { phase: null, hopKey: null, dir: null, hop: null, section: null, dock: null, bandTop: 0, bandBottom: 0, vw: 0, vh: 0, note: null, room: 0 };
 var DockContext = React46.createContext(null);
 var SetupGuideLayout = React46.forwardRef(function SetupGuideLayout2({ guide, children, className, style, ...rest }, ref) {
   const [dock, setDock] = React46.useState(null);
   const [wantsDock, setWantsDock] = React46.useState(false);
-  const value = React46.useMemo(() => ({ dock, setWantsDock }), [dock]);
+  const [room, setRoom] = React46.useState(0);
+  const value = React46.useMemo(() => ({ dock, setWantsDock, setRoom }), [dock]);
   return /* @__PURE__ */ jsxs63(DockContext.Provider, { value, children: [
     /* @__PURE__ */ jsxs63(
       "div",
@@ -10114,7 +10320,7 @@ var SetupGuideLayout = React46.forwardRef(function SetupGuideLayout2({ guide, ch
         className: cn(className),
         style: { display: "flex", alignItems: "flex-start", minWidth: 0, ...style },
         children: [
-          /* @__PURE__ */ jsx83("div", { "data-setup-guide-content": "", style: { flex: "1 1 auto", minWidth: 0 }, children }),
+          /* @__PURE__ */ jsx83("div", { "data-setup-guide-content": "", style: { flex: "1 1 auto", minWidth: 0, paddingBottom: room > 0 ? room : void 0 }, children }),
           /* @__PURE__ */ jsx83(
             "div",
             {
@@ -10194,26 +10400,26 @@ function placeLabel(hop, vw) {
 function round(n) {
   return Math.round(n * 2) / 2;
 }
-function sameBox(a, b) {
-  if (a === null || b === null) return a === b;
-  return round(a.top) === round(b.top) && round(a.left) === round(b.left) && round(a.width) === round(b.width) && round(a.height) === round(b.height);
-}
 function sameView(a, b) {
-  return a.phase === b.phase && a.hopKey === b.hopKey && a.dir === b.dir && round(a.bandTop) === round(b.bandTop) && round(a.bandBottom) === round(b.bandBottom) && a.vw === b.vw && a.vh === b.vh && sameBox(a.hop, b.hop) && sameBox(a.section, b.section) && sameBox(a.dock, b.dock);
+  const flat = (v) => JSON.stringify(v, (_key, x) => typeof x === "number" ? round(x) : x);
+  return flat(a) === flat(b);
 }
 function isOwnRecord(r) {
   const node = r.target instanceof Element ? r.target : r.target.parentElement;
   return !!node && !!node.closest(`[${OWN_ATTR}]`);
 }
+var BOTTOM_BAR_VAR = "--setup-guide-bottom-bar";
+var TOP_BAR_SPACE = 72;
+var LAUNCHER = ".rhb-launcher";
 var CSS = `
 [${ACTIVE_ATTR}="find"]{outline:3px solid var(--brand-primary, #3B5998) !important;outline-offset:-3px !important;animation:setup-guide-pulse 1.6s ease-in-out infinite}
 [${ACTIVE_ATTR}="fill"]{scroll-margin-top:var(${NOTE_SPACE_VAR}, 160px)}
 @keyframes setup-guide-pulse{0%,100%{box-shadow:0 0 0 0 var(--brand-primary-light, rgba(59, 89, 152, 0.15))}50%{box-shadow:0 0 0 8px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}}
 .sg-card{box-sizing:border-box;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);border:1px solid var(--card-border, #D1D5DB);border-radius:14px;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));font-size:14px;line-height:1.45;overflow:auto;text-align:left}
 .sg-card *,.sg-card *::before,.sg-card *::after{box-sizing:border-box}
-.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px))}
-.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px)}
-.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);max-height:70vh}
+.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px) - var(${BOTTOM_BAR_VAR}, 0px))}
+.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(${BOTTOM_BAR_VAR}, 0px));width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px - var(${BOTTOM_BAR_VAR}, 0px))}
+.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(${BOTTOM_BAR_VAR}, 0px));max-height:calc(70vh - var(${BOTTOM_BAR_VAR}, 0px))}
 .sg-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 8px 16px;border-bottom:1px solid var(--neutral-100, #D1D5DB)}
 .sg-hd h2{margin:0;font-size:15px;font-weight:700;color:var(--foreground, #2D3339);outline:none}
 .sg-hd-actions{display:flex;gap:6px;flex-wrap:wrap}
@@ -10228,6 +10434,9 @@ var CSS = `
 .sg-now p{margin:0 0 10px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-row{display:flex;gap:8px;flex-wrap:wrap}
 .sg-why{margin:8px 0 0 !important;font-size:13px}
+.sg-tip{background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:10px 12px;margin:0 0 8px}
+.sg-tip p,.sg-tip ol{margin:0;color:inherit}
+.sg-tip ol{padding-left:20px;list-style:decimal}
 .sg-need{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0;border:0;background:none;font:inherit;color:var(--brand-primary, #3B5998);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .sg-need:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px;border-radius:4px}
 .sg-unknown{margin:8px 0 0 !important;font-size:13px;font-weight:600;color:var(--foreground, #2D3339) !important}
@@ -10249,7 +10458,7 @@ ${WAY_THERE_CUE_CSS}
 .sg-tag{margin-left:auto;flex:none;font-size:11px;font-weight:700}
 .sg-tag--req{color:var(--warning-text, #92400E)}
 .sg-tag--soft{font-weight:600;color:var(--tertiary-text, var(--neutral-500, #646F77))}
-.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(${BOTTOM_BAR_VAR}, 0px));min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
 ${WAY_THERE_OVERLAY_CSS}
 .sg-label{position:fixed;z-index:var(--z-tooltip, 70);padding:4px 10px;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1))}
 .sg-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0}
@@ -10261,13 +10470,14 @@ a.sg-step .sg-step-title{text-decoration:underline;text-underline-offset:2px}
 .sg-tags{margin-left:auto;flex:none;display:inline-flex;gap:8px;align-items:center}
 .sg-tags .sg-tag{margin-left:0}
 `;
+var CONFIRM_OFF = `24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(${BOTTOM_BAR_VAR}, 0px)`;
 var DEFAULT_REOPEN_HINT = "You can get back to it any time at Menu > Setup guide.";
 var CSS_CLOSE_EARLY = `
 .sg-x{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;min-width:44px;min-height:44px;margin:0;padding:0;border:1px solid transparent;border-radius:8px;background:none;color:var(--secondary-text, var(--neutral-600, #525B62));font:inherit;cursor:pointer}
 .sg-x:hover{background:var(--neutral-50, #FAFBFC);color:var(--foreground, #2D3339)}
 .sg-x:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px}
 .sg-x svg{display:block}
-.sg-pillbar{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);display:flex;align-items:center;max-width:calc(100vw - 32px);border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-pillbar{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(${BOTTOM_BAR_VAR}, 0px));display:flex;align-items:center;max-width:calc(100vw - 32px);border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
 .sg-pillbar .sg-pill{position:static;min-width:0;max-width:none;padding:0 6px 0 18px;box-shadow:none;background:transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sg-pillbar .sg-pill:focus-visible{outline:2px solid var(--brand-primary-foreground, #FFFFFF);outline-offset:-4px;border-radius:999px}
 .sg-pillbar .sg-x{margin:2px 2px 2px 0;border-radius:999px;color:var(--brand-primary-foreground, #FFFFFF)}
@@ -10280,7 +10490,7 @@ var CSS_CLOSE_EARLY = `
 .sg-confirm ul{margin:0 0 12px;padding-left:20px;display:grid;gap:6px;color:var(--foreground, #2D3339)}
 .sg-confirm p{margin:0 0 16px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-confirm .sg-row{justify-content:flex-end}
-@media (max-width: 640px){.sg-confirm{top:auto;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);transform:translateX(-50%)}.sg-confirm .sg-btn{flex:1 1 auto}}
+@media (max-width: 640px){.sg-confirm{top:auto;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(${BOTTOM_BAR_VAR}, 0px));transform:translateX(-50%);max-height:calc(100vh - ${CONFIRM_OFF});max-height:calc(100dvh - ${CONFIRM_OFF})}.sg-confirm .sg-btn{flex:1 1 auto}}
 `;
 function CloseIcon() {
   return /* @__PURE__ */ jsx83("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ jsx83("path", { d: "M4 4l8 8M12 4l-8 8", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round" }) });
@@ -10326,6 +10536,8 @@ function SetupGuide({
   const markedRef = React46.useRef(null);
   const scrolledForRef = React46.useRef(null);
   const frameRef = React46.useRef(null);
+  const roomRef = React46.useRef({});
+  const bodyPadRef = React46.useRef(0);
   const focusNextRef = React46.useRef(null);
   const prevOpenRef = React46.useRef(false);
   const focusHistoryRef = React46.useRef([]);
@@ -10365,9 +10577,9 @@ function SetupGuide({
     },
     [onStateChange]
   );
-  const latestRef = React46.useRef({ list, st, current, showTargets, isPhone, reduced, docked, menuHops, emit });
+  const latestRef = React46.useRef({ list, st, current, showTargets, isPhone, reduced, docked, menuHops, listOpen, emit });
   useIsoLayoutEffect(() => {
-    latestRef.current = { list, st, current, showTargets, isPhone, reduced, docked, menuHops, emit };
+    latestRef.current = { list, st, current, showTargets, isPhone, reduced, docked, menuHops, listOpen, emit };
   });
   const syncMark = React46.useCallback((el, kind) => {
     const prev = markedRef.current;
@@ -10452,9 +10664,44 @@ function SetupGuide({
     syncMark(section ?? hop, section ? "fill" : "find");
     const target = section ?? hop;
     const card2 = cardRef.current;
-    const phoneCardTop = L.isPhone && card2 ? card2.getBoundingClientRect().top : null;
-    const band = target ? visibleBand(target, phoneCardTop) : { top: 0, bottom: window.innerHeight || 0 };
+    const vw = window.innerWidth || 0;
+    const vh = window.innerHeight || 0;
+    const phoneCardTop = L.isPhone && card2 ? cardTopWithout(card2, ".sg-where") : null;
+    const band = target ? visibleBand(target, phoneCardTop) : { top: 0, bottom: vh };
+    const launcher = L.isPhone && document.querySelector(LAUNCHER) ? HELP_BUBBLE_CORNER_GAP + HELP_BUBBLE_LAUNCHER_SIZE : 0;
+    const skip = L.isPhone ? `[${OWN_ATTR}],${LAUNCHER}` : `[${OWN_ATTR}]`;
+    const cardBox = card2?.getBoundingClientRect();
+    let note = null;
+    if (section) {
+      const s = boxOf(section);
+      const width = L.isPhone ? Math.max(0, vw - 24) : Math.max(220, Math.min(440, s.width, vw - 16));
+      const left = L.isPhone ? 12 : Math.max(8, Math.min(s.left, vw - width - 8));
+      const obstacles = pageTextBoxes(skip, { top: 0, left: 0, width: vw, height: vh });
+      const guideCard = L.isPhone ? void 0 : cardBox;
+      if (guideCard) obstacles.push(guideCard);
+      note = placeGuideNote({
+        ring: ringAround(s),
+        heightAt: (w) => noteHeightAt(noteRef.current, w),
+        left,
+        width,
+        bandTop: band.top,
+        bandBottom: L.isPhone && card2 ? visibleBand(section, cardTopWithout(card2, ".sg-tip,.sg-where") - launcher).bottom : band.bottom,
+        vh,
+        obstacles,
+        rightEdge: guideCard && guideCard.left >= s.left + s.width ? guideCard.left : vw,
+        phone: L.isPhone
+      });
+    }
+    let room2 = 0;
+    if (L.isPhone && cardBox?.height) {
+      room2 = Math.round(vh - cardBox.top) + launcher;
+      const key = [L.current?.id, vw, vh, Math.round(vh - cardBox.bottom), L.listOpen].join();
+      room2 = Math.max(room2, roomRef.current[key] ?? 0);
+      roomRef.current = { [key]: room2 };
+    }
     const next = {
+      note,
+      room: room2,
       phase: step ? section ? "fill" : "find" : null,
       hopKey,
       dir: target ? directionFor(target, band) : null,
@@ -10463,8 +10710,8 @@ function SetupGuide({
       dock: L.docked && card2 ? boxOf(card2) : null,
       bandTop: band.top,
       bandBottom: band.bottom,
-      vw: window.innerWidth || 0,
-      vh: window.innerHeight || 0
+      vw,
+      vh
     };
     setView((prev) => sameView(prev, next) ? prev : next);
     if (!step || !section) {
@@ -10474,8 +10721,14 @@ function SetupGuide({
       const el = section;
       const run = () => {
         if (!aliveRef.current) return;
-        const noteH = noteRef.current?.offsetHeight ?? 0;
-        if (noteH > 0) el.style.setProperty(NOTE_SPACE_VAR, px(noteH + NOTE_GAP * 2));
+        const noteEl = noteRef.current;
+        if (noteEl) {
+          let space = (noteEl.offsetHeight || 140) + NOTE_GAP * 2;
+          const s = boxOf(el);
+          const above = { top: s.top - space, left: s.left, width: s.width, height: space - NOTE_GAP };
+          if (pageTextBoxes(skip, above).length > 0) space = Math.min(space, TOP_BAR_SPACE);
+          el.style.setProperty(NOTE_SPACE_VAR, px(space));
+        }
         scrollToTarget(el, latestRef.current.isPhone ? "start" : "nearest");
         schedule.current();
       };
@@ -10550,6 +10803,27 @@ function SetupGuide({
     if (!dockCtx) return void 0;
     return () => dockCtx.setWantsDock(false);
   }, [dockCtx]);
+  const room = mounted && isPhone && !minimized && !hidden && list.length > 0 ? view.room : 0;
+  const setLayoutRoom = dockCtx?.setRoom;
+  const hasRoom = room > 0;
+  useIsoLayoutEffect(() => {
+    if (!hasRoom) {
+      roomRef.current = {};
+      return void 0;
+    }
+    if (setLayoutRoom) return () => setLayoutRoom(0);
+    const body = document.body;
+    const before = body.style.paddingBottom;
+    bodyPadRef.current = parseFloat(window.getComputedStyle(body).paddingBottom) || 0;
+    return () => {
+      body.style.paddingBottom = before;
+    };
+  }, [hasRoom, setLayoutRoom, view.vw]);
+  useIsoLayoutEffect(() => {
+    if (!hasRoom) return;
+    if (setLayoutRoom) setLayoutRoom(room);
+    else document.body.style.paddingBottom = px(bodyPadRef.current + room);
+  }, [hasRoom, room, setLayoutRoom, view.vw]);
   React46.useEffect(() => {
     if (typeof document === "undefined") return void 0;
     const onFocusIn = (e) => {
@@ -10806,7 +11080,8 @@ function SetupGuide({
     schedule.current();
   };
   const cornerId = React46.useId();
-  const cornerShown = mounted && list.length > 0 && !hidden && (minimized || !docked);
+  const cornerShown = mounted && list.length > 0 && !hidden;
+  const cornerBeside = !minimized && !isPhone;
   useIsoLayoutEffect(() => {
     if (!cornerShown || typeof window === "undefined") {
       reportCornerOccupant(cornerId, null);
@@ -10817,7 +11092,11 @@ function SetupGuide({
       const pill = pillRef.current;
       return pill?.closest("[data-setup-guide-pillbar]") ?? pill;
     };
-    const measure2 = () => reportCornerOccupant(cornerId, measureCornerOccupant(pick()));
+    const measure2 = () => {
+      const box = measureCornerOccupant(pick());
+      reportCornerOccupant(cornerId, box && cornerBeside ? { ...box, beside: true } : box);
+      schedule.current();
+    };
     measure2();
     const el = pick();
     let observer = null;
@@ -10835,7 +11114,7 @@ function SetupGuide({
       window.removeEventListener("resize", measure2);
       reportCornerOccupant(cornerId, null);
     };
-  }, [cornerShown, minimized, isPhone, docked, showX, cornerId]);
+  }, [cornerShown, cornerBeside, minimized, isPhone, docked, showX, cornerId]);
   if (!mounted || list.length === 0 || typeof document === "undefined") return null;
   const total = list.length;
   const doneN = list.filter((s) => s.done === true).length;
@@ -10858,6 +11137,9 @@ function SetupGuide({
   const announcement = hidden ? closed ? "Setup guide closed." : "" : reopened ? `Setup guide opened. ${progressText}. ${stepAnnouncement}`.trim() : stepAnnouncement;
   const layout = isPhone ? "phone" : docked ? "docked" : "floating";
   const showList = !isPhone || listOpen || reopened;
+  const coach = current?.coach;
+  const tip = coach?.tip ? /* @__PURE__ */ jsx83("p", { children: coach.tip }) : null;
+  const todo = Array.isArray(coach?.todo) && coach.todo.length > 0 ? /* @__PURE__ */ jsx83("ol", { children: coach.todo.map((t, i) => /* @__PURE__ */ jsx83("li", { children: t }, i)) }) : null;
   let now;
   if (!st.started) {
     now = /* @__PURE__ */ jsxs63("div", { className: "sg-now", children: [
@@ -10888,6 +11170,10 @@ function SetupGuide({
         current.required ? "Required" : "Optional"
       ] }),
       /* @__PURE__ */ jsx83("h3", { children: current.title }),
+      atFill && view.note?.where === "card" && (tip || todo) ? /* @__PURE__ */ jsxs63("div", { className: "sg-tip", "data-setup-guide-tip": "", children: [
+        tip,
+        todo
+      ] }) : null,
       /* @__PURE__ */ jsx83("p", { children: how }),
       /* @__PURE__ */ jsxs63("div", { className: "sg-row", children: [
         showDone ? /* @__PURE__ */ jsx83(
@@ -11049,17 +11335,26 @@ function SetupGuide({
         /* @__PURE__ */ jsx83(WayThereFade, { mark: "setup-guide", vw: view.vw, vh: view.vh, holes }, "fade"),
         /* @__PURE__ */ jsx83(WayThereRing, { mark: "setup-guide", ring }, "ring")
       );
-      const noteH = noteRef.current?.offsetHeight || 140;
-      const place = placeNote(ring, noteH, view.bandTop, view.bandBottom);
-      const width = isPhone ? Math.max(0, view.vw - 24) : Math.max(220, Math.min(440, s.width, view.vw - 16));
-      const left = isPhone ? 12 : Math.max(8, Math.min(s.left, view.vw - width - 8));
-      const todo = Array.isArray(current.coach?.todo) ? current.coach.todo : [];
-      overlays.push(
-        /* @__PURE__ */ jsxs63(WayThereNote, { ref: noteRef, label: `Setup guide: ${current.title}`, arrow: place.arrow, top: place.top, left, width, children: [
-          /* @__PURE__ */ jsx83("b", { children: current.title }),
-          current.coach?.tip ? /* @__PURE__ */ jsx83("p", { children: current.coach.tip }) : null,
-          todo.length > 0 ? /* @__PURE__ */ jsx83("ol", { children: todo.map((t, i) => /* @__PURE__ */ jsx83("li", { children: t }, i)) }) : null
-        ] }, "note")
+      const note = view.note;
+      if (note) overlays.push(
+        /* @__PURE__ */ jsxs63(
+          WayThereNote,
+          {
+            ref: noteRef,
+            label: `Setup guide: ${current.title}`,
+            arrow: note.arrow,
+            top: note.top,
+            left: note.left,
+            width: note.width,
+            veiled: note.where !== "page",
+            children: [
+              /* @__PURE__ */ jsx83("b", { children: current.title }),
+              tip,
+              todo
+            ]
+          },
+          "note"
+        )
       );
     }
   }
@@ -12470,116 +12765,6 @@ BuilderTopCard.displayName = "BuilderTopCard";
 import * as React50 from "react";
 import { createPortal as createPortal2 } from "react-dom";
 import { ChatBubble, SendDiagonal as SendDiagonal2, Xmark as Xmark6 } from "iconoir-react";
-
-// src/lib/help-bubble.ts
-var HELP_BUBBLE_CODES = {
-  /** The hub refused the message itself (400/413/422): change it and try again. */
-  REFUSED: "REFUSED",
-  /** The app can't reach support right now (a key problem, or the hub refusing the app's key): the words stay, try later. */
-  UNAVAILABLE: "UNAVAILABLE",
-  /** The outcome isn't known (5xx, 429, network or timeout): the safe retry, a replay that is never a second message. */
-  UNCONFIRMED: "UNCONFIRMED",
-  /** The server refused this id for these words: the next try is a new message. */
-  REQUEST_ID_REUSED: "REQUEST_ID_REUSED",
-  /** The screenshot was refused: sending without it is the way through. */
-  SCREENSHOT_REFUSED: "SCREENSHOT_REFUSED"
-};
-var HELP_BUBBLE_SEND_TIMEOUT_MS = 6e4;
-var HELP_BUBBLE_COMPOSER_TAB_ID = "message";
-var SCREENSHOT_TYPES = ["image/png", "image/jpeg", "image/webp"];
-var HELP_BUBBLE_SCREENSHOT_ACCEPT = SCREENSHOT_TYPES.join(",");
-var HELP_BUBBLE_SCREENSHOT_MAX_BYTES = 5 * 1024 * 1024;
-var SUPPORT = `${PLATFORM_BRAND.name} Support`;
-var filled = (v) => typeof v === "string" && v.trim() !== "";
-var HELP_BUBBLE_DEFAULT_COPY = Object.freeze({
-  launcherLabel: "Open help and support",
-  launcherLabelUnread: (count) => `Open help and support, ${count} unread`,
-  title: "Help",
-  intro: `Send us a message. ${SUPPORT} will answer you by email.`,
-  closeLabel: "Close help",
-  tabsLabel: "Help sections",
-  composerTab: "Messages",
-  messageLabel: "Your message",
-  youLabel: "You",
-  categoryLabel: "Ticket category",
-  placeholder: "What's on your mind?",
-  send: "Send",
-  sending: "Sending\u2026",
-  sendingStatus: "Sending your message\u2026",
-  sent: ({ ticket, email }) => [
-    "We got your message.",
-    filled(ticket) ? `Your ticket number is #${ticket.trim()}.` : null,
-    filled(email) ? `${SUPPORT} will answer you at ${email.trim()}.` : `${SUPPORT} will answer you by email.`
-  ].filter(Boolean).join(" "),
-  empty: "Type a message first.",
-  retry: "Try again",
-  unconfirmed: "We couldn't confirm your message was sent. Check your connection, then try again. It won't be sent twice.",
-  refused: "This message couldn't be sent. Shorten or change it, then try again.",
-  unavailable: "Support can't be reached right now. Your message is saved here; try again in a minute.",
-  screenshotAdd: "Add a screenshot (optional)",
-  screenshotRemove: "Remove screenshot",
-  screenshotAlt: "Screenshot to attach",
-  screenshotFileLabel: "Screenshot file",
-  screenshotUploading: "Uploading the screenshot\u2026",
-  screenshotFailed: "The screenshot didn't upload. Try again, or send your message without it.",
-  sendWithoutScreenshot: "Send without the screenshot",
-  screenshotWrongType: "The screenshot must be a PNG, JPEG or WebP image.",
-  screenshotEmpty: "The screenshot file is empty.",
-  screenshotTooLarge: "The screenshot must be 5 MB or smaller."
-});
-function resolveHelpBubbleCopy(overrides) {
-  if (!overrides || typeof overrides !== "object") return HELP_BUBBLE_DEFAULT_COPY;
-  const out = { ...HELP_BUBBLE_DEFAULT_COPY };
-  for (const key of Object.keys(HELP_BUBBLE_DEFAULT_COPY)) {
-    const value = overrides[key];
-    const fallback = HELP_BUBBLE_DEFAULT_COPY[key];
-    if (typeof fallback === "function" ? typeof value === "function" : filled(value)) out[key] = value;
-  }
-  return out;
-}
-function helpBubbleScreenshotProblem(contentType, sizeBytes, copy = HELP_BUBBLE_DEFAULT_COPY) {
-  if (typeof contentType !== "string" || !SCREENSHOT_TYPES.includes(contentType)) return copy.screenshotWrongType;
-  if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) return copy.screenshotEmpty;
-  if (sizeBytes > HELP_BUBBLE_SCREENSHOT_MAX_BYTES) return copy.screenshotTooLarge;
-  return null;
-}
-function helpBubbleFailure(result, copy) {
-  const unconfirmed = { message: copy.unconfirmed, clearIntent: false, screenshotFailed: false };
-  if (!result || typeof result !== "object" || result.ok !== false) return unconfirmed;
-  const { error, code } = result;
-  const byCode = code === HELP_BUBBLE_CODES.REFUSED ? copy.refused : code === HELP_BUBBLE_CODES.UNAVAILABLE ? copy.unavailable : copy.unconfirmed;
-  return {
-    message: filled(error) ? error.trim() : byCode,
-    clearIntent: code === HELP_BUBBLE_CODES.REQUEST_ID_REUSED,
-    screenshotFailed: code === HELP_BUBBLE_CODES.SCREENSHOT_REFUSED
-  };
-}
-var HELP_BUBBLE_CORNER_MARGIN = 16;
-var HELP_BUBBLE_CORNER_GAP = 12;
-var HELP_BUBBLE_LAUNCHER_SIZE = 56;
-var finitePositive = (n) => typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0;
-function helpBubbleCornerPlacement(input) {
-  const M = HELP_BUBBLE_CORNER_MARGIN;
-  const G = HELP_BUBBLE_CORNER_GAP;
-  const S = HELP_BUBBLE_LAUNCHER_SIZE;
-  const lift = M + finitePositive(input.bottomOffset);
-  const rest = {
-    bottom: `calc(env(safe-area-inset-bottom, 0px) + ${lift}px)`,
-    right: `max(${M}px, calc(env(safe-area-inset-right, 0px) + ${M}px))`
-  };
-  const o = input.occupant;
-  const fromBottom = finitePositive(o?.fromBottom);
-  const fromRight = finitePositive(o?.fromRight);
-  if (!o || fromBottom === 0) return { ...rest, stack: "rest" };
-  const vh = finitePositive(input.viewportHeight);
-  const vw = finitePositive(input.viewportWidth);
-  const above = fromBottom + G;
-  if (lift >= above) return { ...rest, stack: "rest" };
-  if (vh === 0 || above + S + M <= vh) return { bottom: `${above}px`, right: rest.right, stack: "above" };
-  const beside = fromRight + G;
-  if (fromRight > 0 && beside + S + M <= vw) return { bottom: rest.bottom, right: `${beside}px`, stack: "beside" };
-  return { bottom: `${Math.max(lift, vh - S - M)}px`, right: rest.right, stack: "overlap" };
-}
 
 // src/components/help-bubble/send-intent.ts
 var PREFIX = "rello-ui.help-bubble.send.";

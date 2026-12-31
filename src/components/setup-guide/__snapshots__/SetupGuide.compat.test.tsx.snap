@@ -7,9 +7,9 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 @keyframes setup-guide-pulse{0%,100%{box-shadow:0 0 0 0 var(--brand-primary-light, rgba(59, 89, 152, 0.15))}50%{box-shadow:0 0 0 8px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}}
 .sg-card{box-sizing:border-box;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);border:1px solid var(--card-border, #D1D5DB);border-radius:14px;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));font-size:14px;line-height:1.45;overflow:auto;text-align:left}
 .sg-card *,.sg-card *::before,.sg-card *::after{box-sizing:border-box}
-.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px))}
-.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px)}
-.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);max-height:70vh}
+.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px) - var(--setup-guide-bottom-bar, 0px))}
+.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(--setup-guide-bottom-bar, 0px));width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px - var(--setup-guide-bottom-bar, 0px))}
+.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(--setup-guide-bottom-bar, 0px));max-height:calc(70vh - var(--setup-guide-bottom-bar, 0px))}
 .sg-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 8px 16px;border-bottom:1px solid var(--neutral-100, #D1D5DB)}
 .sg-hd h2{margin:0;font-size:15px;font-weight:700;color:var(--foreground, #2D3339);outline:none}
 .sg-hd-actions{display:flex;gap:6px;flex-wrap:wrap}
@@ -24,6 +24,9 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 .sg-now p{margin:0 0 10px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-row{display:flex;gap:8px;flex-wrap:wrap}
 .sg-why{margin:8px 0 0 !important;font-size:13px}
+.sg-tip{background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:10px 12px;margin:0 0 8px}
+.sg-tip p,.sg-tip ol{margin:0;color:inherit}
+.sg-tip ol{padding-left:20px;list-style:decimal}
 .sg-need{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0;border:0;background:none;font:inherit;color:var(--brand-primary, #3B5998);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .sg-need:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px;border-radius:4px}
 .sg-unknown{margin:8px 0 0 !important;font-size:13px;font-weight:600;color:var(--foreground, #2D3339) !important}
@@ -45,7 +48,7 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 .sg-tag{margin-left:auto;flex:none;font-size:11px;font-weight:700}
 .sg-tag--req{color:var(--warning-text, #92400E)}
 .sg-tag--soft{font-weight:600;color:var(--tertiary-text, var(--neutral-500, #646F77))}
-.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(--setup-guide-bottom-bar, 0px));min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
 .sg-fade{position:fixed;inset:0;z-index:calc(var(--z-overlay, 40) - 1);background:var(--background, #FAFBFC);opacity:.6;pointer-events:none}
 .sg-ring{position:fixed;z-index:calc(var(--z-overlay, 40) + 1);border:3px solid var(--brand-primary, #3B5998);border-radius:12px;box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15));pointer-events:none}
 .sg-note{position:fixed;z-index:calc(var(--z-overlay, 40) + 2);box-sizing:border-box;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.45;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1));pointer-events:none;text-align:left}
@@ -68,9 +71,9 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 @keyframes setup-guide-pulse{0%,100%{box-shadow:0 0 0 0 var(--brand-primary-light, rgba(59, 89, 152, 0.15))}50%{box-shadow:0 0 0 8px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}}
 .sg-card{box-sizing:border-box;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);border:1px solid var(--card-border, #D1D5DB);border-radius:14px;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));font-size:14px;line-height:1.45;overflow:auto;text-align:left}
 .sg-card *,.sg-card *::before,.sg-card *::after{box-sizing:border-box}
-.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px))}
-.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px)}
-.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);max-height:70vh}
+.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px) - var(--setup-guide-bottom-bar, 0px))}
+.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(--setup-guide-bottom-bar, 0px));width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px - var(--setup-guide-bottom-bar, 0px))}
+.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(--setup-guide-bottom-bar, 0px));max-height:calc(70vh - var(--setup-guide-bottom-bar, 0px))}
 .sg-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 8px 16px;border-bottom:1px solid var(--neutral-100, #D1D5DB)}
 .sg-hd h2{margin:0;font-size:15px;font-weight:700;color:var(--foreground, #2D3339);outline:none}
 .sg-hd-actions{display:flex;gap:6px;flex-wrap:wrap}
@@ -85,6 +88,9 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 .sg-now p{margin:0 0 10px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-row{display:flex;gap:8px;flex-wrap:wrap}
 .sg-why{margin:8px 0 0 !important;font-size:13px}
+.sg-tip{background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:10px 12px;margin:0 0 8px}
+.sg-tip p,.sg-tip ol{margin:0;color:inherit}
+.sg-tip ol{padding-left:20px;list-style:decimal}
 .sg-need{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0;border:0;background:none;font:inherit;color:var(--brand-primary, #3B5998);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .sg-need:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px;border-radius:4px}
 .sg-unknown{margin:8px 0 0 !important;font-size:13px;font-weight:600;color:var(--foreground, #2D3339) !important}
@@ -106,7 +112,7 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 .sg-tag{margin-left:auto;flex:none;font-size:11px;font-weight:700}
 .sg-tag--req{color:var(--warning-text, #92400E)}
 .sg-tag--soft{font-weight:600;color:var(--tertiary-text, var(--neutral-500, #646F77))}
-.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(--setup-guide-bottom-bar, 0px));min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
 .sg-fade{position:fixed;inset:0;z-index:calc(var(--z-overlay, 40) - 1);background:var(--background, #FAFBFC);opacity:.6;pointer-events:none}
 .sg-ring{position:fixed;z-index:calc(var(--z-overlay, 40) + 1);border:3px solid var(--brand-primary, #3B5998);border-radius:12px;box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15));pointer-events:none}
 .sg-note{position:fixed;z-index:calc(var(--z-overlay, 40) + 2);box-sizing:border-box;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.45;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1));pointer-events:none;text-align:left}
@@ -129,9 +135,9 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 @keyframes setup-guide-pulse{0%,100%{box-shadow:0 0 0 0 var(--brand-primary-light, rgba(59, 89, 152, 0.15))}50%{box-shadow:0 0 0 8px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}}
 .sg-card{box-sizing:border-box;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);border:1px solid var(--card-border, #D1D5DB);border-radius:14px;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));font-size:14px;line-height:1.45;overflow:auto;text-align:left}
 .sg-card *,.sg-card *::before,.sg-card *::after{box-sizing:border-box}
-.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px))}
-.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px)}
-.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);max-height:70vh}
+.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px) - var(--setup-guide-bottom-bar, 0px))}
+.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(--setup-guide-bottom-bar, 0px));width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px - var(--setup-guide-bottom-bar, 0px))}
+.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(--setup-guide-bottom-bar, 0px));max-height:calc(70vh - var(--setup-guide-bottom-bar, 0px))}
 .sg-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 8px 16px;border-bottom:1px solid var(--neutral-100, #D1D5DB)}
 .sg-hd h2{margin:0;font-size:15px;font-weight:700;color:var(--foreground, #2D3339);outline:none}
 .sg-hd-actions{display:flex;gap:6px;flex-wrap:wrap}
@@ -146,6 +152,9 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 .sg-now p{margin:0 0 10px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-row{display:flex;gap:8px;flex-wrap:wrap}
 .sg-why{margin:8px 0 0 !important;font-size:13px}
+.sg-tip{background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:10px 12px;margin:0 0 8px}
+.sg-tip p,.sg-tip ol{margin:0;color:inherit}
+.sg-tip ol{padding-left:20px;list-style:decimal}
 .sg-need{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0;border:0;background:none;font:inherit;color:var(--brand-primary, #3B5998);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .sg-need:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px;border-radius:4px}
 .sg-unknown{margin:8px 0 0 !important;font-size:13px;font-weight:600;color:var(--foreground, #2D3339) !important}
@@ -167,7 +176,7 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 .sg-tag{margin-left:auto;flex:none;font-size:11px;font-weight:700}
 .sg-tag--req{color:var(--warning-text, #92400E)}
 .sg-tag--soft{font-weight:600;color:var(--tertiary-text, var(--neutral-500, #646F77))}
-.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(--setup-guide-bottom-bar, 0px));min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
 .sg-fade{position:fixed;inset:0;z-index:calc(var(--z-overlay, 40) - 1);background:var(--background, #FAFBFC);opacity:.6;pointer-events:none}
 .sg-ring{position:fixed;z-index:calc(var(--z-overlay, 40) + 1);border:3px solid var(--brand-primary, #3B5998);border-radius:12px;box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15));pointer-events:none}
 .sg-note{position:fixed;z-index:calc(var(--z-overlay, 40) + 2);box-sizing:border-box;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.45;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1));pointer-events:none;text-align:left}
@@ -190,9 +199,9 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 @keyframes setup-guide-pulse{0%,100%{box-shadow:0 0 0 0 var(--brand-primary-light, rgba(59, 89, 152, 0.15))}50%{box-shadow:0 0 0 8px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}}
 .sg-card{box-sizing:border-box;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);border:1px solid var(--card-border, #D1D5DB);border-radius:14px;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));font-size:14px;line-height:1.45;overflow:auto;text-align:left}
 .sg-card *,.sg-card *::before,.sg-card *::after{box-sizing:border-box}
-.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px))}
-.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px)}
-.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);max-height:70vh}
+.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px) - var(--setup-guide-bottom-bar, 0px))}
+.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(--setup-guide-bottom-bar, 0px));width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px - var(--setup-guide-bottom-bar, 0px))}
+.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(--setup-guide-bottom-bar, 0px));max-height:calc(70vh - var(--setup-guide-bottom-bar, 0px))}
 .sg-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 8px 16px;border-bottom:1px solid var(--neutral-100, #D1D5DB)}
 .sg-hd h2{margin:0;font-size:15px;font-weight:700;color:var(--foreground, #2D3339);outline:none}
 .sg-hd-actions{display:flex;gap:6px;flex-wrap:wrap}
@@ -207,6 +216,9 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 .sg-now p{margin:0 0 10px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-row{display:flex;gap:8px;flex-wrap:wrap}
 .sg-why{margin:8px 0 0 !important;font-size:13px}
+.sg-tip{background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:10px 12px;margin:0 0 8px}
+.sg-tip p,.sg-tip ol{margin:0;color:inherit}
+.sg-tip ol{padding-left:20px;list-style:decimal}
 .sg-need{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0;border:0;background:none;font:inherit;color:var(--brand-primary, #3B5998);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .sg-need:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px;border-radius:4px}
 .sg-unknown{margin:8px 0 0 !important;font-size:13px;font-weight:600;color:var(--foreground, #2D3339) !important}
@@ -228,7 +240,7 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 .sg-tag{margin-left:auto;flex:none;font-size:11px;font-weight:700}
 .sg-tag--req{color:var(--warning-text, #92400E)}
 .sg-tag--soft{font-weight:600;color:var(--tertiary-text, var(--neutral-500, #646F77))}
-.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(--setup-guide-bottom-bar, 0px));min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
 .sg-fade{position:fixed;inset:0;z-index:calc(var(--z-overlay, 40) - 1);background:var(--background, #FAFBFC);opacity:.6;pointer-events:none}
 .sg-ring{position:fixed;z-index:calc(var(--z-overlay, 40) + 1);border:3px solid var(--brand-primary, #3B5998);border-radius:12px;box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15));pointer-events:none}
 .sg-note{position:fixed;z-index:calc(var(--z-overlay, 40) + 2);box-sizing:border-box;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.45;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1));pointer-events:none;text-align:left}
@@ -251,9 +263,9 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 @keyframes setup-guide-pulse{0%,100%{box-shadow:0 0 0 0 var(--brand-primary-light, rgba(59, 89, 152, 0.15))}50%{box-shadow:0 0 0 8px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}}
 .sg-card{box-sizing:border-box;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);border:1px solid var(--card-border, #D1D5DB);border-radius:14px;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));font-size:14px;line-height:1.45;overflow:auto;text-align:left}
 .sg-card *,.sg-card *::before,.sg-card *::after{box-sizing:border-box}
-.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px))}
-.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px)}
-.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);max-height:70vh}
+.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px) - var(--setup-guide-bottom-bar, 0px))}
+.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(--setup-guide-bottom-bar, 0px));width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px - var(--setup-guide-bottom-bar, 0px))}
+.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(--setup-guide-bottom-bar, 0px));max-height:calc(70vh - var(--setup-guide-bottom-bar, 0px))}
 .sg-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 8px 16px;border-bottom:1px solid var(--neutral-100, #D1D5DB)}
 .sg-hd h2{margin:0;font-size:15px;font-weight:700;color:var(--foreground, #2D3339);outline:none}
 .sg-hd-actions{display:flex;gap:6px;flex-wrap:wrap}
@@ -268,6 +280,9 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 .sg-now p{margin:0 0 10px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-row{display:flex;gap:8px;flex-wrap:wrap}
 .sg-why{margin:8px 0 0 !important;font-size:13px}
+.sg-tip{background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:10px 12px;margin:0 0 8px}
+.sg-tip p,.sg-tip ol{margin:0;color:inherit}
+.sg-tip ol{padding-left:20px;list-style:decimal}
 .sg-need{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0;border:0;background:none;font:inherit;color:var(--brand-primary, #3B5998);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .sg-need:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px;border-radius:4px}
 .sg-unknown{margin:8px 0 0 !important;font-size:13px;font-weight:600;color:var(--foreground, #2D3339) !important}
@@ -289,7 +304,7 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 .sg-tag{margin-left:auto;flex:none;font-size:11px;font-weight:700}
 .sg-tag--req{color:var(--warning-text, #92400E)}
 .sg-tag--soft{font-weight:600;color:var(--tertiary-text, var(--neutral-500, #646F77))}
-.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(--setup-guide-bottom-bar, 0px));min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
 .sg-fade{position:fixed;inset:0;z-index:calc(var(--z-overlay, 40) - 1);background:var(--background, #FAFBFC);opacity:.6;pointer-events:none}
 .sg-ring{position:fixed;z-index:calc(var(--z-overlay, 40) + 1);border:3px solid var(--brand-primary, #3B5998);border-radius:12px;box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15));pointer-events:none}
 .sg-note{position:fixed;z-index:calc(var(--z-overlay, 40) + 2);box-sizing:border-box;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.45;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1));pointer-events:none;text-align:left}
@@ -312,9 +327,9 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 @keyframes setup-guide-pulse{0%,100%{box-shadow:0 0 0 0 var(--brand-primary-light, rgba(59, 89, 152, 0.15))}50%{box-shadow:0 0 0 8px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}}
 .sg-card{box-sizing:border-box;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);border:1px solid var(--card-border, #D1D5DB);border-radius:14px;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));font-size:14px;line-height:1.45;overflow:auto;text-align:left}
 .sg-card *,.sg-card *::before,.sg-card *::after{box-sizing:border-box}
-.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px))}
-.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px)}
-.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);max-height:70vh}
+.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px) - var(--setup-guide-bottom-bar, 0px))}
+.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(--setup-guide-bottom-bar, 0px));width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px - var(--setup-guide-bottom-bar, 0px))}
+.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(--setup-guide-bottom-bar, 0px));max-height:calc(70vh - var(--setup-guide-bottom-bar, 0px))}
 .sg-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 8px 16px;border-bottom:1px solid var(--neutral-100, #D1D5DB)}
 .sg-hd h2{margin:0;font-size:15px;font-weight:700;color:var(--foreground, #2D3339);outline:none}
 .sg-hd-actions{display:flex;gap:6px;flex-wrap:wrap}
@@ -329,6 +344,9 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 .sg-now p{margin:0 0 10px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-row{display:flex;gap:8px;flex-wrap:wrap}
 .sg-why{margin:8px 0 0 !important;font-size:13px}
+.sg-tip{background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:10px 12px;margin:0 0 8px}
+.sg-tip p,.sg-tip ol{margin:0;color:inherit}
+.sg-tip ol{padding-left:20px;list-style:decimal}
 .sg-need{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0;border:0;background:none;font:inherit;color:var(--brand-primary, #3B5998);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .sg-need:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px;border-radius:4px}
 .sg-unknown{margin:8px 0 0 !important;font-size:13px;font-weight:600;color:var(--foreground, #2D3339) !important}
@@ -350,7 +368,7 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 .sg-tag{margin-left:auto;flex:none;font-size:11px;font-weight:700}
 .sg-tag--req{color:var(--warning-text, #92400E)}
 .sg-tag--soft{font-weight:600;color:var(--tertiary-text, var(--neutral-500, #646F77))}
-.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(--setup-guide-bottom-bar, 0px));min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
 .sg-fade{position:fixed;inset:0;z-index:calc(var(--z-overlay, 40) - 1);background:var(--background, #FAFBFC);opacity:.6;pointer-events:none}
 .sg-ring{position:fixed;z-index:calc(var(--z-overlay, 40) + 1);border:3px solid var(--brand-primary, #3B5998);border-radius:12px;box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15));pointer-events:none}
 .sg-note{position:fixed;z-index:calc(var(--z-overlay, 40) + 2);box-sizing:border-box;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.45;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1));pointer-events:none;text-align:left}
@@ -373,9 +391,9 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 @keyframes setup-guide-pulse{0%,100%{box-shadow:0 0 0 0 var(--brand-primary-light, rgba(59, 89, 152, 0.15))}50%{box-shadow:0 0 0 8px var(--brand-primary-light, rgba(59, 89, 152, 0.15))}}
 .sg-card{box-sizing:border-box;background:var(--card-background, #FFFFFF);color:var(--foreground, #2D3339);border:1px solid var(--card-border, #D1D5DB);border-radius:14px;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1));font-size:14px;line-height:1.45;overflow:auto;text-align:left}
 .sg-card *,.sg-card *::before,.sg-card *::after{box-sizing:border-box}
-.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px))}
-.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px)}
-.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);max-height:70vh}
+.sg-card[data-layout="docked"]{position:relative;width:100%;max-height:calc(100vh - 2 * var(--setup-guide-dock-top, 16px) - var(--setup-guide-bottom-bar, 0px))}
+.sg-card[data-layout="floating"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(--setup-guide-bottom-bar, 0px));width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px - var(--setup-guide-bottom-bar, 0px))}
+.sg-card[data-layout="phone"]{position:fixed;z-index:calc(var(--z-modal, 50) - 1);left:max(12px, calc(env(safe-area-inset-left, 0px) + 12px));right:max(12px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(--setup-guide-bottom-bar, 0px));max-height:calc(70vh - var(--setup-guide-bottom-bar, 0px))}
 .sg-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 8px 16px;border-bottom:1px solid var(--neutral-100, #D1D5DB)}
 .sg-hd h2{margin:0;font-size:15px;font-weight:700;color:var(--foreground, #2D3339);outline:none}
 .sg-hd-actions{display:flex;gap:6px;flex-wrap:wrap}
@@ -390,6 +408,9 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 .sg-now p{margin:0 0 10px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-row{display:flex;gap:8px;flex-wrap:wrap}
 .sg-why{margin:8px 0 0 !important;font-size:13px}
+.sg-tip{background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:10px 12px;margin:0 0 8px}
+.sg-tip p,.sg-tip ol{margin:0;color:inherit}
+.sg-tip ol{padding-left:20px;list-style:decimal}
 .sg-need{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:0;border:0;background:none;font:inherit;color:var(--brand-primary, #3B5998);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .sg-need:focus-visible{outline:2px solid var(--brand-primary, #3B5998);outline-offset:2px;border-radius:4px}
 .sg-unknown{margin:8px 0 0 !important;font-size:13px;font-weight:600;color:var(--foreground, #2D3339) !important}
@@ -411,7 +432,7 @@ exports[`SetupGuide — a caller that passes none of the new props renders as be
 .sg-tag{margin-left:auto;flex:none;font-size:11px;font-weight:700}
 .sg-tag--req{color:var(--warning-text, #92400E)}
 .sg-tag--soft{font-weight:600;color:var(--tertiary-text, var(--neutral-500, #646F77))}
-.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px);min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
+.sg-pill{position:fixed;z-index:calc(var(--z-modal, 50) - 1);right:max(16px, calc(env(safe-area-inset-right, 0px) + 16px));bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + var(--setup-guide-bottom-bar, 0px));min-height:48px;max-width:calc(100vw - 32px);padding:0 18px;border:0;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1))}
 .sg-fade{position:fixed;inset:0;z-index:calc(var(--z-overlay, 40) - 1);background:var(--background, #FAFBFC);opacity:.6;pointer-events:none}
 .sg-ring{position:fixed;z-index:calc(var(--z-overlay, 40) + 1);border:3px solid var(--brand-primary, #3B5998);border-radius:12px;box-shadow:0 0 0 4px var(--brand-primary-light, rgba(59, 89, 152, 0.15));pointer-events:none}
 .sg-note{position:fixed;z-index:calc(var(--z-overlay, 40) + 2);box-sizing:border-box;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.45;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1));pointer-events:none;text-align:left}

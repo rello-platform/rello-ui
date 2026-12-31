@@ -19,6 +19,34 @@ guidance in `CLAUDE.md` § Publishing convention.
 - **Full screen:** a refusal that arrives once film and strip already fill the screen (the second of two quick presses) leaves "Exit full screen" in place.
 - **`StepScreenshotCopy` gains** `wholePicture`, `fullSize` and `pictureBox`, each with a default. They are optional, so a whole copy object from before still fits. `STEP_SCREENSHOT_DEFAULT_COPY` holds all of them and keeps the type it had in v3.1.0.
 
+## v3.2.0 — 2026-12-30
+
+**The Setup Guide covers less of the page, on a phone and a computer** (prompts 7152 and 7176, ruling 7093 O to AK). It avoids the overlaps it can see; it doesn't promise that nothing is ever covered.
+
+- **Bottom bar.** An app says how tall its bottom bar is with the new CSS variable `--setup-guide-bottom-bar`, and the corner button, the open card and the phone's confirm panel are lifted by that much. Unset it is `0px`, the look before. The open phone card's greatest height falls by the bar's height: a card at that height keeps its top, a shorter one moves up.
+- **The confirm panel, on a phone.** Its greatest height leaves out the bar, both margins and the safe areas, so a long one can be scrolled from its heading to its buttons.
+- **Room below, on a phone.** While the card is open the page gets as much room below as the card (and the help button above it) reaches, on `<SetupGuideLayout>`'s content, or on `<body>` without it. For content that scrolls with the page, the last field can then be scrolled into view. Within one step, one window size, one bar and one state of the step list the room only grows, so the end of the page doesn't slip back when the card gets shorter. It goes when the guide is minimized or closed.
+- **The help button, on a computer.** An open card, docked or floating, asks for the button to stand to its left, and it does if that fits. If not, the order is as before: at rest, above, or overlapping. Minimized, and on a phone, it prefers the place above.
+- **The blue note.** For a section on the screen it takes the first place inside the visible part of the page that is clear of the words, fields, buttons and pictures it finds. On a computer: its usual place, above, below, or a side with enough room. On a phone: above, below, or pinned to the top. With none, its words show in blue inside the guide's card.
+  - On a phone the place is chosen as if the card did not hold the words, so the choice doesn't change with the card's own height.
+  - A section out of sight: on a phone the words are in the card. On a computer a note that would lie on other words is hidden until the section is back.
+  - Not seen as something to avoid: drawings in SVG or CSS, background pictures and sticky backgrounds.
+- **Scrolling to a section.** With something in the strip above it, at most 72 px are asked for above the section, not the note's height, so more of it shows above a phone's card.
+- `HelpBubbleCornerOccupant` gains the optional `beside`. No export is removed or renamed.
+
+**What each app does:**
+
+- **Every app:** pin `#v3.2.0` (this also brings v3.1.0's caption strip to an app still on v3.0.1). The help button, the note and the phone's room need nothing else.
+- **An app with a fixed bottom bar** says how tall it is, without the safe area, under the media query that shows the bar. Rallyroo's bar is 56 px below 768 px:
+
+  ```css
+  @media (max-width: 767px) { :root { --setup-guide-bottom-bar: 56px; } }
+  ```
+
+  A page with a taller bar, or a bar of its own, sets the variable there too.
+- **An app with no bottom bar** (PathfinderPro): nothing.
+
+
 ## v3.1.0 — 2026-12-29
 
 **`VideoSlot` draws the captions in a strip under the film** (HELP PAGES 576), so the words never lie on what the film is showing. A dark strip with large text and two buttons, "Captions on" and "Full screen".
