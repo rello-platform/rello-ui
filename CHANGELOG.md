@@ -7,13 +7,17 @@ guidance in `CLAUDE.md` § Publishing convention.
 
 ## v3.2.0 — 2026-12-30
 
-**The Setup Guide never covers the page, on a phone or a computer** (prompt 7152, ruling 7093 O to Q).
+**The Setup Guide covers less of the page, on a phone and a computer** (prompts 7152 and 7176, ruling 7093 O to AK). It avoids the overlaps it can see; it doesn't promise that nothing is ever covered.
 
-- **Bottom bar.** The corner button, the open card and the phone's confirm panel sit above an app's bottom bar, by the new CSS variable `--setup-guide-bottom-bar`. Unset it is `0px`, the look before. On a phone the open card's top stays where it was: it gets shorter by the bar's height, so no more of the page is covered.
-- **Room below, on a phone.** While the card is open the page gets as much room below as the card (and the help button above it) covers, so the last field can be scrolled into view: on `<SetupGuideLayout>`'s content, or on `<body>` without it. It goes when the guide is made small or closed.
-- **The help button, on a computer.** It stands to the left of the open card, docked or floating, at its resting height. Before, it lay over the card's words. Made small, it sits above the button as before.
-- **The blue note covers no text.** It keeps its old place when nothing is under it. Otherwise it goes below, then right, then left of the section (never over the guide's card). With no clear side, as is usual on a phone, its words show in blue inside the guide's card.
-- **Scrolling to a section.** With text above it, only 72 px are kept free above the section, not the note's height, so more of it shows above a phone's card.
+- **Bottom bar.** An app says how tall its bottom bar is with the new CSS variable `--setup-guide-bottom-bar`, and the corner button, the open card and the phone's confirm panel are lifted by that much. Unset it is `0px`, the look before. The open phone card's greatest height falls by the bar's height: a card at that height keeps its top, a shorter one moves up.
+- **The confirm panel, on a phone.** Its greatest height leaves out the bar, both margins and the safe areas, so a long one can be scrolled from its heading to its buttons.
+- **Room below, on a phone.** While the card is open the page gets as much room below as the card (and the help button above it) reaches, on `<SetupGuideLayout>`'s content, or on `<body>` without it. For content that scrolls with the page, the last field can then be scrolled into view. Within one step, one window size, one bar and one state of the step list the room only grows, so the end of the page doesn't slip back when the card gets shorter. It goes when the guide is minimized or closed.
+- **The help button, on a computer.** An open card, docked or floating, asks for the button to stand to its left, and it does if that fits. If not, the order is as before: at rest, above, or overlapping. Minimized, and on a phone, it prefers the place above.
+- **The blue note.** For a section on the screen it takes the first place inside the visible part of the page that is clear of the words, fields, buttons and pictures it finds. On a computer: its usual place, above, below, or a side with enough room. On a phone: above, below, or pinned to the top. With none, its words show in blue inside the guide's card.
+  - On a phone the place is chosen as if the card did not hold the words, so the choice doesn't change with the card's own height.
+  - A section out of sight: on a phone the words are in the card. On a computer a note that would lie on other words is hidden until the section is back.
+  - Not seen as something to avoid: drawings in SVG or CSS, background pictures and sticky backgrounds.
+- **Scrolling to a section.** With something in the strip above it, at most 72 px are asked for above the section, not the note's height, so more of it shows above a phone's card.
 - `HelpBubbleCornerOccupant` gains the optional `beside`. No export is removed or renamed.
 
 **What each app does:**

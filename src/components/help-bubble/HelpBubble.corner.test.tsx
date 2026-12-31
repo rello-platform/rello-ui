@@ -7,9 +7,9 @@ import { SETUP_GUIDE_STATE_INITIAL, type SetupGuideState, type SetupGuideStep } 
 import { forgetSendIntentMemory } from "./send-intent";
 
 /*
- * The corner: the bubble and the Setup Guide (same package) share one offset. The bubble sits above the guide's
- * minimized pill or phone card (or beside one too tall to clear), never under it. An open card on a computer, docked
- * or floating, is passed on its left (7152).
+ * The corner: the bubble and the Setup Guide (same package) share one offset. The bubble prefers the place above the
+ * guide's minimized pill or phone card, and the place to the left of an open card on a computer, docked or floating
+ * (7152). Where that doesn't fit, the ordinary order applies: at rest, above, beside, and last of all overlapping.
  * jsdom has no layout: each guide element's box is stubbed by what it is.
  */
 

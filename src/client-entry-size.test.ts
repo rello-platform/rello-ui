@@ -14,9 +14,10 @@ import { readDist, sourcesOf } from "./test/built-entry";
  * If the ceiling refuses your change: first ask whether what you added belongs on every page. If it does, raise the
  * number in the same PR and say what it bought.
  *
- * v3.2.0 (93,000 → 94,000): 91,974 → 93,548 bytes. The Setup Guide, which is on every page of an app that mounts it,
- * now keeps off the page: it finds what the blue note would lie on and takes another side, holds the words itself when
- * there is none, gives a phone's page room below its card and stands the help button to its left.
+ * v3.2.0 (93,000 → 94,000): 91,974 → 93,996 bytes. The Setup Guide, which is on every page of an app that mounts it,
+ * now covers less of it: it looks for words and controls under the blue note and tries other places, holds the words
+ * itself when none is clear, gives a phone's page room below its card that doesn't slip away, and asks for the help
+ * button to stand to its left on a computer.
  */
 const CLIENT_GZIP_CEILING = 94_000; // 91,974 at v3.0.0
 

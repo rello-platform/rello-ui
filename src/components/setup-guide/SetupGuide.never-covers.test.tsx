@@ -1,5 +1,6 @@
 /**
- * 7152 (ruling 7093 O to Q): the guide never covers the page, on a phone or a computer. One group per change.
+ * 7152 (ruling 7093 O to Q): the guide keeps off the page where it can, on a phone and a computer. One group per
+ * change. How it stands still on a phone: SetupGuide.stands-still.test.tsx and note-place.test.ts.
  * jsdom has no layout: boxes are stubbed per element. The pictures in a real browser are the proof of the geometry.
  */
 import * as React from "react";

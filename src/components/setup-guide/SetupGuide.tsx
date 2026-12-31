@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
 import { measureCornerOccupant, reportCornerOccupant } from "../../lib/corner-stack";
 import { HELP_BUBBLE_CORNER_GAP, HELP_BUBBLE_LAUNCHER_SIZE } from "../../lib/help-bubble";
-import { noteHeightAt, pageTextBoxes, placeGuideNote, type GuideNotePlace } from "./note-place";
+import { cardTopWithout, noteHeightAt, pageTextBoxes, placeGuideNote, type GuideNotePlace } from "./note-place";
 import {
   nextSetupStep,
   parseSetupGuideState,
@@ -48,7 +48,8 @@ import {
  *     card shows `coach.find` as written, so an app writes it as what to do on arrival.
  *   - Find (opt-in, `wayThere="menu"`): pulses the deepest key of `findPath` present on the page, so the pulse
  *     follows the person's clicks.
- *   - Fill: outlines `[data-guide="<section>"]`, shows the coach note above it and fades the rest of the page.
+ *   - Fill: outlines `[data-guide="<section>"]`, shows the coach note near it, or its words in the card when no place
+ *     we try is clear (note-place.ts), and fades the rest of the page.
  *     Nothing is ever blocked: every overlay is `pointer-events: none` (R8).
  *   - Computer (> 640 px): docked in its own column when inside `<SetupGuideLayout>`; otherwise a floating card.
  *     Phone (≤ 640 px): a short card along the bottom (R6). Minimized: a corner button.
@@ -361,26 +362,10 @@ function round(n: number): number {
   return Math.round(n * 2) / 2;
 }
 
-function sameBox(a: Box | null, b: Box | null): boolean {
-  if (a === null || b === null) return a === b;
-  return round(a.top) === round(b.top) && round(a.left) === round(b.left) && round(a.width) === round(b.width) && round(a.height) === round(b.height);
-}
-
+/** The same to the nearest half pixel. */
 function sameView(a: TargetView, b: TargetView): boolean {
-  return (
-    a.phase === b.phase &&
-    a.hopKey === b.hopKey &&
-    a.dir === b.dir &&
-    round(a.bandTop) === round(b.bandTop) &&
-    round(a.bandBottom) === round(b.bandBottom) &&
-    a.vw === b.vw &&
-    a.vh === b.vh &&
-    sameBox(a.hop, b.hop) &&
-    sameBox(a.section, b.section) &&
-    sameBox(a.dock, b.dock) &&
-    a.room === b.room &&
-    JSON.stringify(a.note) === JSON.stringify(b.note)
-  );
+  const flat = (v: TargetView) => JSON.stringify(v, (_key, x: unknown) => (typeof x === "number" ? round(x) : x));
+  return flat(a) === flat(b);
 }
 
 function isOwnRecord(r: MutationRecord): boolean {
@@ -396,8 +381,11 @@ function isOwnRecord(r: MutationRecord): boolean {
  */
 const BOTTOM_BAR_VAR = "--setup-guide-bottom-bar";
 
-/** 7152: the room kept above a section when the note can't go there. */
+/** 7152: the most room asked for above a section when something lies in the strip where the note would go. */
 const TOP_BAR_SPACE = 72;
+
+/** The help button (same package). It moves with the guide's card, so on a phone it is not one of the page's own things. */
+const LAUNCHER = ".rhb-launcher";
 
 const CSS = `
 [${ACTIVE_ATTR}="find"]{outline:3px solid var(--brand-primary, #3B5998) !important;outline-offset:-3px !important;animation:setup-guide-pulse 1.6s ease-in-out infinite}
@@ -464,6 +452,10 @@ a.sg-step .sg-step-title{text-decoration:underline;text-underline-offset:2px}
 .sg-tags .sg-tag{margin-left:0}
 `;
 
+/** On a phone the confirm panel's height leaves out the bar, both margins and the safe areas, so its heading and its
+ * buttons can both be scrolled to (GH-7810). `dvh`: the window as it is now, with the browser's own bars. */
+const CONFIRM_OFF = `24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(${BOTTOM_BAR_VAR}, 0px)`;
+
 /** S-32 (2701): the confirm panel's sentence when the app passes no `reopenHint`. */
 const DEFAULT_REOPEN_HINT = "You can get back to it any time at Menu > Setup guide.";
 
@@ -489,7 +481,7 @@ const CSS_CLOSE_EARLY = `
 .sg-confirm ul{margin:0 0 12px;padding-left:20px;display:grid;gap:6px;color:var(--foreground, #2D3339)}
 .sg-confirm p{margin:0 0 16px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-confirm .sg-row{justify-content:flex-end}
-@media (max-width: 640px){.sg-confirm{top:auto;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(${BOTTOM_BAR_VAR}, 0px));transform:translateX(-50%)}.sg-confirm .sg-btn{flex:1 1 auto}}
+@media (max-width: 640px){.sg-confirm{top:auto;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(${BOTTOM_BAR_VAR}, 0px));transform:translateX(-50%);max-height:calc(100vh - ${CONFIRM_OFF});max-height:calc(100dvh - ${CONFIRM_OFF})}.sg-confirm .sg-btn{flex:1 1 auto}}
 `;
 
 /** S-32: the X drawn in the close buttons (hidden from assistive tech; the button carries the label). */
@@ -519,6 +511,7 @@ interface Latest {
   reduced: boolean;
   docked: boolean;
   menuHops: boolean;
+  listOpen: boolean;
   emit: (next: SetupGuideState) => void;
 }
 
@@ -567,6 +560,10 @@ function SetupGuide({
   const markedRef = React.useRef<{ el: HTMLElement; kind: "find" | "fill" } | null>(null);
   const scrolledForRef = React.useRef<string | null>(null);
   const frameRef = React.useRef<{ id: number; raf: boolean } | null>(null);
+  /** The most room the page has needed below it, under what it was measured for. */
+  const roomRef = React.useRef<Record<string, number>>({});
+  /** `<body>`'s own bottom padding, in px, while the guide adds to it. */
+  const bodyPadRef = React.useRef(0);
   const focusNextRef = React.useRef<FocusTarget | null>(null);
   const prevOpenRef = React.useRef(false);
   /** The last few elements focused outside the guide, oldest first (never the guide's own nodes). */
@@ -627,9 +624,9 @@ function SetupGuide({
     [onStateChange],
   );
 
-  const latestRef = React.useRef<Latest>({ list, st, current, showTargets, isPhone, reduced, docked, menuHops, emit });
+  const latestRef = React.useRef<Latest>({ list, st, current, showTargets, isPhone, reduced, docked, menuHops, listOpen, emit });
   useIsoLayoutEffect(() => {
-    latestRef.current = { list, st, current, showTargets, isPhone, reduced, docked, menuHops, emit };
+    latestRef.current = { list, st, current, showTargets, isPhone, reduced, docked, menuHops, listOpen, emit };
   });
 
   /* Mark the app element the guide points at (and un-mark the last one). */
@@ -722,38 +719,48 @@ function SetupGuide({
     syncMark(section ?? hop, section ? "fill" : "find");
     const target = section ?? hop;
     const card = cardRef.current;
-    const phoneCardTop = L.isPhone && card ? card.getBoundingClientRect().top : null;
-    const band = target ? visibleBand(target, phoneCardTop) : { top: 0, bottom: window.innerHeight || 0 };
     const vw = window.innerWidth || 0;
     const vh = window.innerHeight || 0;
+    // The cue is left out: it shows because of this very measure.
+    const phoneCardTop = L.isPhone && card ? cardTopWithout(card, ".sg-where") : null;
+    const band = target ? visibleBand(target, phoneCardTop) : { top: 0, bottom: vh };
+    // The help button sits above a phone's card and follows it a frame late. Read off the screen, it would be where the
+    // LAST choice put it, and the note would step aside for that, back and forth. So its place is worked out from the card.
+    const launcher = L.isPhone && document.querySelector(LAUNCHER) ? HELP_BUBBLE_CORNER_GAP + HELP_BUBBLE_LAUNCHER_SIZE : 0;
+    const skip = L.isPhone ? `[${OWN_ATTR}],${LAUNCHER}` : `[${OWN_ATTR}]`;
+    const cardBox = card?.getBoundingClientRect();
     let note: GuideNotePlace | null = null;
     if (section) {
       const s = boxOf(section);
-      const noteEl = noteRef.current;
       const width = L.isPhone ? Math.max(0, vw - 24) : Math.max(220, Math.min(440, s.width, vw - 16));
       const left = L.isPhone ? 12 : Math.max(8, Math.min(s.left, vw - width - 8));
-      const obstacles = pageTextBoxes(`[${OWN_ATTR}]`, { top: 0, left: 0, width: vw, height: vh });
+      const obstacles = pageTextBoxes(skip, { top: 0, left: 0, width: vw, height: vh });
       // On a computer the guide's card is beside the page: the note must not lie on it either.
-      const guideCard = card && !L.isPhone ? boxOf(card) : null;
+      const guideCard = L.isPhone ? undefined : cardBox;
       if (guideCard) obstacles.push(guideCard);
       note = placeGuideNote({
         ring: ringAround(s),
-        heightAt: (w) => noteHeightAt(noteEl, w),
+        heightAt: (w) => noteHeightAt(noteRef.current, w),
         left,
         width,
         bandTop: band.top,
-        bandBottom: band.bottom,
-        vw,
+        bandBottom: L.isPhone && card ? visibleBand(section, cardTopWithout(card, ".sg-tip,.sg-where") - launcher).bottom : band.bottom,
         vh,
         obstacles,
         rightEdge: guideCard && guideCard.left >= s.left + s.width ? guideCard.left : vw,
+        phone: L.isPhone,
       });
     }
     let room = 0;
-    if (L.isPhone && card && phoneCardTop !== null && card.getBoundingClientRect().height > 0) {
-      room = Math.max(0, Math.round(vh - phoneCardTop));
-      // The help button sits above the card: room for it too, or it would lie on the last field.
-      if (document.querySelector(".rhb-launcher")) room += HELP_BUBBLE_CORNER_GAP + HELP_BUBBLE_LAUNCHER_SIZE;
+    if (L.isPhone && cardBox?.height) {
+      // Room for the help button above the card too, or it would lie on the last field.
+      room = Math.round(vh - cardBox.top) + launcher;
+      // GD-10878: the card gets shorter when the words leave it. Room that followed it down would pull the end of the
+      // page back under the reader's finger. So it only grows, until the step, the window, the bar (all that is below
+      // the card) or the list changes.
+      const key = [L.current?.id, vw, vh, Math.round(vh - cardBox.bottom), L.listOpen].join();
+      room = Math.max(room, roomRef.current[key] ?? 0);
+      roomRef.current = { [key]: room };
     }
     const next: TargetView = {
       note,
@@ -782,11 +789,11 @@ function SetupGuide({
         const noteEl = noteRef.current;
         if (noteEl) {
           let space = (noteEl.offsetHeight || 140) + NOTE_GAP * 2;
-          // With words above the section no note can go there: keep only the room an app's top bar needs, so more
-          // of the section shows above the guide's card.
+          // Something already lies in the strip above the section, so the note won't go there: ask for no more than
+          // TOP_BAR_SPACE, about an app's top bar, so more of the section shows above the guide's card.
           const s = boxOf(el);
           const above = { top: s.top - space, left: s.left, width: s.width, height: space - NOTE_GAP };
-          if (pageTextBoxes(`[${OWN_ATTR}]`, above).length > 0) space = Math.min(space, TOP_BAR_SPACE);
+          if (pageTextBoxes(skip, above).length > 0) space = Math.min(space, TOP_BAR_SPACE);
           el.style.setProperty(NOTE_SPACE_VAR, px(space));
         }
         scrollToTarget(el, latestRef.current.isPhone ? "start" : "nearest");
@@ -873,24 +880,33 @@ function SetupGuide({
     return () => dockCtx.setWantsDock(false);
   }, [dockCtx]);
 
-  /* 7152: room below the page while the phone's card lies over it, so its last field can be scrolled above it. */
+  /*
+   * 7152: room below the page while the phone's card lies over it, so its last field can be scrolled above it. For
+   * content that scrolls with the page; a panel that scrolls by itself gets none.
+   */
   const room = mounted && isPhone && !minimized && !hidden && list.length > 0 ? view.room : 0;
   const setLayoutRoom = dockCtx?.setRoom;
+  const hasRoom = room > 0;
+  // The body's own padding is read once per opening (and window width), not on every change of the room: to read it ours
+  // has to come off, and the browser would cut the scroll back to the shorter page in that moment.
   useIsoLayoutEffect(() => {
-    if (room <= 0) return undefined;
-    if (setLayoutRoom) {
-      setLayoutRoom(room);
-      return () => setLayoutRoom(0);
+    if (!hasRoom) {
+      roomRef.current = {}; // minimized or closed: measured anew next time
+      return undefined;
     }
-    if (typeof document === "undefined") return undefined;
+    if (setLayoutRoom) return () => setLayoutRoom(0);
     const body = document.body;
     const before = body.style.paddingBottom;
-    const own = parseFloat(window.getComputedStyle(body).paddingBottom) || 0;
-    body.style.paddingBottom = px(own + room);
+    bodyPadRef.current = parseFloat(window.getComputedStyle(body).paddingBottom) || 0;
     return () => {
       body.style.paddingBottom = before;
     };
-  }, [room, setLayoutRoom]);
+  }, [hasRoom, setLayoutRoom, view.vw]);
+  useIsoLayoutEffect(() => {
+    if (!hasRoom) return;
+    if (setLayoutRoom) setLayoutRoom(room);
+    else document.body.style.paddingBottom = px(bodyPadRef.current + room);
+  }, [hasRoom, room, setLayoutRoom, view.vw]);
 
   /* D-25: remember what was focused outside the guide, so a reopened guide can give focus back to its opener. */
   React.useEffect(() => {
@@ -1211,13 +1227,14 @@ function SetupGuide({
   };
 
   /*
-   * v2.58.0 (PFP GATEWAY 1688): the help bubble (same package) sits above whatever the guide shows in the bottom-right
-   * corner: the corner button when minimized, or the card when it floats (computer) or runs along the bottom (phone).
-   * Docked in its column, the corner is free. One shared offset (lib/corner-stack); nothing is drawn for it.
+   * v2.58.0 (PFP GATEWAY 1688): the help bubble (same package) makes room for whatever the guide shows in the
+   * bottom-right corner. It prefers the place above the corner button and the phone's card, and the place to the left
+   * of a computer's open card. Where that doesn't fit, the ordinary order applies (`helpBubbleCornerPlacement`). One
+   * shared offset (lib/corner-stack); nothing is drawn for it.
    */
   const cornerId = React.useId();
   const cornerShown = mounted && list.length > 0 && !hidden;
-  /* 7152: an open card on a computer (docked or floating) is passed on its left, so no word of it is covered. */
+  /* 7152: an open card on a computer (docked or floating) asks for the place to its left; used where it fits. */
   const cornerBeside = !minimized && !isPhone;
   useIsoLayoutEffect(() => {
     if (!cornerShown || typeof window === "undefined") {
@@ -1301,6 +1318,17 @@ function SetupGuide({
   const layout: "docked" | "phone" | "floating" = isPhone ? "phone" : docked ? "docked" : "floating";
   const showList = !isPhone || listOpen || reopened;
 
+  /* The step's words, for the note on the page or for the card. */
+  const coach = current?.coach;
+  const tip = coach?.tip ? <p>{coach.tip}</p> : null;
+  const todo = Array.isArray(coach?.todo) && coach.todo.length > 0 ? (
+    <ol>
+      {coach.todo.map((t, i) => (
+        <li key={i}>{t}</li>
+      ))}
+    </ol>
+  ) : null;
+
   let now: React.ReactNode;
   if (!st.started) {
     now = (
@@ -1339,16 +1367,10 @@ function SetupGuide({
           Step {stepIndex + 1} of {total} · {current.required ? "Required" : "Optional"}
         </p>
         <h3>{current.title}</h3>
-        {atFill && view.note?.where === "card" && (current.coach?.tip || (current.coach?.todo?.length ?? 0) > 0) ? (
+        {atFill && view.note?.where === "card" && (tip || todo) ? (
           <div className="sg-tip" data-setup-guide-tip="">
-            {current.coach?.tip ? <p>{current.coach.tip}</p> : null}
-            {Array.isArray(current.coach?.todo) && current.coach.todo.length > 0 ? (
-              <ol>
-                {current.coach.todo.map((t, i) => (
-                  <li key={i}>{t}</li>
-                ))}
-              </ol>
-            ) : null}
+            {tip}
+            {todo}
           </div>
         ) : null}
         <p>{how}</p>
@@ -1562,27 +1584,20 @@ function SetupGuide({
         <WayThereRing key="ring" mark="setup-guide" ring={ring} />,
       );
       const note = view.note;
-      const todo = Array.isArray(current.coach?.todo) ? current.coach.todo : [];
       if (note) overlays.push(
         <WayThereNote
           key="note"
           ref={noteRef}
           label={`Setup guide: ${current.title}`}
-          arrow={note.where === "page" ? note.arrow : "none"}
+          arrow={note.arrow}
           top={note.top}
           left={note.left}
           width={note.width}
           veiled={note.where !== "page"}
         >
           <b>{current.title}</b>
-          {current.coach?.tip ? <p>{current.coach.tip}</p> : null}
-          {todo.length > 0 ? (
-            <ol>
-              {todo.map((t, i) => (
-                <li key={i}>{t}</li>
-              ))}
-            </ol>
-          ) : null}
+          {tip}
+          {todo}
         </WayThereNote>,
       );
     }

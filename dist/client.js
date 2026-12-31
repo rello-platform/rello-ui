@@ -10138,16 +10138,10 @@ var NOT_TEXT = "script, style, noscript, template, option";
 var overlaps = (a, b) => a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
 function pageTextBoxes(skip, region) {
   const boxes = [];
-  if (typeof document === "undefined" || !document.body) return boxes;
-  const shown = /* @__PURE__ */ new Map();
-  const visible = (el) => {
-    let v = shown.get(el);
-    if (v === void 0) shown.set(el, v = isShown(el, "[SetupGuide]"));
-    return v;
-  };
+  const visible = (el) => isShown(el, "[SetupGuide]");
+  const counts = (r) => r.width > 1 && r.height > 1 && overlaps(r, region);
   const add = (r) => {
-    const box = { top: r.top, left: r.left, width: r.width, height: r.height };
-    if (box.width > 1 && box.height > 1 && overlaps(box, region)) boxes.push(box);
+    if (counts(r)) boxes.push(r);
   };
   try {
     for (const el of Array.from(document.body.querySelectorAll(CONTROLS))) {
@@ -10163,8 +10157,14 @@ function pageTextBoxes(skip, region) {
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const parent = node.parentElement;
       if (!parent || !node.textContent?.trim() || parent.closest(skip) || parent.closest(NOT_TEXT)) continue;
-      const around = parent.getBoundingClientRect();
-      if (around.width <= 1 || around.height <= 1 || !overlaps(around, region) || !visible(parent)) continue;
+      let holder = parent;
+      let around = parent.getBoundingClientRect();
+      while (!around.width && !around.height && holder.parentElement && window.getComputedStyle(holder).display === "contents") {
+        holder = holder.parentElement;
+        around = holder.getBoundingClientRect();
+      }
+      if (!counts(around) || !visible(holder)) continue;
+      if (holder !== parent && window.getComputedStyle(parent).visibility !== "visible") continue;
       if (typeof range.getClientRects === "function") {
         range.selectNodeContents(node);
         for (const r of Array.from(range.getClientRects())) add(r);
@@ -10185,31 +10185,39 @@ function noteHeightAt(note, width) {
   note.style.width = before;
   return height || 140;
 }
+var IN_CARD_GAP = 7;
+function cardTopWithout(card, selector) {
+  const r = card.getBoundingClientRect();
+  let natural = r.height + card.scrollHeight - card.clientHeight;
+  for (const el of Array.from(card.querySelectorAll(selector))) natural -= el.getBoundingClientRect().height + IN_CARD_GAP;
+  return r.bottom - Math.min(r.height, natural);
+}
 function placeGuideNote(input) {
-  const { ring, heightAt, left, width, bandTop, bandBottom, vw, vh, obstacles } = input;
+  const { ring, heightAt, left, width, bandTop, bandBottom, vh, obstacles, rightEdge, phone } = input;
   const h = heightAt(width);
   const usual = placeNote(ring, h, bandTop, bandBottom);
   const clear = (box) => !obstacles.some((o) => overlaps(box, o));
   const inBand = (box) => box.top >= bandTop + EDGE && box.top + box.height <= bandBottom - EDGE;
-  if (ring.top >= vh || ring.top + ring.height <= 0) {
-    const box = { top: usual.top, left, width, height: h };
-    return clear(box) ? { where: "page", top: usual.top, left, width, arrow: usual.arrow } : { where: "off", top: usual.top, left, width };
+  const at = { top: usual.top, left, width, arrow: "none" };
+  const ringEnd = ring.top + ring.height;
+  if (!phone && (ring.top >= vh || ringEnd <= 0)) {
+    return clear({ ...at, height: h }) ? { where: "page", ...at, arrow: usual.arrow } : { where: "off", ...at };
   }
-  const candidates = [];
-  const add = (top, at, w, arrow, height = heightAt(w)) => candidates.push({ box: { top, left: at, width: w, height }, arrow });
-  add(usual.top, left, width, usual.arrow, h);
-  add(ring.top - NOTE_GAP - h, left, width, "down", h);
-  add(ring.top + ring.height + NOTE_GAP, left, width, "up", h);
-  const sideTop = (w) => Math.max(bandTop + EDGE, Math.min(ring.top, bandBottom - EDGE - heightAt(w)));
+  const inset = RING_PAD + 1;
+  if (phone && (ring.top + inset >= bandBottom || ringEnd - inset <= bandTop)) return { where: "card", ...at };
+  const tryAt = (top, atLeft, w, arrow, height = h) => {
+    const box = { top, left: atLeft, width: w, height };
+    return inBand(box) && clear(box) && { where: "page", top, left: atLeft, width: w, arrow };
+  };
+  const beside = (w, atLeft) => {
+    if (w < SIDE_MIN_WIDTH) return false;
+    const height = heightAt(w);
+    return tryAt(Math.max(bandTop + EDGE, Math.min(ring.top, bandBottom - EDGE - height)), atLeft, w, "none", height);
+  };
   const rightAt = ring.left + ring.width + NOTE_GAP;
-  const rightWidth = Math.min(SIDE_MAX_WIDTH, (input.rightEdge ?? vw) - rightAt - EDGE);
-  if (rightWidth >= SIDE_MIN_WIDTH) add(sideTop(rightWidth), rightAt, rightWidth, "none");
   const leftWidth = Math.min(SIDE_MAX_WIDTH, ring.left - NOTE_GAP - EDGE);
-  if (leftWidth >= SIDE_MIN_WIDTH) add(sideTop(leftWidth), ring.left - NOTE_GAP - leftWidth, leftWidth, "none");
-  for (const { box, arrow } of candidates) {
-    if (inBand(box) && clear(box)) return { where: "page", top: box.top, left: box.left, width: box.width, arrow };
-  }
-  return { where: "card", top: usual.top, left, width };
+  const pinned = bandTop + EDGE;
+  return !phone && tryAt(usual.top, left, width, usual.arrow) || tryAt(ring.top - NOTE_GAP - h, left, width, "down") || tryAt(ringEnd + NOTE_GAP, left, width, "up") || (phone ? ring.top >= bandTop && tryAt(pinned, left, width, pinned + h + NOTE_GAP <= ring.top ? "down" : "none") : beside(Math.min(SIDE_MAX_WIDTH, rightEdge - rightAt - EDGE), rightAt) || beside(leftWidth, ring.left - NOTE_GAP - leftWidth)) || { where: "card", ...at };
 }
 
 // src/lib/setup-guide.ts
@@ -10392,12 +10400,9 @@ function placeLabel(hop, vw) {
 function round(n) {
   return Math.round(n * 2) / 2;
 }
-function sameBox(a, b) {
-  if (a === null || b === null) return a === b;
-  return round(a.top) === round(b.top) && round(a.left) === round(b.left) && round(a.width) === round(b.width) && round(a.height) === round(b.height);
-}
 function sameView(a, b) {
-  return a.phase === b.phase && a.hopKey === b.hopKey && a.dir === b.dir && round(a.bandTop) === round(b.bandTop) && round(a.bandBottom) === round(b.bandBottom) && a.vw === b.vw && a.vh === b.vh && sameBox(a.hop, b.hop) && sameBox(a.section, b.section) && sameBox(a.dock, b.dock) && a.room === b.room && JSON.stringify(a.note) === JSON.stringify(b.note);
+  const flat = (v) => JSON.stringify(v, (_key, x) => typeof x === "number" ? round(x) : x);
+  return flat(a) === flat(b);
 }
 function isOwnRecord(r) {
   const node = r.target instanceof Element ? r.target : r.target.parentElement;
@@ -10405,6 +10410,7 @@ function isOwnRecord(r) {
 }
 var BOTTOM_BAR_VAR = "--setup-guide-bottom-bar";
 var TOP_BAR_SPACE = 72;
+var LAUNCHER = ".rhb-launcher";
 var CSS = `
 [${ACTIVE_ATTR}="find"]{outline:3px solid var(--brand-primary, #3B5998) !important;outline-offset:-3px !important;animation:setup-guide-pulse 1.6s ease-in-out infinite}
 [${ACTIVE_ATTR}="fill"]{scroll-margin-top:var(${NOTE_SPACE_VAR}, 160px)}
@@ -10464,6 +10470,7 @@ a.sg-step .sg-step-title{text-decoration:underline;text-underline-offset:2px}
 .sg-tags{margin-left:auto;flex:none;display:inline-flex;gap:8px;align-items:center}
 .sg-tags .sg-tag{margin-left:0}
 `;
+var CONFIRM_OFF = `24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(${BOTTOM_BAR_VAR}, 0px)`;
 var DEFAULT_REOPEN_HINT = "You can get back to it any time at Menu > Setup guide.";
 var CSS_CLOSE_EARLY = `
 .sg-x{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;min-width:44px;min-height:44px;margin:0;padding:0;border:1px solid transparent;border-radius:8px;background:none;color:var(--secondary-text, var(--neutral-600, #525B62));font:inherit;cursor:pointer}
@@ -10483,7 +10490,7 @@ var CSS_CLOSE_EARLY = `
 .sg-confirm ul{margin:0 0 12px;padding-left:20px;display:grid;gap:6px;color:var(--foreground, #2D3339)}
 .sg-confirm p{margin:0 0 16px;color:var(--secondary-text, var(--neutral-600, #525B62))}
 .sg-confirm .sg-row{justify-content:flex-end}
-@media (max-width: 640px){.sg-confirm{top:auto;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(${BOTTOM_BAR_VAR}, 0px));transform:translateX(-50%)}.sg-confirm .sg-btn{flex:1 1 auto}}
+@media (max-width: 640px){.sg-confirm{top:auto;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(${BOTTOM_BAR_VAR}, 0px));transform:translateX(-50%);max-height:calc(100vh - ${CONFIRM_OFF});max-height:calc(100dvh - ${CONFIRM_OFF})}.sg-confirm .sg-btn{flex:1 1 auto}}
 `;
 function CloseIcon() {
   return /* @__PURE__ */ jsx83("svg", { width: "16", height: "16", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ jsx83("path", { d: "M4 4l8 8M12 4l-8 8", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round" }) });
@@ -10529,6 +10536,8 @@ function SetupGuide({
   const markedRef = React46.useRef(null);
   const scrolledForRef = React46.useRef(null);
   const frameRef = React46.useRef(null);
+  const roomRef = React46.useRef({});
+  const bodyPadRef = React46.useRef(0);
   const focusNextRef = React46.useRef(null);
   const prevOpenRef = React46.useRef(false);
   const focusHistoryRef = React46.useRef([]);
@@ -10568,9 +10577,9 @@ function SetupGuide({
     },
     [onStateChange]
   );
-  const latestRef = React46.useRef({ list, st, current, showTargets, isPhone, reduced, docked, menuHops, emit });
+  const latestRef = React46.useRef({ list, st, current, showTargets, isPhone, reduced, docked, menuHops, listOpen, emit });
   useIsoLayoutEffect(() => {
-    latestRef.current = { list, st, current, showTargets, isPhone, reduced, docked, menuHops, emit };
+    latestRef.current = { list, st, current, showTargets, isPhone, reduced, docked, menuHops, listOpen, emit };
   });
   const syncMark = React46.useCallback((el, kind) => {
     const prev = markedRef.current;
@@ -10655,36 +10664,40 @@ function SetupGuide({
     syncMark(section ?? hop, section ? "fill" : "find");
     const target = section ?? hop;
     const card2 = cardRef.current;
-    const phoneCardTop = L.isPhone && card2 ? card2.getBoundingClientRect().top : null;
-    const band = target ? visibleBand(target, phoneCardTop) : { top: 0, bottom: window.innerHeight || 0 };
     const vw = window.innerWidth || 0;
     const vh = window.innerHeight || 0;
+    const phoneCardTop = L.isPhone && card2 ? cardTopWithout(card2, ".sg-where") : null;
+    const band = target ? visibleBand(target, phoneCardTop) : { top: 0, bottom: vh };
+    const launcher = L.isPhone && document.querySelector(LAUNCHER) ? HELP_BUBBLE_CORNER_GAP + HELP_BUBBLE_LAUNCHER_SIZE : 0;
+    const skip = L.isPhone ? `[${OWN_ATTR}],${LAUNCHER}` : `[${OWN_ATTR}]`;
+    const cardBox = card2?.getBoundingClientRect();
     let note = null;
     if (section) {
       const s = boxOf(section);
-      const noteEl = noteRef.current;
       const width = L.isPhone ? Math.max(0, vw - 24) : Math.max(220, Math.min(440, s.width, vw - 16));
       const left = L.isPhone ? 12 : Math.max(8, Math.min(s.left, vw - width - 8));
-      const obstacles = pageTextBoxes(`[${OWN_ATTR}]`, { top: 0, left: 0, width: vw, height: vh });
-      const guideCard = card2 && !L.isPhone ? boxOf(card2) : null;
+      const obstacles = pageTextBoxes(skip, { top: 0, left: 0, width: vw, height: vh });
+      const guideCard = L.isPhone ? void 0 : cardBox;
       if (guideCard) obstacles.push(guideCard);
       note = placeGuideNote({
         ring: ringAround(s),
-        heightAt: (w) => noteHeightAt(noteEl, w),
+        heightAt: (w) => noteHeightAt(noteRef.current, w),
         left,
         width,
         bandTop: band.top,
-        bandBottom: band.bottom,
-        vw,
+        bandBottom: L.isPhone && card2 ? visibleBand(section, cardTopWithout(card2, ".sg-tip,.sg-where") - launcher).bottom : band.bottom,
         vh,
         obstacles,
-        rightEdge: guideCard && guideCard.left >= s.left + s.width ? guideCard.left : vw
+        rightEdge: guideCard && guideCard.left >= s.left + s.width ? guideCard.left : vw,
+        phone: L.isPhone
       });
     }
     let room2 = 0;
-    if (L.isPhone && card2 && phoneCardTop !== null && card2.getBoundingClientRect().height > 0) {
-      room2 = Math.max(0, Math.round(vh - phoneCardTop));
-      if (document.querySelector(".rhb-launcher")) room2 += HELP_BUBBLE_CORNER_GAP + HELP_BUBBLE_LAUNCHER_SIZE;
+    if (L.isPhone && cardBox?.height) {
+      room2 = Math.round(vh - cardBox.top) + launcher;
+      const key = [L.current?.id, vw, vh, Math.round(vh - cardBox.bottom), L.listOpen].join();
+      room2 = Math.max(room2, roomRef.current[key] ?? 0);
+      roomRef.current = { [key]: room2 };
     }
     const next = {
       note,
@@ -10713,7 +10726,7 @@ function SetupGuide({
           let space = (noteEl.offsetHeight || 140) + NOTE_GAP * 2;
           const s = boxOf(el);
           const above = { top: s.top - space, left: s.left, width: s.width, height: space - NOTE_GAP };
-          if (pageTextBoxes(`[${OWN_ATTR}]`, above).length > 0) space = Math.min(space, TOP_BAR_SPACE);
+          if (pageTextBoxes(skip, above).length > 0) space = Math.min(space, TOP_BAR_SPACE);
           el.style.setProperty(NOTE_SPACE_VAR, px(space));
         }
         scrollToTarget(el, latestRef.current.isPhone ? "start" : "nearest");
@@ -10792,21 +10805,25 @@ function SetupGuide({
   }, [dockCtx]);
   const room = mounted && isPhone && !minimized && !hidden && list.length > 0 ? view.room : 0;
   const setLayoutRoom = dockCtx?.setRoom;
+  const hasRoom = room > 0;
   useIsoLayoutEffect(() => {
-    if (room <= 0) return void 0;
-    if (setLayoutRoom) {
-      setLayoutRoom(room);
-      return () => setLayoutRoom(0);
+    if (!hasRoom) {
+      roomRef.current = {};
+      return void 0;
     }
-    if (typeof document === "undefined") return void 0;
+    if (setLayoutRoom) return () => setLayoutRoom(0);
     const body = document.body;
     const before = body.style.paddingBottom;
-    const own = parseFloat(window.getComputedStyle(body).paddingBottom) || 0;
-    body.style.paddingBottom = px(own + room);
+    bodyPadRef.current = parseFloat(window.getComputedStyle(body).paddingBottom) || 0;
     return () => {
       body.style.paddingBottom = before;
     };
-  }, [room, setLayoutRoom]);
+  }, [hasRoom, setLayoutRoom, view.vw]);
+  useIsoLayoutEffect(() => {
+    if (!hasRoom) return;
+    if (setLayoutRoom) setLayoutRoom(room);
+    else document.body.style.paddingBottom = px(bodyPadRef.current + room);
+  }, [hasRoom, room, setLayoutRoom, view.vw]);
   React46.useEffect(() => {
     if (typeof document === "undefined") return void 0;
     const onFocusIn = (e) => {
@@ -11120,6 +11137,9 @@ function SetupGuide({
   const announcement = hidden ? closed ? "Setup guide closed." : "" : reopened ? `Setup guide opened. ${progressText}. ${stepAnnouncement}`.trim() : stepAnnouncement;
   const layout = isPhone ? "phone" : docked ? "docked" : "floating";
   const showList = !isPhone || listOpen || reopened;
+  const coach = current?.coach;
+  const tip = coach?.tip ? /* @__PURE__ */ jsx83("p", { children: coach.tip }) : null;
+  const todo = Array.isArray(coach?.todo) && coach.todo.length > 0 ? /* @__PURE__ */ jsx83("ol", { children: coach.todo.map((t, i) => /* @__PURE__ */ jsx83("li", { children: t }, i)) }) : null;
   let now;
   if (!st.started) {
     now = /* @__PURE__ */ jsxs63("div", { className: "sg-now", children: [
@@ -11150,9 +11170,9 @@ function SetupGuide({
         current.required ? "Required" : "Optional"
       ] }),
       /* @__PURE__ */ jsx83("h3", { children: current.title }),
-      atFill && view.note?.where === "card" && (current.coach?.tip || (current.coach?.todo?.length ?? 0) > 0) ? /* @__PURE__ */ jsxs63("div", { className: "sg-tip", "data-setup-guide-tip": "", children: [
-        current.coach?.tip ? /* @__PURE__ */ jsx83("p", { children: current.coach.tip }) : null,
-        Array.isArray(current.coach?.todo) && current.coach.todo.length > 0 ? /* @__PURE__ */ jsx83("ol", { children: current.coach.todo.map((t, i) => /* @__PURE__ */ jsx83("li", { children: t }, i)) }) : null
+      atFill && view.note?.where === "card" && (tip || todo) ? /* @__PURE__ */ jsxs63("div", { className: "sg-tip", "data-setup-guide-tip": "", children: [
+        tip,
+        todo
       ] }) : null,
       /* @__PURE__ */ jsx83("p", { children: how }),
       /* @__PURE__ */ jsxs63("div", { className: "sg-row", children: [
@@ -11316,22 +11336,21 @@ function SetupGuide({
         /* @__PURE__ */ jsx83(WayThereRing, { mark: "setup-guide", ring }, "ring")
       );
       const note = view.note;
-      const todo = Array.isArray(current.coach?.todo) ? current.coach.todo : [];
       if (note) overlays.push(
         /* @__PURE__ */ jsxs63(
           WayThereNote,
           {
             ref: noteRef,
             label: `Setup guide: ${current.title}`,
-            arrow: note.where === "page" ? note.arrow : "none",
+            arrow: note.arrow,
             top: note.top,
             left: note.left,
             width: note.width,
             veiled: note.where !== "page",
             children: [
               /* @__PURE__ */ jsx83("b", { children: current.title }),
-              current.coach?.tip ? /* @__PURE__ */ jsx83("p", { children: current.coach.tip }) : null,
-              todo.length > 0 ? /* @__PURE__ */ jsx83("ol", { children: todo.map((t, i) => /* @__PURE__ */ jsx83("li", { children: t }, i)) }) : null
+              tip,
+              todo
             ]
           },
           "note"

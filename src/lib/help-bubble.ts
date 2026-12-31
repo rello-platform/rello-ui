@@ -290,8 +290,10 @@ export const HELP_BUBBLE_LAUNCHER_SIZE = 56;
 const finitePositive = (n: unknown): number => (typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0);
 
 /**
- * Where the launcher goes: above whatever is in the corner (12 px clear), beside it when it is too tall to clear,
- * and only if neither fits, as high as the screen allows (`overlap`). Bad numbers count as nothing there.
+ * Where the launcher goes. An occupant that asks for it (`beside`: the guide's open card on a computer) is passed on
+ * its left if that fits. Otherwise: at rest when the corner is clear, above whatever is in it (12 px clear), beside it
+ * when it is too tall to clear, and only if neither fits, as high as the screen allows (`overlap`). Bad numbers count
+ * as nothing there.
  */
 export function helpBubbleCornerPlacement(input: HelpBubbleCornerInput): HelpBubbleCornerPlacement {
   const M = HELP_BUBBLE_CORNER_MARGIN;

@@ -1,9 +1,10 @@
 /**
  * The bottom-right corner, shared by the package's floating widgets (v2.58.0, PFP GATEWAY 1688).
  *
- * The Setup Guide reports the box of whatever it shows in the corner (its pill, its floating card, its phone card);
- * the help bubble reads the tallest report and sits above it (`helpBubbleCornerPlacement`). One offset, owned by the
- * package that owns both widgets, so neither app has to coordinate them.
+ * The Setup Guide reports the box of whatever it shows in the corner (its pill, its open card); the help bubble reads
+ * the tallest report and keeps clear of it where it can: to the left of a computer's open card, above the pill and the
+ * phone's card (`helpBubbleCornerPlacement`). One offset, owned by the package that owns both widgets, so neither app
+ * has to coordinate them.
  *
  * Internal: exported from neither entry. Module state, no DOM, no React: safe to import anywhere, but only the client
  * bundle carries it (both widgets are client components, built into the one `dist/client.js`).
