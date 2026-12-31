@@ -845,7 +845,13 @@ function readHelpVideoPhone(value) {
   const { src, poster, width, height } = value ?? {};
   const whole = (v) => {
     const href = safeHelpHref(v);
-    return href !== null && /^https?:\/\/[^/]/i.test(href) ? href : null;
+    if (href === null || !/^https?:\/\/[^/]/i.test(href)) return null;
+    try {
+      new URL(href);
+      return href;
+    } catch {
+      return null;
+    }
   };
   const size = (v) => typeof v === "number" && Number.isFinite(v) && v > 0;
   const film = whole(src);

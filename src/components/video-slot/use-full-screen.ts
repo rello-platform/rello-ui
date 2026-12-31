@@ -95,7 +95,7 @@ export interface FullScreenParts {
 }
 
 /** `parts` must be the same object from render to render. */
-export function useFullScreen(parts: FullScreenParts, shown: boolean): FullScreen {
+export function useFullScreen(parts: FullScreenParts): FullScreen {
   const [can, setCan] = React.useState(false);
   const [full, setFull] = React.useState<Full>("no");
   const stepBack = React.useCallback((err: unknown) => {
@@ -106,7 +106,7 @@ export function useFullScreen(parts: FullScreenParts, shown: boolean): FullScree
   React.useEffect(() => {
     const stage = parts.stage.current;
     const video = parts.video.current;
-    if (!shown || !stage || !video) return;
+    if (!stage || !video) return;
     setCan(canFill(stage));
     let now: Full = "no";
     let putBack: (() => void) | null = null;
@@ -179,7 +179,7 @@ export function useFullScreen(parts: FullScreenParts, shown: boolean): FullScree
       video.removeEventListener("webkitendfullscreen", onOwnPlayerOver);
       putBack?.();
     };
-  }, [parts, shown, stepBack]);
+  }, [parts, stepBack]);
 
   const toggle = React.useCallback(() => {
     if (inFullScreen()) leave();

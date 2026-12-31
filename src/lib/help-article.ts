@@ -578,7 +578,13 @@ export function readHelpVideoPhone(value: unknown): HelpVideoPhoneFilm {
   const { src, poster, width, height } = (value ?? {}) as Record<string, unknown>;
   const whole = (v: unknown) => {
     const href = safeHelpHref(v);
-    return href !== null && /^https?:\/\/[^/]/i.test(href) ? href : null;
+    if (href === null || !/^https?:\/\/[^/]/i.test(href)) return null;
+    try {
+      new URL(href); // which needs a host
+      return href;
+    } catch {
+      return null; // the caller says so in the log
+    }
   };
   const size = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
   const film = whole(src);

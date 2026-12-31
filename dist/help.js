@@ -268,7 +268,13 @@ function readHelpVideoPhone(value) {
   const { src, poster, width, height } = value ?? {};
   const whole = (v) => {
     const href = safeHelpHref(v);
-    return href !== null && /^https?:\/\/[^/]/i.test(href) ? href : null;
+    if (href === null || !/^https?:\/\/[^/]/i.test(href)) return null;
+    try {
+      new URL(href);
+      return href;
+    } catch {
+      return null;
+    }
   };
   const size2 = (v) => typeof v === "number" && Number.isFinite(v) && v > 0;
   const film = whole(src);
@@ -1232,17 +1238,21 @@ function useEnlarged(image, shown) {
     const wayX = picture.offsetWidth - el.clientWidth;
     const wayY = picture.offsetHeight - el.clientHeight;
     stood.current = { left: el.scrollLeft, top: el.scrollTop };
-    if (laid.current !== sizes(el, picture)) {
-      laid.current = sizes(el, picture);
-      if (leftAt(was.left, wayX, el.scrollLeft) && leftAt(was.top, wayY, el.scrollTop)) return;
-    }
+    const relaid = laid.current !== sizes(el, picture);
+    laid.current = sizes(el, picture);
+    const stillX = relaid ? leftAt(was.left, wayX, el.scrollLeft) : el.scrollLeft === was.left;
+    const stillY = relaid ? leftAt(was.top, wayY, el.scrollTop) : el.scrollTop === was.top;
+    if (stillX && stillY) return;
     if (put.current && Math.abs(el.scrollLeft - put.current.left) < 1 && Math.abs(el.scrollTop - put.current.top) < 1) return;
     put.current = null;
+    const had = place.current;
+    const cut = (still, before, at) => still && at !== before;
     place.current = {
-      x: (el.scrollLeft + el.clientWidth / 2) / picture.offsetWidth,
-      y: (el.scrollTop + el.clientHeight / 2) / picture.offsetHeight,
-      endX: endOf(el.scrollLeft, wayX),
-      endY: endOf(el.scrollTop, wayY)
+      x: had && cut(stillX, was.left, el.scrollLeft) ? had.x : (el.scrollLeft + el.clientWidth / 2) / picture.offsetWidth,
+      y: had && cut(stillY, was.top, el.scrollTop) ? had.y : (el.scrollTop + el.clientHeight / 2) / picture.offsetHeight,
+      // A side the reader didn't move along has the edge it had, or none.
+      endX: stillX ? had?.endX : endOf(el.scrollLeft, wayX),
+      endY: stillY ? had?.endY : endOf(el.scrollTop, wayY)
     };
   }, []);
   const toggleWhole = React6.useCallback(() => setWhole((was) => !was), []);
@@ -1638,19 +1648,18 @@ var NO_LINES = [];
 var list = (cues) => Array.from(cues ?? []);
 var same = (a, b) => a.length === b.length && a.every((line, i) => line === b[i]);
 var wordsOf = (cue) => (cue.getCueAsHTML().textContent ?? "").trim();
-function useCaptionStrip(videoRef, file, filmAlone) {
-  const [on, setOn] = React11.useState(true);
+function useCaptionStrip(videoRef, file, filmAlone, onRef) {
+  const [on, setOn] = React11.useState(() => onRef.current);
   const [due, setDue] = React11.useState(NO_LINES);
   const [groups, setGroups] = React11.useState([]);
   const [empty, setEmpty] = React11.useState(false);
-  const onRef = React11.useRef(true);
   const aloneRef = React11.useRef(filmAlone);
   const track = React11.useRef(null);
   const turn = React11.useCallback((next) => {
     onRef.current = next;
     setOn(next);
     track.current?.setMode();
-  }, []);
+  }, [onRef]);
   const { key, src } = file;
   useIsoLayoutEffect2(() => {
     const video = videoRef.current;
@@ -1717,12 +1726,12 @@ function useCaptionStrip(videoRef, file, filmAlone) {
       setGroups([]);
       setEmpty(false);
     };
-  }, [videoRef, key, src, turn]);
+  }, [videoRef, key, src, turn, onRef]);
   useIsoLayoutEffect2(() => {
     aloneRef.current = filmAlone;
     track.current?.setWords();
   }, [filmAlone]);
-  return { on, toggle: React11.useCallback(() => turn(!onRef.current), [turn]), due, groups, empty };
+  return { on, toggle: React11.useCallback(() => turn(!onRef.current), [turn, onRef]), due, groups, empty };
 }
 
 // src/components/video-slot/use-full-screen.ts
@@ -1764,7 +1773,7 @@ function turnFreely() {
   } catch {
   }
 }
-function useFullScreen(parts, shown) {
+function useFullScreen(parts) {
   const [can, setCan] = React12.useState(false);
   const [full, setFull] = React12.useState("no");
   const stepBack = React12.useCallback((err) => {
@@ -1774,7 +1783,7 @@ function useFullScreen(parts, shown) {
   React12.useEffect(() => {
     const stage = parts.stage.current;
     const video = parts.video.current;
-    if (!shown || !stage || !video) return;
+    if (!stage || !video) return;
     setCan(canFill(stage));
     let now = "no";
     let putBack = null;
@@ -1846,7 +1855,7 @@ function useFullScreen(parts, shown) {
       video.removeEventListener("webkitendfullscreen", onOwnPlayerOver);
       putBack?.();
     };
-  }, [parts, shown, stepBack]);
+  }, [parts, stepBack]);
   const toggle = React12.useCallback(() => {
     if (inFullScreen()) leave();
     else if (parts.stage.current) enter(parts.stage.current, stepBack);
@@ -1862,6 +1871,7 @@ function usePhoneFilm(film, title, videoRef, goOn) {
   const ask = () => narrower(PHONE_BELOW, "video-slot") ? "phone" : "computer";
   const [choice, setChoice] = React13.useState(() => serverWrote ? "by-width" : ask());
   const [failed, setFailed] = React13.useState(null);
+  const playing = React13.useRef(false);
   const left = React13.useRef(null);
   const src = film?.src;
   const on = src !== void 0 && choice === "phone" && failed !== src;
@@ -1873,27 +1883,28 @@ function usePhoneFilm(film, title, videoRef, goOn) {
     setChoice(next);
   }, []);
   useIsoLayoutEffect2(() => {
+    const was = left.current;
+    left.current = null;
+    if (was) goOn(was.at, was.playing);
+  }, [failed, goOn]);
+  useIsoLayoutEffect2(() => {
     const video = videoRef.current;
     if (!on || !video) return;
-    let playing = !video.paused;
-    const onPlay = () => void (playing = true);
-    const onPause = () => void (playing = false);
+    if (!video.error) playing.current = !video.paused;
+    const onPlay = () => void (playing.current = true);
+    const onPause = () => void (playing.current = false);
     const onError = () => {
       console.error("[rello-ui.video-slot] the phone film couldn't be loaded; today's film takes its place", { title, src, code: video.error?.code });
-      left.current = { at: video.currentTime, playing };
+      left.current = { at: video.currentTime, playing: playing.current };
       setFailed(src);
     };
     const over = new AbortController();
     video.addEventListener("play", onPlay, { signal: over.signal });
     video.addEventListener("pause", onPause, { signal: over.signal });
     video.addEventListener("error", onError, { signal: over.signal });
+    if (video.error) onError();
     return () => over.abort();
   }, [on, src, title, videoRef]);
-  useIsoLayoutEffect2(() => {
-    const was = left.current;
-    left.current = null;
-    if (was) goOn(was.at, was.playing);
-  }, [failed, goOn]);
   return { on, mark: on ? "on" : film && choice === "by-width" ? "by-width" : void 0 };
 }
 
@@ -1922,63 +1933,19 @@ function StripButton({ film, buttonRef, ...rest }) {
   return /* @__PURE__ */ jsx12("button", { ref, type: "button", className: "rha-vbtn", ...rest });
 }
 var captionLines = (lines) => lines.map((line, i) => /* @__PURE__ */ jsx12("span", { children: line }, i));
-function VideoSlot({ video, title, copy: copyIn, className }) {
-  const copy = resolveHelpCopy(VIDEO_SLOT_DEFAULT_COPY, copyIn);
-  const ready = video && typeof video === "object" && video.status === "ready" ? video : null;
-  const src = ready ? safeHelpHref(ready.src) : null;
-  const captions = ready ? safeHelpHref(ready.captions) : null;
-  const poster = ready && ready.poster !== void 0 ? safeHelpHref(ready.poster) : null;
-  const broken = !!ready && (!src || !captions);
-  const unknown = !!video && typeof video === "object" && video.status !== "ready" && video.status !== "coming-soon";
-  const shown = !!ready && !broken;
-  const duration = readHelpVideoDuration(ready ? ready.durationSeconds : void 0);
-  const chapterRead = readHelpVideoChapters(ready ? ready.chapters : void 0, duration.status === "ok" ? duration.seconds : null);
-  const chaptersKey = chapterRead.status === "ok" ? JSON.stringify(chapterRead.chapters) : "";
-  const chapters = React14.useMemo(() => chaptersKey ? JSON.parse(chaptersKey) : [], [chaptersKey]);
-  const durationStatus = duration.status;
-  const durationValue = duration.status === "invalid" ? duration.value : void 0;
-  const phoneRead = readHelpVideoPhone(ready ? ready.phone : void 0);
-  const phoneStatus = phoneRead.status;
-  const chapterProblem = chapterRead.status === "invalid" ? chapterRead.reason : null;
+function Film({ ready, src, captions, poster, phoneFilm, timed, chapters, title, copy, className, uid, enhanced, captionsOn }) {
   const videoRef = React14.useRef(null);
   const rootRef = React14.useRef(null);
   const stageRef = React14.useRef(null);
   const stripRef = React14.useRef(null);
   const fullButtonRef = React14.useRef(null);
   const parts = React14.useMemo(() => ({ stage: stageRef, video: videoRef, strip: stripRef, button: fullButtonRef }), []);
-  const captionFile = useCaptionFile(shown ? captions : null, title);
-  const full = useFullScreen(parts, shown);
-  const strip = useCaptionStrip(videoRef, captionFile.track, full.filmAlone);
+  const captionFile = useCaptionFile(captions, title);
+  const full = useFullScreen(parts);
+  const strip = useCaptionStrip(videoRef, captionFile.track, full.filmAlone, captionsOn);
   const noCaptions = captionFile.state === "failed" || captionFile.state === "given" && strip.empty;
   const hasStrip = !noCaptions || full.withStrip !== null;
   const pendingStart = React14.useRef(null);
-  const [enhanced, setEnhanced] = React14.useState(false);
-  const logged = React14.useRef(/* @__PURE__ */ new Set());
-  const uid = React14.useId();
-  React14.useEffect(() => {
-    if (broken) console.error("[rello-ui.video-slot] video or captions address not allowed; no video shown", { title });
-    if (unknown) console.error("[rello-ui.video-slot] unknown video status; no video shown", { title, status: video.status });
-  }, [broken, unknown, title, video]);
-  React14.useEffect(() => {
-    if (!shown) return;
-    const once = (key, log) => {
-      if (logged.current.has(key)) return;
-      logged.current.add(key);
-      log();
-    };
-    if (durationStatus === "invalid")
-      once(
-        `d:invalid:${title}:${String(durationValue)}`,
-        () => console.error("[rello-ui.video-slot] durationSeconds is not a whole number of seconds above 0; no running time shown", { title, durationSeconds: durationValue })
-      );
-    if (chapterProblem !== null)
-      once(`c:${title}:${chapterProblem}`, () => console.error("[rello-ui.video-slot] chapters break the contract; chapter list dropped, video kept", { title, reason: chapterProblem }));
-    if (phoneStatus === "invalid")
-      once(`p:${title}`, () => console.error("[rello-ui.video-slot] the phone film can't be used; today's film shown", { title, phone: ready?.phone }));
-  }, [shown, durationStatus, durationValue, chapterProblem, phoneStatus, title]);
-  React14.useEffect(() => {
-    setEnhanced(true);
-  }, []);
   const seekTo = React14.useCallback((start, focus) => {
     const v = videoRef.current;
     if (!v) return;
@@ -2000,11 +1967,10 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
     },
     [seekTo]
   );
-  const phoneFilm = shown && phoneRead.status === "ok" ? phoneRead.film : null;
   const phone = usePhoneFilm(phoneFilm, title, videoRef, goOn);
   React14.useEffect(() => {
     const v = videoRef.current;
-    if (!shown || !v) return;
+    if (!v) return;
     const onMeta = () => {
       const start = pendingStart.current;
       pendingStart.current = null;
@@ -2018,9 +1984,9 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
     };
     v.addEventListener("loadedmetadata", onMeta);
     return () => v.removeEventListener("loadedmetadata", onMeta);
-  }, [shown]);
+  }, []);
   React14.useEffect(() => {
-    if (!shown || typeof window === "undefined") return;
+    if (typeof window === "undefined") return;
     let frame = 0;
     const scrollToVideo = () => {
       const root = rootRef.current;
@@ -2045,21 +2011,8 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
       window.removeEventListener("load", afterLoad);
       if (frame && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(frame);
     };
-  }, [shown, chapters, seekTo]);
-  if (!video || typeof video !== "object") return null;
-  if (video.status === "coming-soon") {
-    return /* @__PURE__ */ jsxs10("div", { className: cn("rha-video", className), role: "note", children: [
-      /* @__PURE__ */ jsx12(HelpStyles, {}),
-      /* @__PURE__ */ jsx12(PlayIcon, {}),
-      /* @__PURE__ */ jsxs10("div", { children: [
-        /* @__PURE__ */ jsx12("b", { children: copy.comingSoonTitle }),
-        /* @__PURE__ */ jsx12("span", { children: copy.comingSoonBody })
-      ] })
-    ] });
-  }
-  if (!ready || broken) return null;
+  }, [chapters, seekTo]);
   const transcript = Array.isArray(ready.transcript) ? ready.transcript : [];
-  const timed = duration.status === "ok" ? duration : null;
   const listed = chapters.length > 0;
   return /* @__PURE__ */ jsxs10("figure", { ref: rootRef, id: HELP_VIDEO_ANCHOR_ID, className: cn("rha-video-ready", className), children: [
     /* @__PURE__ */ jsx12(HelpStyles, {}),
@@ -2135,6 +2088,84 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
       ) })
     ] }) : null
   ] });
+}
+function VideoSlot({ video, title, copy: copyIn, className }) {
+  const copy = resolveHelpCopy(VIDEO_SLOT_DEFAULT_COPY, copyIn);
+  const ready = video && typeof video === "object" && video.status === "ready" ? video : null;
+  const src = ready ? safeHelpHref(ready.src) : null;
+  const captions = ready ? safeHelpHref(ready.captions) : null;
+  const poster = ready && ready.poster !== void 0 ? safeHelpHref(ready.poster) : null;
+  const broken = !!ready && (!src || !captions);
+  const unknown = !!video && typeof video === "object" && video.status !== "ready" && video.status !== "coming-soon";
+  const shown = !!ready && !broken;
+  const duration = readHelpVideoDuration(ready ? ready.durationSeconds : void 0);
+  const chapterRead = readHelpVideoChapters(ready ? ready.chapters : void 0, duration.status === "ok" ? duration.seconds : null);
+  const chaptersKey = chapterRead.status === "ok" ? JSON.stringify(chapterRead.chapters) : "";
+  const chapters = React14.useMemo(() => chaptersKey ? JSON.parse(chaptersKey) : [], [chaptersKey]);
+  const durationStatus = duration.status;
+  const durationValue = duration.status === "invalid" ? duration.value : void 0;
+  const phoneRead = readHelpVideoPhone(ready ? ready.phone : void 0);
+  const phoneStatus = phoneRead.status;
+  const chapterProblem = chapterRead.status === "invalid" ? chapterRead.reason : null;
+  const [enhanced, setEnhanced] = React14.useState(false);
+  const captionsOn = React14.useRef(true);
+  const logged = React14.useRef(/* @__PURE__ */ new Set());
+  const uid = React14.useId();
+  React14.useEffect(() => {
+    if (broken) console.error("[rello-ui.video-slot] video or captions address not allowed; no video shown", { title });
+    if (unknown) console.error("[rello-ui.video-slot] unknown video status; no video shown", { title, status: video.status });
+  }, [broken, unknown, title, video]);
+  React14.useEffect(() => {
+    if (!shown) return;
+    const once = (key, log) => {
+      if (logged.current.has(key)) return;
+      logged.current.add(key);
+      log();
+    };
+    if (durationStatus === "invalid")
+      once(
+        `d:invalid:${title}:${String(durationValue)}`,
+        () => console.error("[rello-ui.video-slot] durationSeconds is not a whole number of seconds above 0; no running time shown", { title, durationSeconds: durationValue })
+      );
+    if (chapterProblem !== null)
+      once(`c:${title}:${chapterProblem}`, () => console.error("[rello-ui.video-slot] chapters break the contract; chapter list dropped, video kept", { title, reason: chapterProblem }));
+    if (phoneStatus === "invalid")
+      once(`p:${title}`, () => console.error("[rello-ui.video-slot] the phone film can't be used; today's film shown", { title, phone: ready?.phone }));
+  }, [shown, durationStatus, durationValue, chapterProblem, phoneStatus, title]);
+  React14.useEffect(() => {
+    setEnhanced(true);
+  }, []);
+  if (!video || typeof video !== "object") return null;
+  if (video.status === "coming-soon") {
+    return /* @__PURE__ */ jsxs10("div", { className: cn("rha-video", className), role: "note", children: [
+      /* @__PURE__ */ jsx12(HelpStyles, {}),
+      /* @__PURE__ */ jsx12(PlayIcon, {}),
+      /* @__PURE__ */ jsxs10("div", { children: [
+        /* @__PURE__ */ jsx12("b", { children: copy.comingSoonTitle }),
+        /* @__PURE__ */ jsx12("span", { children: copy.comingSoonBody })
+      ] })
+    ] });
+  }
+  if (!ready || !src || !captions) return null;
+  return /* @__PURE__ */ jsx12(
+    Film,
+    {
+      ready,
+      src,
+      captions,
+      poster,
+      phoneFilm: phoneRead.status === "ok" ? phoneRead.film : null,
+      timed: duration.status === "ok" ? duration : null,
+      chapters,
+      title,
+      copy,
+      className,
+      uid,
+      enhanced,
+      captionsOn
+    },
+    src
+  );
 }
 
 // src/components/was-this-helpful/help-feedback.tsx

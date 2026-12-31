@@ -6,7 +6,7 @@ import { useIsoLayoutEffect } from "./use-caption-strip";
 /*
  * Which film a slot plays (v3.4.0, HELP PAGES 602): under 640 px the one made for a phone, from there up today's.
  *
- *   - The width is asked once, when the slot is first drawn. Turning the phone or changing the window never swaps a film.
+ *   - The width is asked once per film, when the film is first shown. Turning the phone or changing the window never swaps a film.
  *   - Drawn by the app itself, the slot names the right film in its first render: WebKit fetches a still that is named
  *     for a moment only. On a page the server wrote the first render must be the server's, with today's film; the choice
  *     follows before the browser paints. The still named in that HTML is fetched by a phone too (about 42 KB).
@@ -37,11 +37,13 @@ export function usePhoneFilm(
   const ask = () => (narrower(PHONE_BELOW, "video-slot") ? "phone" : "computer");
   const [choice, setChoice] = React.useState<"by-width" | "phone" | "computer">(() => (serverWrote ? "by-width" : ask()));
   const [failed, setFailed] = React.useState<string | null>(null);
+  /** Whether it plays, or did when the slot was put away. */
+  const playing = React.useRef(false);
   const left = React.useRef<{ at: number; playing: boolean } | null>(null);
   const src = film?.src;
   const on = src !== undefined && choice === "phone" && failed !== src;
 
-  /* React runs layout effects again when a slot that was put away (Suspense) is shown again: this and the last act once. */
+  /* React runs layout effects again when a slot that was put away (Suspense) is shown again: this one and the next act once. */
   useIsoLayoutEffect(() => {
     if (choice !== "by-width") return;
     const video = videoRef.current;
@@ -50,30 +52,32 @@ export function usePhoneFilm(
     setChoice(next);
   }, []);
 
+  /* After the <video> has been given today's address. It stands before the listening: a slot that is shown again runs them
+     in this order, and a failure found there must wait for that address. */
+  useIsoLayoutEffect(() => {
+    const was = left.current;
+    left.current = null;
+    if (was) goOn(was.at, was.playing);
+  }, [failed, goOn]);
+
   useIsoLayoutEffect(() => {
     const video = videoRef.current;
     if (!on || !video) return;
-    let playing = !video.paused;
-    const onPlay = () => void (playing = true);
-    const onPause = () => void (playing = false);
+    if (!video.error) playing.current = !video.paused;
+    const onPlay = () => void (playing.current = true);
+    const onPause = () => void (playing.current = false);
     const onError = () => {
       console.error("[rello-ui.video-slot] the phone film couldn't be loaded; today's film takes its place", { title, src, code: video.error?.code });
-      left.current = { at: video.currentTime, playing };
+      left.current = { at: video.currentTime, playing: playing.current };
       setFailed(src);
     };
     const over = new AbortController();
     video.addEventListener("play", onPlay, { signal: over.signal });
     video.addEventListener("pause", onPause, { signal: over.signal });
     video.addEventListener("error", onError, { signal: over.signal });
+    if (video.error) onError(); // it failed while the slot was put away and nobody listened
     return () => over.abort();
   }, [on, src, title, videoRef]);
-
-  /* After the <video> has been given today's address. */
-  useIsoLayoutEffect(() => {
-    const was = left.current;
-    left.current = null;
-    if (was) goOn(was.at, was.playing);
-  }, [failed, goOn]);
 
   return { on, mark: on ? "on" : film && choice === "by-width" ? "by-width" : undefined };
 }

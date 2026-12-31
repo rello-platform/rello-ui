@@ -39,12 +39,12 @@ const same = (a: Lines, b: Lines) => a.length === b.length && a.every((line, i) 
 /** A cue's words as they read: no tags, `&amp;` as &, its line breaks kept. */
 const wordsOf = (cue: VTTCue) => (cue.getCueAsHTML().textContent ?? "").trim();
 
-export function useCaptionStrip(videoRef: React.RefObject<HTMLVideoElement | null>, file: CaptionTrack, filmAlone: boolean): CaptionStrip {
-  const [on, setOn] = React.useState(true);
+/** `onRef` holds whether the reader wants captions; it outlives the film. */
+export function useCaptionStrip(videoRef: React.RefObject<HTMLVideoElement | null>, file: CaptionTrack, filmAlone: boolean, onRef: React.RefObject<boolean>): CaptionStrip {
+  const [on, setOn] = React.useState(() => onRef.current);
   const [due, setDue] = React.useState<Lines>(NO_LINES);
   const [groups, setGroups] = React.useState<readonly Lines[]>([]);
   const [empty, setEmpty] = React.useState(false);
-  const onRef = React.useRef(true);
   const aloneRef = React.useRef(filmAlone);
   const track = React.useRef<{ setMode: () => void; setWords: () => void } | null>(null);
 
@@ -52,7 +52,7 @@ export function useCaptionStrip(videoRef: React.RefObject<HTMLVideoElement | nul
     onRef.current = next;
     setOn(next);
     track.current?.setMode();
-  }, []);
+  }, [onRef]);
 
   const { key, src } = file;
   useIsoLayoutEffect(() => {
@@ -124,12 +124,12 @@ export function useCaptionStrip(videoRef: React.RefObject<HTMLVideoElement | nul
       setGroups([]);
       setEmpty(false);
     };
-  }, [videoRef, key, src, turn]);
+  }, [videoRef, key, src, turn, onRef]);
 
   useIsoLayoutEffect(() => {
     aloneRef.current = filmAlone;
     track.current?.setWords();
   }, [filmAlone]);
 
-  return { on, toggle: React.useCallback(() => turn(!onRef.current), [turn]), due, groups, empty };
+  return { on, toggle: React.useCallback(() => turn(!onRef.current), [turn, onRef]), due, groups, empty };
 }

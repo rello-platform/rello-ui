@@ -130,6 +130,9 @@ describe("a phone film that isn't usable", () => {
     ["a mail address", { ...PHONE, src: "mailto:a@example.com" }],
     ["an address safeHelpHref refuses", { ...PHONE, src: `${HOST}\u0001.mp4` }],
     ["an address without a host", { ...PHONE, src: "https:///v.mp4" }],
+    ["a still whose address has a query for a host", { ...PHONE, poster: "https://?still" }],
+    ["a still whose address has a hash for a host", { ...PHONE, poster: "https://#" }],
+    ["a film whose host no address can have", { ...PHONE, src: "https://bad host/a" }],
     ["no width", { ...PHONE, width: undefined }],
     ["a width of 0", { ...PHONE, width: 0 }],
     ["a height below 0", { ...PHONE, height: -1350 }],
@@ -380,6 +383,182 @@ describe("a slot that is put away and shown again", () => {
     await awayAndBack(rerender);
     expect(film().currentTime).toBe(60);
     expect(play).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a phone film that fails while the slot is put away (HA-2465)", () => {
+  const pending = new Promise<never>(() => undefined);
+  const Away = ({ away }: { away: boolean }) => (away ? React.use(pending) : null);
+  const page = (away: boolean) => (
+    <React.Suspense fallback="...">
+      {slot()}
+      <Away away={away} />
+    </React.Suspense>
+  );
+  const leave = () => act(async () => shownPage.rerender(page(true)));
+  const back = () => act(async () => shownPage.rerender(page(false)));
+  let shownPage: ReturnType<typeof render>;
+  beforeEach(() => void (shownPage = render(page(false))));
+  /** What a browser does with a film that fails unseen: the error stays on the film, the event has nobody to hear it. */
+  const failUnseen = () => {
+    set("paused", true);
+    set("error", { code: 4 });
+    film().dispatchEvent(new Event("error"));
+    film().dispatchEvent(new Event("pause"));
+  };
+
+  it("today's film is there on return, at the same second, playing on, and it is said once", async () => {
+    const player = film();
+    fireEvent.play(player);
+    player.currentTime = 12.5;
+    await leave();
+    failUnseen();
+    let asked: unknown[] = [];
+    play.mockImplementation(() => {
+      asked = [...names(), film().currentTime];
+      return Promise.resolve();
+    });
+    await back();
+    expect(film()).toBe(player);
+    expect(names()).toEqual(TODAYS);
+    expect(player.currentTime).toBe(12.5);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(asked).toEqual([...TODAYS, 12.5]); // it is today's film that is told to play, not the one that failed
+    expect(errors.mock.calls).toEqual([[expect.stringContaining("the phone film couldn't be loaded"), { title: TITLE, src: PHONE.src, code: 4 }]]);
+  });
+
+  it("when today's film fails too, there is no loop, seen or unseen", async () => {
+    fireEvent.play(film());
+    await leave();
+    failUnseen();
+    await back();
+    fireEvent.error(film());
+    await leave();
+    failUnseen();
+    await back();
+    expect(names()).toEqual(TODAYS);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(errors).toHaveBeenCalledTimes(1);
+  });
+
+  it("a film that stood still when the slot was put away doesn't start", async () => {
+    fireEvent.play(film());
+    fireEvent.pause(film());
+    await leave();
+    failUnseen();
+    await back();
+    expect(names()).toEqual(TODAYS);
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("a film that was stopped unseen and fails later doesn't start; one that plays on does", async () => {
+    fireEvent.play(film());
+    await leave();
+    set("paused", true);
+    await back();
+    fireEvent.error(film());
+    expect(play).not.toHaveBeenCalled();
+    cleanup();
+    shownPage = render(page(false));
+    await leave();
+    set("paused", false); // started from the keyboard's play key
+    await back();
+    fireEvent.error(film());
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Another guide without a reload: the slot stays, its film is another one. */
+describe("what belongs to one film ends with it (HA-2466, HA-2469)", () => {
+  const PHONE_B = { ...PHONE, src: `${HOST}feef5f79.mp4`, poster: `${HOST}a6e51527.webp` };
+  const B = { ...TODAY, src: `${HOST}b4549182.mp4`, poster: `${HOST}c87b0bb3.webp`, phone: PHONE_B };
+  const guide = (video: unknown, title = TITLE) => <VideoSlot video={video as HelpSlotVideo | null} title={title} />;
+  const A = { ...TODAY, phone: PHONE };
+  const PHONES_B = [PHONE_B.src, PHONE_B.poster];
+
+  it("a chapter asked for in one guide isn't where the next guide's film starts", () => {
+    const { rerender } = render(guide(A));
+    fireEvent.click(screen.getByRole("button", { name: /Save it/ }));
+    rerender(guide(B, "B"));
+    expect(film().currentTime).toBe(0);
+    fireEvent(film(), new Event("loadedmetadata"));
+    expect(film().currentTime).toBe(0);
+  });
+
+  it("a film that fails as the next guide comes starts nothing there", () => {
+    const { rerender } = render(guide(A));
+    fireEvent.play(film());
+    act(() => {
+      film().dispatchEvent(new Event("error"));
+      rerender(guide(B, "B"));
+    });
+    expect(names()).toEqual(PHONES_B);
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("back at a guide whose phone film failed, it is tried again", () => {
+    const { rerender } = render(guide(A));
+    fireEvent.error(film());
+    expect(names()).toEqual(TODAYS);
+    rerender(guide(B, "B"));
+    expect(names()).toEqual(PHONES_B);
+    rerender(guide(A));
+    expect(names()).toEqual(PHONES);
+  });
+
+  it.each<[string, unknown, number, number, string[]]>([
+    ["nothing", null, 1280, 375, PHONES],
+    ["nothing", null, 375, 1280, TODAYS],
+    ["a card", { status: "coming-soon" }, 1280, 375, PHONES],
+    ["a video that can't be shown", { ...A, captions: "" }, 1280, 375, PHONES],
+    ["another film", B, 1280, 375, PHONES],
+  ])("after %s, the width is the one at which the film is first shown (%#)", (_, before, was, now, kept) => {
+    width = was;
+    const { rerender } = render(guide(before));
+    resize(now);
+    rerender(guide(A));
+    expect(names()).toEqual(kept);
+  });
+
+  it("a film started before the script ran speaks for itself only", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = renderToString(guide(A));
+    set("paused", false);
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => void (root = hydrateRoot(host, guide(A))));
+    expect(names()).toEqual(TODAYS);
+    await act(async () => root.render(guide(B, "B")));
+    expect(names()).toEqual(PHONES_B);
+    await act(async () => root.unmount());
+  });
+
+  it("an equal new video, other words or another title keep the film as it stands", () => {
+    const { rerender } = render(guide(A));
+    const player = film();
+    fireEvent.click(screen.getByRole("button", { name: /Save it/ }));
+    rerender(<VideoSlot video={{ ...A, phone: { ...PHONE } } as HelpSlotVideo} title="Other" copy={{ chapters: "Parts" }} />);
+    expect(film()).toBe(player);
+    film().currentTime = 0;
+    fireEvent(film(), new Event("loadedmetadata"));
+    expect(film().currentTime).toBe(42);
+  });
+
+  it("captions a reader turned off stay off in the next guide, and its buttons are there at once", () => {
+    const { rerender } = render(guide(A));
+    fireEvent.click(screen.getByRole("button", { name: "Captions on" }));
+    rerender(guide(B, "B"));
+    expect(screen.getByRole("button", { name: "Captions off" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Captions off" }));
+    rerender(guide(A));
+    expect(screen.getByRole("button", { name: "Captions on" })).toBeVisible();
+  });
+
+  it("a problem is said once, also when the reader comes back to the guide", () => {
+    const bad = { ...A, phone: null };
+    const { rerender } = render(guide(bad));
+    rerender(guide(B, "B"));
+    rerender(guide(bad));
+    expect(errors).toHaveBeenCalledTimes(1);
   });
 });
 

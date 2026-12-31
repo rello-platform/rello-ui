@@ -207,18 +207,22 @@ export function useEnlarged(image: HelpImage, shown: boolean): Enlarged {
     const wayX = picture.offsetWidth - el.clientWidth;
     const wayY = picture.offsetHeight - el.clientHeight;
     stood.current = { left: el.scrollLeft, top: el.scrollTop };
-    if (laid.current !== sizes(el, picture)) {
-      laid.current = sizes(el, picture);
-      // The layout moved the box (WebKit says so before "resize"). A box anywhere else was moved by the reader.
-      if (leftAt(was.left, wayX, el.scrollLeft) && leftAt(was.top, wayY, el.scrollTop)) return;
-    }
+    const relaid = laid.current !== sizes(el, picture);
+    laid.current = sizes(el, picture);
+    const stillX = relaid ? leftAt(was.left, wayX, el.scrollLeft) : el.scrollLeft === was.left;
+    const stillY = relaid ? leftAt(was.top, wayY, el.scrollTop) : el.scrollTop === was.top;
+    // The layout moved the box (WebKit says so before "resize"). A box anywhere else was moved by the reader.
+    if (stillX && stillY) return;
     if (put.current && Math.abs(el.scrollLeft - put.current.left) < 1 && Math.abs(el.scrollTop - put.current.top) < 1) return;
     put.current = null; // the reader has moved: coming back to where we put it is theirs too
+    const had = place.current;
+    const cut = (still: boolean, before: number, at: number) => still && at !== before; // by the layout: the older middle is the reader's
     place.current = {
-      x: (el.scrollLeft + el.clientWidth / 2) / picture.offsetWidth,
-      y: (el.scrollTop + el.clientHeight / 2) / picture.offsetHeight,
-      endX: endOf(el.scrollLeft, wayX),
-      endY: endOf(el.scrollTop, wayY),
+      x: had && cut(stillX, was.left, el.scrollLeft) ? had.x : (el.scrollLeft + el.clientWidth / 2) / picture.offsetWidth,
+      y: had && cut(stillY, was.top, el.scrollTop) ? had.y : (el.scrollTop + el.clientHeight / 2) / picture.offsetHeight,
+      // A side the reader didn't move along has the edge it had, or none.
+      endX: stillX ? had?.endX : endOf(el.scrollLeft, wayX),
+      endY: stillY ? had?.endY : endOf(el.scrollTop, wayY),
     };
   }, []);
 
