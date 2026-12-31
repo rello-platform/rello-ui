@@ -41,7 +41,9 @@ export function usePhoneFilm(
   const src = film?.src;
   const on = src !== undefined && choice === "phone" && failed !== src;
 
+  /* React runs layout effects again when a slot that was put away (Suspense) is shown again: this and the last act once. */
   useIsoLayoutEffect(() => {
+    if (choice !== "by-width") return;
     const video = videoRef.current;
     const next = ask();
     if (next === "phone" && video && (!video.paused || video.currentTime > 0)) return;
@@ -68,7 +70,9 @@ export function usePhoneFilm(
 
   /* After the <video> has been given today's address. */
   useIsoLayoutEffect(() => {
-    if (left.current) goOn(left.current.at, left.current.playing);
+    const was = left.current;
+    left.current = null;
+    if (was) goOn(was.at, was.playing);
   }, [failed, goOn]);
 
   return { on, mark: on ? "on" : film && choice === "by-width" ? "by-width" : undefined };

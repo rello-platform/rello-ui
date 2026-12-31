@@ -1866,6 +1866,7 @@ function usePhoneFilm(film, title, videoRef, goOn) {
   const src = film?.src;
   const on = src !== void 0 && choice === "phone" && failed !== src;
   useIsoLayoutEffect2(() => {
+    if (choice !== "by-width") return;
     const video = videoRef.current;
     const next = ask();
     if (next === "phone" && video && (!video.paused || video.currentTime > 0)) return;
@@ -1889,7 +1890,9 @@ function usePhoneFilm(film, title, videoRef, goOn) {
     return () => over.abort();
   }, [on, src, title, videoRef]);
   useIsoLayoutEffect2(() => {
-    if (left.current) goOn(left.current.at, left.current.playing);
+    const was = left.current;
+    left.current = null;
+    if (was) goOn(was.at, was.playing);
   }, [failed, goOn]);
   return { on, mark: on ? "on" : film && choice === "by-width" ? "by-width" : void 0 };
 }

@@ -343,6 +343,46 @@ describe("a page the server wrote", () => {
   });
 });
 
+/** React runs layout effects again when a part of the page that was put away (Suspense) is shown again. */
+describe("a slot that is put away and shown again", () => {
+  const pending = new Promise<never>(() => undefined);
+  const Away = ({ away }: { away: boolean }) => (away ? React.use(pending) : null);
+  const page = (away: boolean) => (
+    <React.Suspense fallback="...">
+      {slot()}
+      <Away away={away} />
+    </React.Suspense>
+  );
+  const awayAndBack = async (rerender: (ui: React.ReactElement) => void) => {
+    await act(async () => rerender(page(true)));
+    expect(film().style.display === "none" || film().closest("[style*='display: none']")).toBeTruthy();
+    await act(async () => rerender(page(false)));
+  };
+
+  it.each([
+    [375, 1280, PHONES],
+    [1280, 375, TODAYS],
+  ])("keeps the film it chose at %i when the window is %i by then", async (first, then, kept) => {
+    width = first;
+    const { rerender } = render(page(false));
+    resize(then);
+    await awayAndBack(rerender);
+    expect(names()).toEqual(kept);
+  });
+
+  it("after a phone film that failed: the reader isn't taken back to that second", async () => {
+    const { rerender } = render(page(false));
+    fireEvent.play(film());
+    film().currentTime = 12;
+    fireEvent.error(film());
+    expect(play).toHaveBeenCalledTimes(1);
+    film().currentTime = 60;
+    await awayAndBack(rerender);
+    expect(film().currentTime).toBe(60);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the phone film's sheet", () => {
   it("gives the film's shape by width before the choice (on a screen, not on paper), and at every width after it", () => {
     const room = "aspect-ratio:1080 / 1350;max-height:100vh;max-height:100svh";
