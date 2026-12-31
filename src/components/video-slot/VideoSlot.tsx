@@ -8,13 +8,14 @@ import {
   helpVideoChapterAnchorId,
   readHelpVideoChapters,
   readHelpVideoDuration,
+  readHelpVideoPhone,
   resolveHelpCopy,
   safeHelpHref,
   type HelpSlotVideo,
   type HelpVideoChapter,
   type VideoSlotCopy,
 } from "../../lib/help-article";
-import { HELP_VIDEO_PLAYER_CSS, HELP_VIDEO_STRIP_CSS, HelpStyles } from "../help-article/help-styles";
+import { HELP_VIDEO_PLAYER_CSS, HELP_VIDEO_STRIP_CSS, HelpStyles, helpVideoPhoneCss } from "../help-article/help-styles";
 import { PlayIcon } from "../help-article/help-icons";
 import { HelpBlocks, numberHelpSteps } from "../help-article/help-blocks";
 import { HELP_ARTICLE_DEFAULT_COPY } from "../../lib/help-article";
@@ -22,6 +23,7 @@ import { cn } from "../../lib/cn";
 import { useCaptionFile } from "./use-caption-file";
 import { useCaptionStrip, useIsoLayoutEffect } from "./use-caption-strip";
 import { useFullScreen } from "./use-full-screen";
+import { usePhoneFilm } from "./use-phone-film";
 
 /*
  * VideoSlot (v2.65.0, HELP PAGES P-6; platform spec §4.5; v2.69.0 running time, chapters and anchor, R-111 point 4).
@@ -45,6 +47,8 @@ import { useFullScreen } from "./use-full-screen";
  *     (use-full-screen.ts). The server writes the strip, so nothing moves when the script starts; the buttons show once
  *     they work. When it is known that no captions come, the strip goes and the film is as it is without one. Before the
  *     script runs, or with none, the browser draws the captions itself.
+ *     A video may carry a film made for a phone (`phone`, v3.4.0). A screen under 640 px gets that one, with its still, in
+ *     the same player; the choice is made once (use-phone-film.ts). One that is there but not usable is logged once.
  *   - `null` → nothing.
  * The bubble's panel view of an article does not draw the slot, so a page holding the full article and the bubble has
  * one id="video".
@@ -112,6 +116,8 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
   const chapters = React.useMemo<HelpVideoChapter[]>(() => (chaptersKey ? (JSON.parse(chaptersKey) as HelpVideoChapter[]) : []), [chaptersKey]);
   const durationStatus = duration.status;
   const durationValue = duration.status === "invalid" ? duration.value : undefined;
+  const phoneRead = readHelpVideoPhone(ready ? ready.phone : undefined);
+  const phoneStatus = phoneRead.status;
   const chapterProblem = chapterRead.status === "invalid" ? chapterRead.reason : null;
 
   const videoRef = React.useRef<HTMLVideoElement>(null);
@@ -153,7 +159,9 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
       );
     if (chapterProblem !== null)
       once(`c:${title}:${chapterProblem}`, () => console.error("[rello-ui.video-slot] chapters break the contract; chapter list dropped, video kept", { title, reason: chapterProblem }));
-  }, [shown, durationStatus, durationValue, chapterProblem, title]);
+    if (phoneStatus === "invalid")
+      once(`p:${title}`, () => console.error("[rello-ui.video-slot] the phone film can't be used; today's film shown", { title, phone: ready?.phone }));
+  }, [shown, durationStatus, durationValue, chapterProblem, phoneStatus, title]);
 
   React.useEffect(() => {
     setEnhanced(true);
@@ -170,6 +178,20 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
     pendingStart.current = v.readyState >= 1 ? null : start;
     if (focus) v.focus();
   }, []);
+
+  const goOn = React.useCallback(
+    (at: number, playing: boolean) => {
+      seekTo(pendingStart.current ?? at, false);
+      if (!playing) return;
+      videoRef.current?.play().catch((err: unknown) => {
+        /* Any other refusal is the reader's own stop, or today's film failing too, which is as it is without a phone film. */
+        if (err instanceof DOMException && err.name === "NotAllowedError") console.error("[rello-ui.video-slot] the browser asks for a press to play on", { err });
+      });
+    },
+    [seekTo],
+  );
+  const phoneFilm = shown && phoneRead.status === "ok" ? phoneRead.film : null;
+  const phone = usePhoneFilm(phoneFilm, title, videoRef, goOn);
 
   /* Once the video loads, a start asked for before then is applied (some engines drop a seek made before loading). */
   React.useEffect(() => {
@@ -261,15 +283,23 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
       <noscript>
         <style>{".rha-vbar{display:none}"}</style>
       </noscript>
-      <div ref={stageRef} className="rha-vstage" data-strip={hasStrip ? "" : undefined} data-full={full.withStrip ?? undefined}>
+      {phoneFilm && phone.mark ? (
+        <>
+          <style data-rello-help-phone-film-css="">{helpVideoPhoneCss(phoneFilm)}</style>
+          <noscript>
+            <style>{".rha-vstage[data-phone-film] video{aspect-ratio:auto;max-height:none}"}</style>
+          </noscript>
+        </>
+      ) : null}
+      <div ref={stageRef} className="rha-vstage" data-phone-film={phone.mark} data-strip={hasStrip ? "" : undefined} data-full={full.withStrip ?? undefined}>
         <video
           ref={videoRef}
           controls
           controlsList={hasStrip && full.can ? "nofullscreen" : undefined}
           playsInline
           preload="none"
-          src={src!}
-          poster={poster ?? undefined}
+          src={phoneFilm && phone.on ? phoneFilm.src : src!}
+          poster={(phoneFilm && phone.on ? phoneFilm.poster : poster) ?? undefined}
           aria-label={copy.videoLabel(title)}
         >
           <track key={captionFile.track.key} kind="captions" src={captionFile.track.src} srcLang="en" label={copy.captionsLabel} default={strip.on} />

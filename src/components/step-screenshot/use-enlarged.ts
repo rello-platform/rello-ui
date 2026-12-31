@@ -15,16 +15,16 @@ import { helpMarkerBox, safeHelpHref, type HelpMarkerBox } from "../../lib/help-
 /** Below this viewport width the opened picture is drawn large. */
 export const HELP_ENLARGE_BELOW = 1280;
 /** Below this one a picture that has a phone version opens as that (the same line as the article's own picture). */
-const PHONE_BELOW = 640;
+export const PHONE_BELOW = 640;
 export const HELP_DRAWN_WIDTH = { desktop: 1800, phone: 500 } as const;
 /** An outline larger than the box starts this far in from the box's edge instead of being centred. */
 const EDGE = 12;
 
-const narrower = (px: number): boolean => {
+export const narrower = (px: number, who = "screenshot-lightbox"): boolean => {
   try {
     return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(`(max-width: ${px - 0.02}px)`).matches;
   } catch (err) {
-    console.error("[rello-ui.screenshot-lightbox] couldn't read the viewport width", { px, err });
+    console.error(`[rello-ui.${who}] couldn't read the viewport width`, { px, err });
     return false;
   }
 };
@@ -74,6 +74,12 @@ function aim(m: HelpMarkerBox, W: number, H: number, cw: number, ch: number): { 
  */
 const inSight = (m: HelpMarkerBox, H: number, ch: number): boolean => ((m.top + (m.height ?? 0)) / 100) * H <= ch;
 
+/** The end of its way that the box stands at: 0 the start, 1 the end. None between them, or with nowhere to go. */
+const endOf = (at: number, way: number): 0 | 1 | null => (way < 2 ? null : at < 1 ? 0 : at > way - 1 ? 1 : null);
+
+/** Is this where a box that stood at `was` is left by a new layout: at the same spot, or cut to its new end? */
+const leftAt = (was: number, way: number, at: number): boolean => Math.abs(at - Math.min(was, Math.max(0, way))) <= 1;
+
 /** The sizes a scroll position belongs to: the picture's and the box's. */
 const sizes = (el: HTMLElement, picture: HTMLElement): string =>
   `${picture.offsetWidth}x${picture.offsetHeight}x${el.clientWidth}x${el.clientHeight}`;
@@ -89,10 +95,15 @@ export function useEnlarged(image: HelpImage, shown: boolean): Enlarged {
   /** The loaded file's own measures; they count over the data's. */
   const [loaded, setLoaded] = React.useState<{ phone: boolean; w: number; h: number } | null>(null);
   const box = React.useRef<HTMLDivElement>(null);
-  /** The middle of what the reader is looking at, as fractions of the picture. `aimedAt` marks a middle we chose. */
-  const place = React.useRef<{ x: number; y: number; aimedAt?: string } | null>(null);
+  /**
+   * The middle of what the reader is looking at, as fractions of the picture, and the edge the box stands at, if any
+   * (it counts over the middle). `aimedAt` marks a middle we chose.
+   */
+  const place = React.useRef<{ x: number; y: number; endX?: 0 | 1 | null; endY?: 0 | 1 | null; aimedAt?: string } | null>(null);
   /** Where we last put the box, so that our own scrolling is not taken for the reader's. */
   const put = React.useRef<{ left: number; top: number } | null>(null);
+  /** Where the box stood at the last look, whoever put it there. */
+  const stood = React.useRef({ left: 0, top: 0 });
   /** The sizes at the last look, so that the box shifting under a new layout is not taken for the reader's either. */
   const laid = React.useRef("");
   /** From 1280 px up: the loaded picture has had its one look for the outline. */
@@ -142,6 +153,7 @@ export function useEnlarged(image: HelpImage, shown: boolean): Enlarged {
       file.current = img.getAttribute("src"); // another file starts as if just opened
       place.current = null;
       looked.current = false;
+      el.scrollLeft = el.scrollTop = 0; // the box is the same one, and stands where the last file left it
     }
     const mode = el.dataset.size; // "full" or "whole" below 1280 px, none from there up (a whole picture can't move)
     const m = firstRef.current;
@@ -158,8 +170,8 @@ export function useEnlarged(image: HelpImage, shown: boolean): Enlarged {
       at = { ...(m ? aim(m, W, H, cw, ch) : { x: cw / 2 / W, y: ch / 2 / H }), aimedAt: sized }; // no outline: top left
       if (mode) place.current = at; // from 1280 px up nothing of ours is held: the loaded picture is looked at once
     }
-    el.scrollLeft = at.x * W - cw / 2;
-    el.scrollTop = at.y * H - ch / 2;
+    el.scrollLeft = typeof at.endX === "number" ? at.endX * (W - cw) : at.x * W - cw / 2;
+    el.scrollTop = typeof at.endY === "number" ? at.endY * (H - ch) : at.y * H - ch / 2;
   }, []);
 
   const position = React.useCallback(() => {
@@ -168,7 +180,7 @@ export function useEnlarged(image: HelpImage, shown: boolean): Enlarged {
     const el = box.current;
     const picture = el?.querySelector<HTMLElement>(".rha-iw");
     if (!el || !picture) return;
-    put.current = { left: el.scrollLeft, top: el.scrollTop };
+    put.current = stood.current = { left: el.scrollLeft, top: el.scrollTop };
     laid.current = sizes(el, picture);
   }, [arrange]);
 
@@ -191,15 +203,22 @@ export function useEnlarged(image: HelpImage, shown: boolean): Enlarged {
     const el = box.current;
     const picture = el?.querySelector<HTMLElement>(".rha-iw");
     if (!el || !picture || el.dataset.size === "whole" || !picture.offsetWidth || !picture.offsetHeight) return;
+    const was = stood.current;
+    const wayX = picture.offsetWidth - el.clientWidth;
+    const wayY = picture.offsetHeight - el.clientHeight;
+    stood.current = { left: el.scrollLeft, top: el.scrollTop };
     if (laid.current !== sizes(el, picture)) {
-      laid.current = sizes(el, picture); // the layout moved the box (WebKit says so before "resize")
-      return;
+      laid.current = sizes(el, picture);
+      // The layout moved the box (WebKit says so before "resize"). A box anywhere else was moved by the reader.
+      if (leftAt(was.left, wayX, el.scrollLeft) && leftAt(was.top, wayY, el.scrollTop)) return;
     }
     if (put.current && Math.abs(el.scrollLeft - put.current.left) < 1 && Math.abs(el.scrollTop - put.current.top) < 1) return;
     put.current = null; // the reader has moved: coming back to where we put it is theirs too
     place.current = {
       x: (el.scrollLeft + el.clientWidth / 2) / picture.offsetWidth,
       y: (el.scrollTop + el.clientHeight / 2) / picture.offsetHeight,
+      endX: endOf(el.scrollLeft, wayX),
+      endY: endOf(el.scrollTop, wayY),
     };
   }, []);
 

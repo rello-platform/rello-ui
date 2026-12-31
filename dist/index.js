@@ -840,6 +840,19 @@ function readHelpVideoDuration(value) {
   const text = typeof value === "number" && value > 0 ? formatHelpVideoTime(value) : null;
   return text !== null ? { status: "ok", seconds: value, text } : { status: "invalid", value };
 }
+function readHelpVideoPhone(value) {
+  if (value === void 0) return { status: "absent" };
+  const { src, poster, width, height } = value ?? {};
+  const whole = (v) => {
+    const href = safeHelpHref(v);
+    return href !== null && /^https?:\/\/[^/]/i.test(href) ? href : null;
+  };
+  const size = (v) => typeof v === "number" && Number.isFinite(v) && v > 0;
+  const film = whole(src);
+  const still = whole(poster);
+  if (!film || !still || !size(width) || !size(height)) return { status: "invalid" };
+  return { status: "ok", film: { src: film, poster: still, width, height } };
+}
 var CHAPTER_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 function readHelpVideoChapters(value, durationSeconds) {
   if (value === void 0) return { status: "absent" };
@@ -1123,6 +1136,7 @@ export {
   readHelpPlans,
   readHelpVideoChapters,
   readHelpVideoDuration,
+  readHelpVideoPhone,
   renderUpsellCopy,
   resolveHelpBubbleCopy,
   resolveHelpCopy,

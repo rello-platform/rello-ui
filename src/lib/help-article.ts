@@ -498,14 +498,25 @@ export interface HelpVideoChapter {
   startSeconds: number;
 }
 
+/** The film made for a phone (v3.4.0): the same recording, sound, length and captions in an upright picture. */
+export interface HelpVideoPhone {
+  src: string;
+  poster: string;
+  /** The film's measured size in pixels; the still has the same shape. */
+  width: number;
+  height: number;
+}
+
 /**
  * A ready video as the help bundle carries it from R-111 on. `durationSeconds` (measured from the file by the build) and
  * `chapters` are optional here: bundles built before R-111 have neither. The fields help-content already types come from
- * its HelpVideo (one source); only the two new ones are added, until rello-ui's help-content pin carries them.
+ * its HelpVideo (one source); only the new ones are added, until rello-ui's help-content pin carries them. `phone` came
+ * with help-content 0.8.0; a video may have none.
  */
 export type HelpReadyVideo = Extract<HelpVideo, { status: "ready" }> & {
   durationSeconds?: number;
   chapters?: HelpVideoChapter[];
+  phone?: HelpVideoPhone;
 };
 
 /** What VideoSlot takes: help-content's HelpVideo, with a ready video's running time and chapters. */
@@ -554,6 +565,26 @@ export function readHelpVideoDuration(value: unknown): HelpVideoDuration {
   if (value === undefined) return { status: "absent" };
   const text = typeof value === "number" && value > 0 ? formatHelpVideoTime(value) : null;
   return text !== null ? { status: "ok", seconds: value as number, text } : { status: "invalid", value };
+}
+
+/**
+ * The phone film, read from the bundle. Absent is normal; a value that is there but not usable is told apart from it.
+ * Its addresses must be whole ones: an older loader leaves them relative, and a page would ask its own host for them.
+ */
+export type HelpVideoPhoneFilm = { status: "ok"; film: HelpVideoPhone } | { status: "absent" } | { status: "invalid" };
+
+export function readHelpVideoPhone(value: unknown): HelpVideoPhoneFilm {
+  if (value === undefined) return { status: "absent" };
+  const { src, poster, width, height } = (value ?? {}) as Record<string, unknown>;
+  const whole = (v: unknown) => {
+    const href = safeHelpHref(v);
+    return href !== null && /^https?:\/\/[^/]/i.test(href) ? href : null;
+  };
+  const size = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+  const film = whole(src);
+  const still = whole(poster);
+  if (!film || !still || !size(width) || !size(height)) return { status: "invalid" };
+  return { status: "ok", film: { src: film, poster: still, width, height } };
 }
 
 /**

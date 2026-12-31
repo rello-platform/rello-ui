@@ -485,9 +485,58 @@ describe("the reader's own place, a late layout and a file that fails", () => {
     open(plain);
     move(0, 450);
     toDesk();
-    move(0, 0);
+    move(0, 50);
     toTablet();
-    expect(box().scrollTop).toBeCloseTo((325 / 780) * 1125 - 300);
+    expect(box().scrollTop).toBeCloseTo((375 / 780) * 1125 - 300);
+  });
+
+  it.each([
+    ["the top", 0, 0],
+    ["within a pixel of the top", 0.6, 0],
+    ["the foot", 130, 525],
+    ["within a pixel of the foot", 129.4, 525],
+  ])("HA-2374: a reader at %s is there again after a change of width", (_, top, there) => {
+    width = 1440;
+    picture = { w: 1248, h: 780 };
+    room = { w: 1248, h: 650 };
+    open(plain);
+    move(0, 40);
+    move(0, top);
+    toTablet();
+    expect(box().scrollTop).toBe(there);
+  });
+
+  it.each([
+    ["left", 0, 0],
+    ["right", 1457, 808],
+  ])("HA-2374: a reader at the %s edge is there again when the phone is turned", (_, left, there) => {
+    open(); // 1800 wide in 343
+    move(700, 100);
+    move(left, 100);
+    turn(1024, { w: 992, h: 600 });
+    expect(box().scrollLeft).toBe(there);
+  });
+
+  it("HA-2374: a box with nowhere to go is at no edge: what is in the middle stays there", () => {
+    width = 1440;
+    picture = { w: 1248, h: 780 };
+    room = { w: 1248, h: 650 };
+    open(plain);
+    move(0, 40);
+    toTablet();
+    expect(box().scrollLeft).toBeCloseTo(0.5 * 1800 - 496);
+  });
+
+  it.each([
+    ["an outline that is in sight from the top", [{ kind: "box" as const, x: 0.6, y: 0.1, w: 0.1, h: 0.04 }]],
+    ["no outline", []],
+  ])("HA-2373: the computer picture with %s starts at its top left, wherever the phone picture stood", (_, markers) => {
+    picture = { w: 500, h: 855 };
+    open(fixturePicture("pfp.upper", { desktop, phone, markers }));
+    move(90, 250);
+    toDesk();
+    expect(shown()).toHaveAttribute("src", desktop.src);
+    expect(where()).toEqual([0, 0]);
   });
 
   it("HA-2366: the box's own shifting as the window narrows is not taken for the reader's place", () => {
@@ -598,7 +647,9 @@ describe("the reader's own place, a late layout and a file that fails", () => {
     fireEvent.load(shown());
     picture = narrower; // the window is already narrower, the view not yet told
     room = around;
-    box().scrollTop = 2;
+    // The box keeps its spot, or is cut to its new end (Chromium, WebKit, Firefox, measured).
+    box().scrollLeft = Math.min(box().scrollLeft, Math.max(0, narrower.w - around.w));
+    box().scrollTop = Math.min(box().scrollTop, Math.max(0, narrower.h - around.h));
     fireEvent.scroll(box());
     toTablet();
     expect(box().scrollTop).toBeCloseTo(0.9 * 1125 - 300);
@@ -612,6 +663,29 @@ describe("the reader's own place, a late layout and a file that fails", () => {
     fireEvent.click(sizeButton()!);
     fireEvent.click(sizeButton()!);
     expect(box().scrollTop).toBeCloseTo(350);
+  });
+
+  it.each([
+    ["down", 0, 100],
+    ["sideways", 70, 0],
+  ])("HA-2375: one move %s straight after a layout change nothing told it of is kept", (_, left, top) => {
+    open(plain);
+    room = { w: 343, h: 500 };
+    move(left, top);
+    fireEvent.click(sizeButton()!);
+    fireEvent.click(sizeButton()!);
+    expect(box().scrollLeft).toBeCloseTo(left);
+    expect(box().scrollTop).toBeCloseTo(top);
+  });
+
+  it("HA-2375: cut to its new end by such a change, the box still holds the reader's place", () => {
+    open(plain);
+    move(0, 525); // the foot: 1125 high in 600
+    move(0, 520);
+    room = { w: 343, h: 700 };
+    move(0, 425); // the browser's doing
+    turn(375, { w: 343, h: 600 });
+    expect(box().scrollTop).toBeCloseTo(520);
   });
 
   it("HA-2366: each time the computer picture takes the phone picture's place it starts as if just opened", () => {

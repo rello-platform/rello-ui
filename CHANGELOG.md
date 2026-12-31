@@ -5,6 +5,26 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v3.4.0 — 2026-12-31
+
+**A phone plays the help film made for a phone** (HELP PAGES 602). A ready video may carry `phone`: the address and the still of an upright film, with its measured width and height. It has the same sound, length, captions and chapters.
+
+- **Under 640 px `VideoSlot` plays the phone film**, with its still. From 640 px up it plays the film it played before. The width is asked once, when the slot is first shown: turning the phone or changing the window's width never swaps a film.
+- **Everything around the film is as before:** captions, chapters, the running time, full screen, `#video` and `#video-<chapter>`, the transcript.
+- **Nothing on the page moves when the script starts.** The server's HTML holds the phone film's room by a width rule. A phone held sideways shows the whole film, no higher than the screen.
+- **A phone film that can't be loaded gives way to the other one**, once, at the same second, and plays on if it was playing. One `console.error` says so.
+- **A `phone` that isn't usable** (an address that isn't a whole `http(s)` one, a missing still, a size that is no number above 0) is left out, with one `console.error`. A video without `phone` is normal and says nothing; its HTML is what it was.
+- **On a page the server wrote** the HTML names the computer's film, because a server doesn't know the width. A phone then fetches the computer's still as well as its own. A slot the app draws itself fetches only its own. A film started before the page's script runs is not swapped, because the change could be heard. Without script a phone gets the film it got before.
+- **New in the root entry:** `readHelpVideoPhone` and the types `HelpVideoPhone` and `HelpVideoPhoneFilm`. `HelpReadyVideo` gains the optional `phone`.
+
+**The opened picture keeps its place better:**
+
+- The computer picture that takes a phone picture's place at 1280 px starts at its top left, or at its outline.
+- A reader at an edge of the picture is at that edge again after a change of width.
+- One move straight after a layout change that no resize announced is kept.
+
+**What each app does:** pin `#v3.4.0`, together with `@rello-platform/help-content` 0.8.0 or later. An older loader leaves the phone film's addresses relative, and the slot then plays the computer's film. An app with a Content-Security-Policy needs nothing new: the phone films come from the same host.
+
 ## v3.3.0 — 2026-12-30
 
 **Small screens** (HELP PAGES 589): the opened step picture is larger than the screen and can be moved around, "Tap to enlarge" stands under the picture, and a guide ends with room below it.
