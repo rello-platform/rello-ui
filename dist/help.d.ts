@@ -37,6 +37,12 @@ interface StepScreenshotCopy {
     standIn: string;
     dialogLabel: string;
     close: string;
+    /** Below 1280 px, the opened picture's two ways to be seen (v3.3.0): the button that shows it all at once. */
+    wholePicture?: string;
+    /** The same button while it shows the whole picture: back to the large one. */
+    fullSize?: string;
+    /** The screen-reader name of the box the large picture moves in. */
+    pictureBox?: string;
 }
 interface VideoSlotCopy {
     comingSoonTitle: string;

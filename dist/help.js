@@ -1,7 +1,7 @@
 "use client";
 
 // src/components/help-article/HelpArticle.tsx
-import * as React14 from "react";
+import * as React15 from "react";
 
 // src/lib/help-article.ts
 function helpOrList(names) {
@@ -25,13 +25,17 @@ var PLAN_BADGE_DEFAULT_COPY = {
   youreOn: (names) => names.length === 0 ? "" : `You're on ${helpAndList(names)}.`,
   seePlans: "See plans"
 };
-var STEP_SCREENSHOT_DEFAULT_COPY = {
+var STEP_SCREENSHOT_WORDS = {
   openLabel: (n) => `Open the picture for step ${n} full screen`,
   zoomHint: "Tap to enlarge",
   standIn: "Stand-in",
   dialogLabel: "Picture, full screen",
-  close: "Close picture"
+  close: "Close picture",
+  wholePicture: "Whole picture",
+  fullSize: "Full size",
+  pictureBox: "The picture. Scroll to move around it."
 };
+var STEP_SCREENSHOT_DEFAULT_COPY = STEP_SCREENSHOT_WORDS;
 var VIDEO_SLOT_DEFAULT_COPY = {
   comingSoonTitle: "Video coming soon",
   comingSoonBody: "A short walk-through of these steps, with captions and a written transcript.",
@@ -346,14 +350,14 @@ function markerRect(m, W, H, z) {
 }
 function along(m, axis, align, unit, S) {
   const start = axis === "x" ? m.left : m.top;
-  const size = (axis === "x" ? m.width : m.height) ?? 0;
+  const size2 = (axis === "x" ? m.width : m.height) ?? 0;
   const P3 = unit(start);
   if (m.kind === "circle") {
     if (align === "start") return `calc(${P3} - ${S})`;
     if (align === "end") return P3;
     return `calc(${P3} - ${S} / 2)`;
   }
-  return align === "end" ? `calc(${unit(start + size)} - ${S})` : P3;
+  return align === "end" ? `calc(${unit(start + size2)} - ${S})` : P3;
 }
 function badgeCss(m, [side, align]) {
   const S = "var(--rha-mk-s, " + HELP_MARKER_SIZES.base.badge + "px)";
@@ -430,12 +434,16 @@ function HelpPicture({
   image,
   phone = true,
   eager = false,
-  numbers = false
+  numbers = false,
+  onlyPhone = false
 }) {
   const desk = usableHelpPicture(image);
   if (!desk) return null;
-  const phoneSrc = phone && image.phone && typeof image.phone === "object" ? safeHelpHref(image.phone.src) : null;
+  const phoneSrc = (phone || onlyPhone) && image.phone && typeof image.phone === "object" ? safeHelpHref(image.phone.src) : null;
   const alt = typeof image.alt === "string" ? image.alt : "";
+  if (onlyPhone && phoneSrc) {
+    return /* @__PURE__ */ jsx("span", { className: "rha-iw", children: /* @__PURE__ */ jsx("img", { src: phoneSrc, alt, width: dims(image.phone?.w), height: dims(image.phone?.h), loading: eager ? "eager" : "lazy", decoding: "async" }) });
+  }
   const img = /* @__PURE__ */ jsx(
     "img",
     {
@@ -568,7 +576,7 @@ var HELP_ARTICLE_CSS = `
 .rha-hl{position:absolute;box-sizing:border-box;border:3px solid ${MARK};border-radius:8px;box-shadow:0 0 0 4px rgba(228,87,46,.18);pointer-events:none}
 .rha-ring{position:absolute;box-sizing:border-box;transform:translate(-50%,-50%);width:${RING_D};height:${RING_D};border:3px solid ${MARK};border-radius:999px;box-shadow:0 0 0 4px rgba(228,87,46,.18);pointer-events:none}
 .rha-mk{position:absolute;box-sizing:border-box;left:var(--rha-x, 0px);top:var(--rha-y, 0px);width:${MK_S};height:${MK_S};border:1.5px solid ${MARK};border-radius:999px;background:${MARK_BG};color:${MARK_INK};font:600 12px/1 system-ui,sans-serif;line-height:calc(${MK_S} - 3px);text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.22);pointer-events:none}
-.rha-zoomhint{position:absolute;right:10px;bottom:10px;display:inline-flex;gap:6px;align-items:center;background:rgba(17,24,39,.78);color:#FFFFFF;font:600 13px/1 system-ui,sans-serif;padding:8px 10px;border-radius:8px;pointer-events:none}
+.rha-zoomhint{display:flex;justify-content:flex-end;gap:6px;align-items:center;border-top:1px solid ${BORDER};background:${CARD};color:${MUTED};font:600 13px/1.2 system-ui,sans-serif;padding:9px 12px}
 .rha-shot figcaption,.rha-figure figcaption{font-size:14px;color:${MUTED};margin-top:6px;line-height:1.45}
 .rha-standin{display:inline-block;font-size:12px;font-weight:700;line-height:1.4;color:var(--help-standin-fg, #92400E);background:var(--help-standin-bg, #FEF3C7);border-radius:4px;padding:1px 6px}
 .rha-iw[data-has-phone] .rha-mk,.rha-iw[data-has-phone] .rha-hl,.rha-iw[data-has-phone] .rha-ring{display:var(--rha-phone-markers, block)}
@@ -660,6 +668,15 @@ var HELP_ARTICLE_CSS = `
 .rha-lb-in .rha-iw img{display:block;max-width:100%;width:auto;height:auto}
 .rha-lb-cap{max-width:900px;margin:12px 0 0;font-size:15px;line-height:1.45;text-align:center}
 .rha-lb-x{position:absolute;top:8px;right:8px;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border:0;border-radius:999px;background:#FFFFFF;color:#111827;font-size:22px;cursor:pointer}
+/* below 1280 px the opened picture is large and moves in its box (v3.3.0); the two controls stand above the box */
+.rha-lb-size{position:absolute;top:8px;left:8px;min-height:48px;min-width:44px;padding:0 18px;border:0;border-radius:999px;background:#FFFFFF;color:#111827;font:600 15px/1.2 system-ui,sans-serif;cursor:pointer}
+.rha-lb[data-enlarge] .rha-lb-in{min-height:0;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px);overscroll-behavior:contain}
+.rha-lb-in:focus-visible{outline:2px solid #FFFFFF;outline-offset:2px}
+.rha-lb[data-enlarge] .rha-lb-in .rha-iw img{width:100%;max-width:none}
+.rha-lb[data-enlarge] .rha-lb-in[data-size="full"] .rha-iw{width:var(--rha-drawn, 1800px)}
+.rha-lb[data-enlarge] .rha-lb-in[data-size="whole"] .rha-iw{width:min(calc(100vw - 32px), calc((100vh - 150px) * var(--rha-shape, 1.6)), var(--rha-file, 1800px));width:min(calc(100vw - 32px), calc((100dvh - 150px) * var(--rha-shape, 1.6)), var(--rha-file, 1800px))}
+/* the end of a guide, on a phone and a tablet: room for a round help button that floats over the page's corner */
+@media (max-width: 1024px){.rha-page{padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px))}}
 /* narrow: the rail stacks, the page's step numbers sit above the step (M2 phone) */
 @container rha (max-width: 900px){.rha-grid{grid-template-columns:minmax(0,1fr)}.rha-rail{position:static}.rha-toc{display:none}}
 @container rha (max-width: 639.98px){
@@ -804,10 +821,22 @@ function pressTakesFocus(t) {
   const c = el.closest(FOCUS_CANDIDATE);
   return c !== null && canTakeFocus(c);
 }
+function edgesAround(pop) {
+  let left = 0;
+  let right = document.documentElement.clientWidth || window.innerWidth;
+  for (let box = pop.parentElement; box && box !== document.body; box = box.parentElement) {
+    const overflow = window.getComputedStyle(box).overflowX;
+    if (!overflow || overflow === "visible") continue;
+    const r = box.getBoundingClientRect();
+    const inside = r.left + box.clientLeft;
+    left = Math.max(left, inside);
+    right = Math.min(right, box.clientWidth ? inside + box.clientWidth : r.right);
+  }
+  return { left, right };
+}
 function GlossaryTerm({ term, children, copy: copyIn, className }) {
   const copy = resolveHelpCopy(GLOSSARY_TERM_DEFAULT_COPY, copyIn);
   const [open, setOpen] = React3.useState(false);
-  const [shift, setShift] = React3.useState(0);
   const id = React3.useId();
   const wrapRef = React3.useRef(null);
   const buttonRef = React3.useRef(null);
@@ -855,12 +884,23 @@ function GlossaryTerm({ term, children, copy: copyIn, className }) {
   React3.useEffect(() => {
     if (!open) return void 0;
     const pop = popRef.current;
-    if (pop && typeof window !== "undefined") {
+    const fit = () => {
+      if (!pop) return;
+      pop.style.left = pop.style.maxWidth = pop.style.boxSizing = "";
+      const edge = edgesAround(pop);
+      const room = edge.right - edge.left;
       const r = pop.getBoundingClientRect();
-      const over = r.right - (window.innerWidth - 8);
-      setShift(over > 0 ? -Math.min(over, Math.max(0, r.left - 8)) : 0);
-      pop.focus();
-    }
+      if (r.width > room) {
+        pop.style.boxSizing = "border-box";
+        pop.style.maxWidth = `${room}px`;
+      }
+      const margin = Math.max(0, Math.min(8, (room - r.width) / 2));
+      const shift = Math.max(edge.left + margin - r.left, Math.min(0, edge.right - margin - r.right));
+      if (shift) pop.style.left = `${shift}px`;
+    };
+    fit();
+    pop?.focus();
+    window.addEventListener("resize", fit);
     const onKey = (e) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -877,6 +917,7 @@ function GlossaryTerm({ term, children, copy: copyIn, className }) {
     document.addEventListener("pointerdown", onDown, true);
     document.addEventListener("mousedown", onDown, true);
     return () => {
+      window.removeEventListener("resize", fit);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onDown, true);
       document.removeEventListener("mousedown", onDown, true);
@@ -914,7 +955,6 @@ function GlossaryTerm({ term, children, copy: copyIn, className }) {
         "aria-label": copy.dialogLabel(term.term),
         tabIndex: -1,
         className: "rha-pop",
-        style: shift ? { transform: `translateX(${shift}px)` } : void 0,
         children: [
           /* @__PURE__ */ jsx6("b", { children: term.term }),
           /* @__PURE__ */ jsx6("span", { children: term.meaning })
@@ -1033,17 +1073,168 @@ function QuickAnswer({ article, copy: copyIn, headingLevel = 2, className }) {
 }
 
 // src/components/video-slot/VideoSlot.tsx
-import * as React12 from "react";
+import * as React13 from "react";
 
 // src/components/help-article/help-blocks.tsx
-import * as React8 from "react";
+import * as React9 from "react";
 
 // src/components/step-screenshot/StepScreenshot.tsx
-import * as React7 from "react";
+import * as React8 from "react";
 
 // src/components/step-screenshot/ScreenshotLightbox.tsx
-import * as React6 from "react";
+import * as React7 from "react";
 import { createPortal } from "react-dom";
+
+// src/components/step-screenshot/use-enlarged.ts
+import * as React6 from "react";
+var HELP_ENLARGE_BELOW = 1280;
+var PHONE_BELOW = 640;
+var HELP_DRAWN_WIDTH = { desktop: 1800, phone: 500 };
+var EDGE = 12;
+var narrower = (px) => {
+  try {
+    return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(`(max-width: ${px - 0.02}px)`).matches;
+  } catch (err) {
+    console.error("[rello-ui.screenshot-lightbox] couldn't read the viewport width", { px, err });
+    return false;
+  }
+};
+var size = (n) => typeof n === "number" && Number.isFinite(n) && n > 0 ? n : null;
+function aim(m, W, H, cw, ch) {
+  const w = (m.width ?? 0) / 100;
+  const h = (m.height ?? 0) / 100;
+  const x = m.left / 100;
+  const y = m.top / 100;
+  return {
+    x: w * W > cw ? (x * W - EDGE + cw / 2) / W : x + w / 2,
+    y: h * H > ch ? (y * H - EDGE + ch / 2) / H : y + h / 2
+  };
+}
+var inSight = (m, H, ch) => (m.top + (m.height ?? 0)) / 100 * H <= ch;
+var sizes = (el, picture) => `${picture.offsetWidth}x${picture.offsetHeight}x${el.clientWidth}x${el.clientHeight}`;
+var useIsoLayoutEffect = typeof window !== "undefined" ? React6.useLayoutEffect : React6.useEffect;
+function useEnlarged(image, shown) {
+  const [opened, setOpened] = React6.useState(null);
+  const [whole, setWhole] = React6.useState(false);
+  const [over, setOver] = React6.useState(false);
+  const [broken, setBroken] = React6.useState(false);
+  const [loaded, setLoaded] = React6.useState(null);
+  const box = React6.useRef(null);
+  const place = React6.useRef(null);
+  const put = React6.useRef(null);
+  const laid = React6.useRef("");
+  const looked = React6.useRef(false);
+  const file = React6.useRef(null);
+  const phoneFile = image?.phone && typeof image.phone === "object" && safeHelpHref(image.phone.src) ? image.phone : null;
+  const phone = !!opened?.large && opened.phone && !!phoneFile && !broken;
+  const stated = phone ? phoneFile : image?.desktop;
+  const measured = loaded?.phone === phone ? loaded : null;
+  const fileW = size(measured?.w) ?? size(stated?.w);
+  const fileH = size(measured?.h) ?? size(stated?.h);
+  useIsoLayoutEffect(() => {
+    if (!shown) {
+      setOpened(null);
+      setWhole(false);
+      setBroken(false);
+      setLoaded(null);
+      place.current = null;
+      looked.current = false;
+      return void 0;
+    }
+    setOpened({ large: narrower(HELP_ENLARGE_BELOW), phone: narrower(PHONE_BELOW) });
+    return void 0;
+  }, [shown]);
+  const first = !phone && Array.isArray(image?.markers) ? image.markers.map(helpMarkerBox).find((m) => m !== null) ?? null : null;
+  const firstRef = React6.useRef(first);
+  firstRef.current = first;
+  const arrange = React6.useCallback(() => {
+    const el = box.current;
+    const picture = el?.querySelector(".rha-iw");
+    const img = picture?.querySelector("img");
+    if (!el || !picture || !img) return;
+    const W = picture.offsetWidth;
+    const H = picture.offsetHeight;
+    const cw = el.clientWidth;
+    const ch = el.clientHeight;
+    if (!W || !H || !cw || !ch) return;
+    setOver(W > cw || H > ch);
+    if (file.current !== img.getAttribute("src")) {
+      file.current = img.getAttribute("src");
+      place.current = null;
+      looked.current = false;
+    }
+    const mode = el.dataset.size;
+    const m = firstRef.current;
+    const sized = `${W}x${H}`;
+    let at = place.current;
+    if (!at || at.aimedAt && at.aimedAt !== sized) {
+      if (!mode) {
+        if (looked.current) return;
+        looked.current = img.complete;
+        if (!m || inSight(m, H, ch)) return;
+      }
+      at = { ...m ? aim(m, W, H, cw, ch) : { x: cw / 2 / W, y: ch / 2 / H }, aimedAt: sized };
+      if (mode) place.current = at;
+    }
+    el.scrollLeft = at.x * W - cw / 2;
+    el.scrollTop = at.y * H - ch / 2;
+  }, []);
+  const position = React6.useCallback(() => {
+    arrange();
+    const el = box.current;
+    const picture = el?.querySelector(".rha-iw");
+    if (!el || !picture) return;
+    put.current = { left: el.scrollLeft, top: el.scrollTop };
+    laid.current = sizes(el, picture);
+  }, [arrange]);
+  useIsoLayoutEffect(() => {
+    if (opened) position();
+  }, [opened, whole, phone, loaded, position]);
+  React6.useEffect(() => {
+    if (!shown) return void 0;
+    const onResize = () => {
+      const next = narrower(HELP_ENLARGE_BELOW);
+      setOpened((was) => was && was.large !== next ? { ...was, large: next } : was);
+      position();
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [shown, position]);
+  const onScroll = React6.useCallback(() => {
+    const el = box.current;
+    const picture = el?.querySelector(".rha-iw");
+    if (!el || !picture || el.dataset.size === "whole" || !picture.offsetWidth || !picture.offsetHeight) return;
+    if (laid.current !== sizes(el, picture)) {
+      laid.current = sizes(el, picture);
+      return;
+    }
+    if (put.current && Math.abs(el.scrollLeft - put.current.left) < 1 && Math.abs(el.scrollTop - put.current.top) < 1) return;
+    put.current = null;
+    place.current = {
+      x: (el.scrollLeft + el.clientWidth / 2) / picture.offsetWidth,
+      y: (el.scrollTop + el.clientHeight / 2) / picture.offsetHeight
+    };
+  }, []);
+  const toggleWhole = React6.useCallback(() => setWhole((was) => !was), []);
+  const onLoad = (e) => {
+    const img = e.target;
+    setLoaded({ phone, w: img.naturalWidth, h: img.naturalHeight });
+  };
+  const onError = () => {
+    if (!phone) return;
+    console.error("[rello-ui.screenshot-lightbox] the phone picture couldn't be loaded; showing the computer one", { src: phoneFile?.src });
+    setBroken(true);
+  };
+  const drawn = phone ? HELP_DRAWN_WIDTH.phone : HELP_DRAWN_WIDTH.desktop;
+  const style = {
+    "--rha-drawn": `${fileW ? Math.min(drawn, fileW) : drawn}px`,
+    "--rha-file": `${fileW ?? drawn}px`,
+    "--rha-shape": fileW && fileH ? fileW / fileH : 1.6
+  };
+  return { opened: opened && { large: opened.large, phone }, over, whole, toggleWhole, box, style, onScroll, onLoad, onError };
+}
+
+// src/components/step-screenshot/ScreenshotLightbox.tsx
 import { jsx as jsx9, jsxs as jsxs7 } from "react/jsx-runtime";
 var lockCount = 0;
 var savedOverflow = "";
@@ -1060,23 +1251,26 @@ function unlockScroll() {
 }
 function ScreenshotLightbox({ image, open, onClose, caption, returnFocusRef, copy: copyIn }) {
   const copy = resolveHelpCopy(STEP_SCREENSHOT_DEFAULT_COPY, copyIn);
-  const closeRef = React6.useRef(null);
-  const onCloseRef = React6.useRef(onClose);
+  const closeRef = React7.useRef(null);
+  const sizeRef = React7.useRef(null);
+  const onCloseRef = React7.useRef(onClose);
   onCloseRef.current = onClose;
   const showable = open && typeof document !== "undefined" && usableHelpPicture(image) !== null;
-  const requestClose = React6.useCallback(() => {
+  const view = useEnlarged(image, showable);
+  const viewBox = view.box;
+  const requestClose = React7.useCallback(() => {
     try {
       onCloseRef.current();
     } catch (err) {
       console.error("[rello-ui.screenshot-lightbox] onClose threw", { imageId: image?.id, err });
     }
   }, [image?.id]);
-  React6.useEffect(() => {
+  React7.useEffect(() => {
     if (!showable) return void 0;
     lockScroll();
     return unlockScroll;
   }, [showable]);
-  React6.useEffect(() => {
+  React7.useEffect(() => {
     if (!showable) return void 0;
     const opener = returnFocusRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     closeRef.current?.focus();
@@ -1084,7 +1278,7 @@ function ScreenshotLightbox({ image, open, onClose, caption, returnFocusRef, cop
       if (opener && opener.isConnected) opener.focus();
     };
   }, [showable]);
-  React6.useEffect(() => {
+  React7.useEffect(() => {
     if (!showable) return void 0;
     const onKey = (e) => {
       if (e.key === "Escape") {
@@ -1094,16 +1288,22 @@ function ScreenshotLightbox({ image, open, onClose, caption, returnFocusRef, cop
       } else if (e.key === "Tab") {
         e.preventDefault();
         e.stopPropagation();
-        closeRef.current?.focus();
+        const stops = [closeRef.current, sizeRef.current, viewBox.current?.tabIndex === 0 ? viewBox.current : null].filter(
+          (el) => el !== null
+        );
+        const at = stops.indexOf(document.activeElement);
+        const next = e.shiftKey ? at <= 0 ? stops.length - 1 : at - 1 : (at + 1) % stops.length;
+        stops[next]?.focus();
       }
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [showable, requestClose]);
+  }, [showable, requestClose, viewBox]);
   if (open && !showable && typeof document !== "undefined") {
     console.error("[rello-ui.screenshot-lightbox] no picture to show", { imageId: image?.id });
   }
   if (!showable) return null;
+  const large = !!view.opened?.large;
   return createPortal(
     /* @__PURE__ */ jsxs7(
       "div",
@@ -1113,13 +1313,30 @@ function ScreenshotLightbox({ image, open, onClose, caption, returnFocusRef, cop
         "aria-modal": "true",
         "aria-label": copy.dialogLabel,
         "data-help-lightbox": "",
+        "data-enlarge": large ? "" : void 0,
         onClick: (e) => {
           if (e.target === e.currentTarget) requestClose();
         },
         children: [
           /* @__PURE__ */ jsx9("style", { "data-rello-help-lightbox-css": "", children: HELP_ARTICLE_CSS }),
           /* @__PURE__ */ jsx9("button", { ref: closeRef, type: "button", className: "rha-lb-x", "aria-label": copy.close, onClick: requestClose, children: /* @__PURE__ */ jsx9(CloseIcon, {}) }),
-          /* @__PURE__ */ jsx9("div", { className: "rha-lb-in", children: /* @__PURE__ */ jsx9(HelpPicture, { image, phone: false, eager: true, numbers: HELP_PICTURE_NUMBERS_ON }) }),
+          large ? /* @__PURE__ */ jsx9("button", { ref: sizeRef, type: "button", className: "rha-lb-size", onClick: view.toggleWhole, children: view.whole ? copy.fullSize : copy.wholePicture }) : null,
+          /* @__PURE__ */ jsx9(
+            "div",
+            {
+              ref: view.box,
+              className: "rha-lb-in",
+              ...large || view.over ? { tabIndex: 0, role: "region", "aria-label": copy.pictureBox } : {},
+              ...large ? { "data-size": view.whole ? "whole" : "full", style: view.style } : {},
+              onScroll: view.onScroll,
+              onLoad: view.onLoad,
+              onError: view.onError,
+              children: view.opened ? (
+                // Each file has its own <img>, so nothing of the last one's loading carries over.
+                /* @__PURE__ */ jsx9(HelpPicture, { image, phone: false, onlyPhone: view.opened.phone, eager: true, numbers: HELP_PICTURE_NUMBERS_ON }, String(view.opened.phone))
+              ) : null
+            }
+          ),
           caption ? /* @__PURE__ */ jsx9("p", { className: "rha-lb-cap", children: caption }) : null
         ]
       }
@@ -1132,12 +1349,12 @@ function ScreenshotLightbox({ image, open, onClose, caption, returnFocusRef, cop
 import { jsx as jsx10, jsxs as jsxs8 } from "react/jsx-runtime";
 function StepScreenshot({ image, stepNumber, onOpen, title, imageId, copy: copyIn, className }) {
   const copy = resolveHelpCopy(STEP_SCREENSHOT_DEFAULT_COPY, copyIn);
-  const [open, setOpen] = React7.useState(false);
-  const buttonRef = React7.useRef(null);
+  const [open, setOpen] = React8.useState(false);
+  const buttonRef = React8.useRef(null);
   const usable = usableHelpPicture(image);
   const id = image?.id ?? imageId ?? null;
   const stand = !!image && image.standIn === true;
-  React7.useEffect(() => {
+  React8.useEffect(() => {
     if (usable) return;
     if (!image) console.error("[rello-ui.step-screenshot] no image for this step; the step shows without a picture", { imageId: id, stepNumber });
     else if (!stand) console.error("[rello-ui.step-screenshot] image has no picture to show; the step shows without one", { imageId: id, stepNumber });
@@ -1222,12 +1439,12 @@ function HelpBlocks({
           /* @__PURE__ */ jsx11("dd", { children: /* @__PURE__ */ jsx11(HelpBlocks, { blocks: q.a, settings }) })
         ] }, k)) }, `qa-${i}`)
       );
-      if (insertAfter && insertAfter.index >= i && insertAfter.index < j) out.push(/* @__PURE__ */ jsx11(React8.Fragment, { children: insertAfter.node }, "ins"));
+      if (insertAfter && insertAfter.index >= i && insertAfter.index < j) out.push(/* @__PURE__ */ jsx11(React9.Fragment, { children: insertAfter.node }, "ins"));
       i = j - 1;
       continue;
     }
-    out.push(/* @__PURE__ */ jsx11(React8.Fragment, { children: renderBlock(b, i, blocks, settings, inline.warnOnce) }, i));
-    if (insertAfter && insertAfter.index === i) out.push(/* @__PURE__ */ jsx11(React8.Fragment, { children: insertAfter.node }, "ins"));
+    out.push(/* @__PURE__ */ jsx11(React9.Fragment, { children: renderBlock(b, i, blocks, settings, inline.warnOnce) }, i));
+    if (insertAfter && insertAfter.index === i) out.push(/* @__PURE__ */ jsx11(React9.Fragment, { children: insertAfter.node }, "ins"));
   }
   return /* @__PURE__ */ jsx11(Fragment6, { children: out });
 }
@@ -1320,7 +1537,7 @@ function HelpSteps({ items, settings: s }) {
 }
 
 // src/components/video-slot/use-caption-file.ts
-import * as React9 from "react";
+import * as React10 from "react";
 var CAPTION_READ_LIMIT_MS = 15e3;
 var WEBVTT = /^WEBVTT(?:[ \t\r\n]|$)/;
 function isOwnSite(address) {
@@ -1338,12 +1555,12 @@ async function readCaptionFile(address, signal) {
   return new Blob([text], { type: "text/vtt" });
 }
 function useCaptionFile(address, title) {
-  const [read, setRead] = React9.useState(null);
-  const titleRef = React9.useRef(title);
-  React9.useEffect(() => {
+  const [read, setRead] = React10.useState(null);
+  const titleRef = React10.useRef(title);
+  React10.useEffect(() => {
     titleRef.current = title;
   }, [title]);
-  React9.useEffect(() => {
+  React10.useEffect(() => {
     if (address === null) return;
     if (isOwnSite(address)) {
       setRead({ address, track: { key: address, src: address }, state: "given" });
@@ -1385,27 +1602,27 @@ function useCaptionFile(address, title) {
 }
 
 // src/components/video-slot/use-caption-strip.ts
-import * as React10 from "react";
-var useIsoLayoutEffect = typeof window !== "undefined" ? React10.useLayoutEffect : React10.useEffect;
+import * as React11 from "react";
+var useIsoLayoutEffect2 = typeof window !== "undefined" ? React11.useLayoutEffect : React11.useEffect;
 var NO_LINES = [];
 var list = (cues) => Array.from(cues ?? []);
 var same = (a, b) => a.length === b.length && a.every((line, i) => line === b[i]);
 var wordsOf = (cue) => (cue.getCueAsHTML().textContent ?? "").trim();
 function useCaptionStrip(videoRef, file, filmAlone) {
-  const [on, setOn] = React10.useState(true);
-  const [due, setDue] = React10.useState(NO_LINES);
-  const [groups, setGroups] = React10.useState([]);
-  const [empty, setEmpty] = React10.useState(false);
-  const onRef = React10.useRef(true);
-  const aloneRef = React10.useRef(filmAlone);
-  const track = React10.useRef(null);
-  const turn = React10.useCallback((next) => {
+  const [on, setOn] = React11.useState(true);
+  const [due, setDue] = React11.useState(NO_LINES);
+  const [groups, setGroups] = React11.useState([]);
+  const [empty, setEmpty] = React11.useState(false);
+  const onRef = React11.useRef(true);
+  const aloneRef = React11.useRef(filmAlone);
+  const track = React11.useRef(null);
+  const turn = React11.useCallback((next) => {
     onRef.current = next;
     setOn(next);
     track.current?.setMode();
   }, []);
   const { key, src } = file;
-  useIsoLayoutEffect(() => {
+  useIsoLayoutEffect2(() => {
     const video = videoRef.current;
     const element = video?.querySelector("track");
     const text = element?.track;
@@ -1471,15 +1688,15 @@ function useCaptionStrip(videoRef, file, filmAlone) {
       setEmpty(false);
     };
   }, [videoRef, key, src, turn]);
-  useIsoLayoutEffect(() => {
+  useIsoLayoutEffect2(() => {
     aloneRef.current = filmAlone;
     track.current?.setWords();
   }, [filmAlone]);
-  return { on, toggle: React10.useCallback(() => turn(!onRef.current), [turn]), due, groups, empty };
+  return { on, toggle: React11.useCallback(() => turn(!onRef.current), [turn]), due, groups, empty };
 }
 
 // src/components/video-slot/use-full-screen.ts
-import * as React11 from "react";
+import * as React12 from "react";
 var page = () => document;
 var inFullScreen = () => page().fullscreenElement ?? page().webkitFullscreenElement ?? null;
 function canFill(el) {
@@ -1518,13 +1735,13 @@ function turnFreely() {
   }
 }
 function useFullScreen(parts, shown) {
-  const [can, setCan] = React11.useState(false);
-  const [full, setFull] = React11.useState("no");
-  const stepBack = React11.useCallback((err) => {
+  const [can, setCan] = React12.useState(false);
+  const [full, setFull] = React12.useState("no");
+  const stepBack = React12.useCallback((err) => {
     refused("enter", err);
-    setCan(false);
-  }, []);
-  React11.useEffect(() => {
+    if (inFullScreen() !== parts.stage.current) setCan(false);
+  }, [parts]);
+  React12.useEffect(() => {
     const stage = parts.stage.current;
     const video = parts.video.current;
     if (!shown || !stage || !video) return;
@@ -1548,16 +1765,16 @@ function useFullScreen(parts, shown) {
       const strip = parts.strip.current;
       if (!strip || typeof strip.showPopover !== "function") return false;
       const room = () => void (video.style.paddingBottom = `${strip.offsetHeight}px`);
-      const size = new ResizeObserver(room);
+      const size2 = new ResizeObserver(room);
       putBack = () => {
-        size.disconnect();
+        size2.disconnect();
         video.style.paddingBottom = "";
         strip.removeAttribute("popover");
       };
       strip.setAttribute("popover", "manual");
       strip.showPopover();
       room();
-      size.observe(strip);
+      size2.observe(strip);
       return true;
     };
     const onChange = () => {
@@ -1600,7 +1817,7 @@ function useFullScreen(parts, shown) {
       putBack?.();
     };
   }, [parts, shown, stepBack]);
-  const toggle = React11.useCallback(() => {
+  const toggle = React12.useCallback(() => {
     if (inFullScreen()) leave();
     else if (parts.stage.current) enter(parts.stage.current, stepBack);
   }, [parts, stepBack]);
@@ -1621,9 +1838,9 @@ function chapterFromHash(hash, chapters) {
   return chapters.find((c) => helpVideoChapterAnchorId(c.id) === h) ?? "slot";
 }
 function StripButton({ film, buttonRef, ...rest }) {
-  const own = React12.useRef(null);
+  const own = React13.useRef(null);
   const ref = buttonRef ?? own;
-  useIsoLayoutEffect(() => {
+  useIsoLayoutEffect2(() => {
     const button = ref.current;
     return () => {
       if (document.activeElement === button) film.current?.focus({ preventScroll: true });
@@ -1644,30 +1861,30 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
   const duration = readHelpVideoDuration(ready ? ready.durationSeconds : void 0);
   const chapterRead = readHelpVideoChapters(ready ? ready.chapters : void 0, duration.status === "ok" ? duration.seconds : null);
   const chaptersKey = chapterRead.status === "ok" ? JSON.stringify(chapterRead.chapters) : "";
-  const chapters = React12.useMemo(() => chaptersKey ? JSON.parse(chaptersKey) : [], [chaptersKey]);
+  const chapters = React13.useMemo(() => chaptersKey ? JSON.parse(chaptersKey) : [], [chaptersKey]);
   const durationStatus = duration.status;
   const durationValue = duration.status === "invalid" ? duration.value : void 0;
   const chapterProblem = chapterRead.status === "invalid" ? chapterRead.reason : null;
-  const videoRef = React12.useRef(null);
-  const rootRef = React12.useRef(null);
-  const stageRef = React12.useRef(null);
-  const stripRef = React12.useRef(null);
-  const fullButtonRef = React12.useRef(null);
-  const parts = React12.useMemo(() => ({ stage: stageRef, video: videoRef, strip: stripRef, button: fullButtonRef }), []);
+  const videoRef = React13.useRef(null);
+  const rootRef = React13.useRef(null);
+  const stageRef = React13.useRef(null);
+  const stripRef = React13.useRef(null);
+  const fullButtonRef = React13.useRef(null);
+  const parts = React13.useMemo(() => ({ stage: stageRef, video: videoRef, strip: stripRef, button: fullButtonRef }), []);
   const captionFile = useCaptionFile(shown ? captions : null, title);
   const full = useFullScreen(parts, shown);
   const strip = useCaptionStrip(videoRef, captionFile.track, full.filmAlone);
   const noCaptions = captionFile.state === "failed" || captionFile.state === "given" && strip.empty;
   const hasStrip = !noCaptions || full.withStrip !== null;
-  const pendingStart = React12.useRef(null);
-  const [enhanced, setEnhanced] = React12.useState(false);
-  const logged = React12.useRef(/* @__PURE__ */ new Set());
-  const uid = React12.useId();
-  React12.useEffect(() => {
+  const pendingStart = React13.useRef(null);
+  const [enhanced, setEnhanced] = React13.useState(false);
+  const logged = React13.useRef(/* @__PURE__ */ new Set());
+  const uid = React13.useId();
+  React13.useEffect(() => {
     if (broken) console.error("[rello-ui.video-slot] video or captions address not allowed; no video shown", { title });
     if (unknown) console.error("[rello-ui.video-slot] unknown video status; no video shown", { title, status: video.status });
   }, [broken, unknown, title, video]);
-  React12.useEffect(() => {
+  React13.useEffect(() => {
     if (!shown) return;
     const once = (key, log) => {
       if (logged.current.has(key)) return;
@@ -1682,10 +1899,10 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
     if (chapterProblem !== null)
       once(`c:${title}:${chapterProblem}`, () => console.error("[rello-ui.video-slot] chapters break the contract; chapter list dropped, video kept", { title, reason: chapterProblem }));
   }, [shown, durationStatus, durationValue, chapterProblem, title]);
-  React12.useEffect(() => {
+  React13.useEffect(() => {
     setEnhanced(true);
   }, []);
-  const seekTo = React12.useCallback((start, focus) => {
+  const seekTo = React13.useCallback((start, focus) => {
     const v = videoRef.current;
     if (!v) return;
     try {
@@ -1696,7 +1913,7 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
     pendingStart.current = v.readyState >= 1 ? null : start;
     if (focus) v.focus();
   }, []);
-  React12.useEffect(() => {
+  React13.useEffect(() => {
     const v = videoRef.current;
     if (!shown || !v) return;
     const onMeta = () => {
@@ -1713,7 +1930,7 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
     v.addEventListener("loadedmetadata", onMeta);
     return () => v.removeEventListener("loadedmetadata", onMeta);
   }, [shown]);
-  React12.useEffect(() => {
+  React13.useEffect(() => {
     if (!shown || typeof window === "undefined") return;
     let frame = 0;
     const scrollToVideo = () => {
@@ -1828,7 +2045,7 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
 }
 
 // src/components/was-this-helpful/help-feedback.tsx
-import * as React13 from "react";
+import * as React14 from "react";
 
 // src/lib/help-home.ts
 var HELP_CLIENT_EVENT_ID_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
@@ -1991,24 +2208,24 @@ function focusInside(root) {
 }
 function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, className }) {
   const copy = resolveHelpCopy(WAS_THIS_HELPFUL_NOTE_DEFAULT_COPY, copyIn);
-  const id = React13.useId();
-  const [phase, setPhase] = React13.useState("idle");
-  const [note, setNote] = React13.useState("");
-  const [error, setError] = React13.useState("");
-  const textRef = React13.useRef(null);
-  const rootRef = React13.useRef(null);
-  const statusRef = React13.useRef(null);
-  const focusStatus = React13.useRef(false);
-  const inFlight = React13.useRef(false);
-  const noteEvent = React13.useRef(null);
-  const mounted = React13.useRef(true);
-  React13.useEffect(() => {
+  const id = React14.useId();
+  const [phase, setPhase] = React14.useState("idle");
+  const [note, setNote] = React14.useState("");
+  const [error, setError] = React14.useState("");
+  const textRef = React14.useRef(null);
+  const rootRef = React14.useRef(null);
+  const statusRef = React14.useRef(null);
+  const focusStatus = React14.useRef(false);
+  const inFlight = React14.useRef(false);
+  const noteEvent = React14.useRef(null);
+  const mounted = React14.useRef(true);
+  React14.useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  React13.useEffect(() => {
+  React14.useEffect(() => {
     if (phase === "no") textRef.current?.focus();
     if (phase === "yes" || phase === "no-thanks" || phase === "sent") {
       const move = focusStatus.current;
@@ -2149,10 +2366,10 @@ function HelpArticle(props) {
   } = props;
   const copy = resolveHelpCopy(HELP_ARTICLE_DEFAULT_COPY, copyIn);
   const panel = variant === "panel";
-  const uid = React14.useId();
+  const uid = React15.useId();
   const titleId = `${uid}-title`;
   const warnOnce = useWarnOnce();
-  const inline = React14.useMemo(
+  const inline = React15.useMemo(
     () => ({
       glossary: Array.isArray(glossary) ? glossary : [],
       articleHref: typeof articleHref === "function" ? articleHref : null,
@@ -2163,12 +2380,12 @@ function HelpArticle(props) {
     [glossary, articleHref, copy.opensInNewTab, glossaryCopy, warnOnce]
   );
   const valid = !!article && typeof article === "object" && typeof article.slug === "string" && typeof article.title === "string";
-  React14.useEffect(() => {
+  React15.useEffect(() => {
     if (!valid) console.error("[rello-ui.help-article] article is missing its slug or title; nothing shown", { slug: article?.slug });
   }, [valid, article]);
-  const [copyStatus, setCopyStatus] = React14.useState("");
-  const statusTimer = React14.useRef(null);
-  React14.useEffect(() => () => {
+  const [copyStatus, setCopyStatus] = React15.useState("");
+  const statusTimer = React15.useRef(null);
+  React15.useEffect(() => () => {
     if (statusTimer.current) clearTimeout(statusTimer.current);
   }, []);
   if (!valid) return null;
@@ -2328,13 +2545,13 @@ function HelpArticle(props) {
 }
 
 // src/components/help-center-home/HelpCenterHome.tsx
-import * as React17 from "react";
+import * as React18 from "react";
 
 // src/components/help-search/HelpSearch.tsx
-import * as React16 from "react";
+import * as React17 from "react";
 
 // src/components/help-center-home/help-home-styles.tsx
-import * as React15 from "react";
+import * as React16 from "react";
 import { jsx as jsx15, jsxs as jsxs13 } from "react/jsx-runtime";
 var BRAND2 = "var(--brand-primary, #3B5998)";
 var ON_BRAND2 = "var(--brand-primary-foreground, #FFFFFF)";
@@ -2448,9 +2665,9 @@ var HELP_HOME_CSS = `
 .rht-msg{position:sticky;bottom:0;margin:auto -16px 0;padding:10px 16px;background:${CARD2};border-top:1px solid ${BORDER2}}
 .rht-msg .rha-btn{width:100%}
 `;
-var HelpHomeStyleContext = React15.createContext(false);
+var HelpHomeStyleContext = React16.createContext(false);
 function HelpHomeStyles() {
-  const inside = React15.useContext(HelpHomeStyleContext);
+  const inside = React16.useContext(HelpHomeStyleContext);
   if (inside) return null;
   return /* @__PURE__ */ jsx15("style", { "data-rello-help-home-css": "", children: HELP_HOME_CSS });
 }
@@ -2483,17 +2700,17 @@ function HelpSearch({
   inputRef
 }) {
   const copy = resolveHelpCopy(HELP_SEARCH_DEFAULT_COPY, copyIn);
-  const id = React16.useId();
+  const id = React17.useId();
   const listId = `${id}-list`;
   const inline = layout === "inline";
-  const [query, setQuery] = React16.useState("");
-  const [open, setOpen] = React16.useState(false);
-  const [inlineClosed, setInlineClosed] = React16.useState(false);
-  const [active, setActive] = React16.useState(-1);
-  const rootRef = React16.useRef(null);
-  const boxRef = React16.useRef(null);
-  const reported = React16.useRef(/* @__PURE__ */ new Set());
-  const found = React16.useMemo(() => {
+  const [query, setQuery] = React17.useState("");
+  const [open, setOpen] = React17.useState(false);
+  const [inlineClosed, setInlineClosed] = React17.useState(false);
+  const [active, setActive] = React17.useState(-1);
+  const rootRef = React17.useRef(null);
+  const boxRef = React17.useRef(null);
+  const reported = React17.useRef(/* @__PURE__ */ new Set());
+  const found = React17.useMemo(() => {
     if (!helpSearchCanRun(query)) return { hits: [], reason: "too-short" };
     if (typeof search !== "function") {
       console.error("[rello-ui.help-search] no search function; nothing can be searched");
@@ -2611,7 +2828,7 @@ function HelpSearch({
           onClick: () => pick(h),
           children: [
             /* @__PURE__ */ jsxs14("span", { className: "rhs-opt-text", children: [
-              /* @__PURE__ */ jsx16("span", { className: "rhs-opt-title", children: helpHighlight(h.title, h.matchedTerms).map((piece, k) => piece.mark ? /* @__PURE__ */ jsx16("mark", { children: piece.text }, k) : /* @__PURE__ */ jsx16(React16.Fragment, { children: piece.text }, k)) }),
+              /* @__PURE__ */ jsx16("span", { className: "rhs-opt-title", children: helpHighlight(h.title, h.matchedTerms).map((piece, k) => piece.mark ? /* @__PURE__ */ jsx16("mark", { children: piece.text }, k) : /* @__PURE__ */ jsx16(React17.Fragment, { children: piece.text }, k)) }),
               topic ? /* @__PURE__ */ jsx16("span", { className: "rhs-opt-topic", children: topic }) : null
             ] }),
             inline ? /* @__PURE__ */ jsx16(ChevronRight, {}) : null
@@ -2698,16 +2915,16 @@ function HelpCenterHome(props) {
     className
   } = props;
   const copy = resolveHelpCopy(HELP_CENTER_HOME_DEFAULT_COPY, copyIn);
-  const uid = React17.useId();
-  const [openTopics, setOpenTopics] = React17.useState(() => /* @__PURE__ */ new Set());
+  const uid = React18.useId();
+  const [openTopics, setOpenTopics] = React18.useState(() => /* @__PURE__ */ new Set());
   const names = bundle && typeof bundle === "object" && bundle.names && typeof bundle.names === "object" ? bundle.names : null;
-  const articles = React17.useMemo(() => Array.isArray(bundle?.articles) ? bundle.articles.filter(isArticle2) : [], [bundle]);
-  const bySlug = React17.useMemo(() => new Map(articles.map((a) => [a.slug, a])), [articles]);
-  const topics = React17.useMemo(
+  const articles = React18.useMemo(() => Array.isArray(bundle?.articles) ? bundle.articles.filter(isArticle2) : [], [bundle]);
+  const bySlug = React18.useMemo(() => new Map(articles.map((a) => [a.slug, a])), [articles]);
+  const topics = React18.useMemo(
     () => (Array.isArray(bundle?.topics) ? bundle.topics : []).filter((t) => !!t && typeof t.key === "string" && typeof t.title === "string").sort((a, b) => (Number.isFinite(a.order) ? a.order : 0) - (Number.isFinite(b.order) ? b.order : 0)),
     [bundle]
   );
-  const topicTitle = React17.useCallback((key) => topics.find((t) => t.key === key)?.title ?? null, [topics]);
+  const topicTitle = React18.useCallback((key) => topics.find((t) => t.key === key)?.title ?? null, [topics]);
   const href = (slug) => {
     try {
       return safeHelpHref(articleHref(slug));
@@ -2828,7 +3045,7 @@ function HelpCenterHome(props) {
   const words = (Array.isArray(bundle?.glossary) ? bundle.glossary : []).filter((g) => !!g && typeof g.term === "string" && typeof g.meaning === "string").slice(0, 4);
   const supportName = names && typeof names.supportName === "string" && names.supportName.trim() !== "" ? names.supportName : null;
   const supportEmail = helpSupportEmail(names?.supportEmail);
-  React17.useEffect(() => {
+  React18.useEffect(() => {
     if (!supportEmail) console.error("[rello-ui.help-center-home] the bundle's names.supportEmail is not an address; it is left out", { supportEmail: names?.supportEmail });
   }, [supportEmail, names?.supportEmail]);
   const sha7 = helpSha7(footer?.commit);
@@ -2872,7 +3089,7 @@ function HelpCenterHome(props) {
         ] }) : null,
         words.length > 0 ? /* @__PURE__ */ jsxs15("section", { className: "rhh-card", "aria-labelledby": `${uid}-words`, children: [
           /* @__PURE__ */ jsx17("h2", { id: `${uid}-words`, children: copy.wordsTitle }),
-          /* @__PURE__ */ jsx17("dl", { className: "rhh-words", children: words.map((g) => /* @__PURE__ */ jsxs15(React17.Fragment, { children: [
+          /* @__PURE__ */ jsx17("dl", { className: "rhh-words", children: words.map((g) => /* @__PURE__ */ jsxs15(React18.Fragment, { children: [
             /* @__PURE__ */ jsx17("dt", { children: g.term }),
             /* @__PURE__ */ jsx17("dd", { children: g.meaning })
           ] }, g.term)) })
@@ -2904,7 +3121,7 @@ function HelpCenterHome(props) {
 HelpCenterHome.displayName = "HelpCenterHome";
 
 // src/components/help-tab/HelpTab.tsx
-import * as React18 from "react";
+import * as React19 from "react";
 import { jsx as jsx18, jsxs as jsxs16 } from "react/jsx-runtime";
 var isArticle3 = (a) => !!a && typeof a === "object" && typeof a.slug === "string" && typeof a.title === "string";
 function HelpTab(props) {
@@ -2938,30 +3155,30 @@ function HelpTab(props) {
     className
   } = props;
   const copy = resolveHelpCopy(HELP_TAB_DEFAULT_COPY, copyIn);
-  const uid = React18.useId();
+  const uid = React19.useId();
   const controlled = openSlug !== void 0;
-  const [ownSlug, setOwnSlug] = React18.useState(null);
-  const [searching, setSearching] = React18.useState(false);
-  const rootRef = React18.useRef(null);
-  const searchRef = React18.useRef(null);
-  const pressed = React18.useRef(null);
-  const openedFrom = React18.useRef(null);
-  const settledView = React18.useRef(void 0);
-  const warned = React18.useRef(/* @__PURE__ */ new Set());
-  const pageList = React18.useMemo(() => Array.isArray(articles) ? articles.filter(isArticle3) : [], [articles]);
-  const all = React18.useMemo(() => {
+  const [ownSlug, setOwnSlug] = React19.useState(null);
+  const [searching, setSearching] = React19.useState(false);
+  const rootRef = React19.useRef(null);
+  const searchRef = React19.useRef(null);
+  const pressed = React19.useRef(null);
+  const openedFrom = React19.useRef(null);
+  const settledView = React19.useRef(void 0);
+  const warned = React19.useRef(/* @__PURE__ */ new Set());
+  const pageList = React19.useMemo(() => Array.isArray(articles) ? articles.filter(isArticle3) : [], [articles]);
+  const all = React19.useMemo(() => {
     const m = /* @__PURE__ */ new Map();
     for (const a of Array.isArray(allArticles) ? allArticles : []) if (isArticle3(a)) m.set(a.slug, a);
     for (const a of pageList) if (!m.has(a.slug)) m.set(a.slug, a);
     return m;
   }, [allArticles, pageList]);
-  const topicTitle = React18.useCallback(
+  const topicTitle = React19.useCallback(
     (key) => Array.isArray(topics) ? topics.find((t) => t && t.key === key)?.title ?? null : null,
     [topics]
   );
   const wanted = controlled ? typeof openSlug === "string" && openSlug !== "" ? openSlug : null : ownSlug;
   const shown = wanted ? all.get(wanted) ?? null : null;
-  React18.useEffect(() => {
+  React19.useEffect(() => {
     if (wanted && !shown && !warned.current.has(wanted)) {
       warned.current.add(wanted);
       console.warn("[rello-ui.help-tab] no article has this slug; showing the list", { slug: wanted });
@@ -3017,7 +3234,7 @@ function HelpTab(props) {
     }
   };
   const view = shown ? shown.slug : null;
-  React18.useEffect(() => {
+  React19.useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     const before = settledView.current;
@@ -3120,14 +3337,14 @@ function HelpTab(props) {
 HelpTab.displayName = "HelpTab";
 
 // src/components/help-unavailable/HelpUnavailable.tsx
-import * as React19 from "react";
+import * as React20 from "react";
 import { jsx as jsx19, jsxs as jsxs17 } from "react/jsx-runtime";
 function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, className }) {
   const copy = resolveHelpCopy(HELP_UNAVAILABLE_DEFAULT_COPY, copyIn);
-  const [retrying, setRetrying] = React19.useState(false);
-  const busy = React19.useRef(false);
-  const mounted = React19.useRef(true);
-  React19.useEffect(() => {
+  const [retrying, setRetrying] = React20.useState(false);
+  const busy = React20.useRef(false);
+  const mounted = React20.useRef(true);
+  React20.useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -3135,7 +3352,7 @@ function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, cla
   }, []);
   const address = typeof onMessageUs === "function" ? null : helpSupportEmail(supportEmail);
   const noWayToWrite = typeof onMessageUs !== "function" && address === null;
-  React19.useEffect(() => {
+  React20.useEffect(() => {
     if (noWayToWrite) console.error("[rello-ui.help-unavailable] neither onMessageUs nor a valid supportEmail; only Try again shows", { supportEmail });
   }, [noWayToWrite, supportEmail]);
   const retry = () => {
@@ -3174,7 +3391,7 @@ function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, cla
 }
 
 // src/components/was-this-helpful/WasThisHelpful.tsx
-import * as React20 from "react";
+import * as React21 from "react";
 import { jsx as jsx20, jsxs as jsxs18 } from "react/jsx-runtime";
 function ThumbsUpIcon({ className }) {
   return /* @__PURE__ */ jsxs18("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", strokeWidth: "1.5", className, children: [
@@ -3227,9 +3444,9 @@ function LegacyWasThisHelpful({
   className,
   ...props
 }) {
-  const [state, setState] = React20.useState("idle");
-  const timer = React20.useRef(null);
-  React20.useEffect(() => () => {
+  const [state, setState] = React21.useState("idle");
+  const timer = React21.useRef(null);
+  React21.useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
   const handleFeedback = (helpful) => {

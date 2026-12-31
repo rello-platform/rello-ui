@@ -464,3 +464,21 @@ describe("HelpPicture markers (R-105)", () => {
     for (const cls of [".rha-mk", ".rha-hl", ".rha-ring"]) expect(rule).toContain(`.rha-iw[data-has-phone] ${cls}`);
   });
 });
+
+/* v3.3.0: the phone picture asked for at any width (the opened view, after a phone has been turned). */
+describe("onlyPhone", () => {
+  const marked = picture([{ kind: "box", x: 0.1, y: 0.2, w: 0.3, h: 0.1 } as HelpMarker]);
+  const both = { ...marked, phone: { src: "https://help.example/pathfinder-pro/pfp.test.shot.phone.png", w: 1170, h: 2000 } } as HelpImage;
+
+  it("draws the phone picture alone, with no outlines", () => {
+    const { container } = render(<HelpPicture image={both} onlyPhone />);
+    expect(Array.from(container.querySelectorAll("img"), (i) => i.getAttribute("src"))).toEqual([both.phone!.src]);
+    expect(container.querySelector("source, .rha-hl")).toBeNull();
+  });
+
+  it("is ignored for a picture with no phone version: the desktop picture and its outlines", () => {
+    const { container } = render(<HelpPicture image={marked} onlyPhone />);
+    expect(container.querySelector("img")).toHaveAttribute("src", marked.desktop!.src);
+    expect(container.querySelector(".rha-hl")).not.toBeNull();
+  });
+});

@@ -38,6 +38,12 @@ export interface StepScreenshotCopy {
   standIn: string;
   dialogLabel: string;
   close: string;
+  /** Below 1280 px, the opened picture's two ways to be seen (v3.3.0): the button that shows it all at once. */
+  wholePicture?: string;
+  /** The same button while it shows the whole picture: back to the large one. */
+  fullSize?: string;
+  /** The screen-reader name of the box the large picture moves in. */
+  pictureBox?: string;
 }
 
 export interface VideoSlotCopy {
@@ -145,13 +151,19 @@ export const PLAN_BADGE_DEFAULT_COPY: PlanBadgeCopy = {
   seePlans: "See plans",
 };
 
-export const STEP_SCREENSHOT_DEFAULT_COPY: StepScreenshotCopy = {
+const STEP_SCREENSHOT_WORDS: Required<StepScreenshotCopy> = {
   openLabel: (n) => `Open the picture for step ${n} full screen`,
   zoomHint: "Tap to enlarge",
   standIn: "Stand-in",
   dialogLabel: "Picture, full screen",
   close: "Close picture",
+  wholePicture: "Whole picture",
+  fullSize: "Full size",
+  pictureBox: "The picture. Scroll to move around it.",
 };
+
+/** Typed as v3.1.0 typed it, so that a translation of its five words still compiles. */
+export const STEP_SCREENSHOT_DEFAULT_COPY: StepScreenshotCopy = STEP_SCREENSHOT_WORDS;
 
 export const VIDEO_SLOT_DEFAULT_COPY: Required<VideoSlotCopy> = {
   comingSoonTitle: "Video coming soon",

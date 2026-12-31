@@ -222,22 +222,35 @@ function dims(n: unknown): number | undefined {
  * `numbers`: draw the number badges (pictures with two or more markers only). R-105b: only the full-screen view
  * passes it; in the article and the Help tab panel a picture shows its outlines and rings with no numbers, because in
  * a dense menu or tab bar no side of a marker is free of words at those widths. The step text carries the meaning.
+ *
+ * `onlyPhone` (v3.3.0): the phone picture at any width, with no markers (they were placed on the desktop one). The opened
+ * view uses it so that a phone picture stays the phone picture when the phone is turned. Without a phone variant it is
+ * ignored.
  */
 export function HelpPicture({
   image,
   phone = true,
   eager = false,
   numbers = false,
+  onlyPhone = false,
 }: {
   image: HelpImage;
   phone?: boolean;
   eager?: boolean;
   numbers?: boolean;
+  onlyPhone?: boolean;
 }) {
   const desk = usableHelpPicture(image);
   if (!desk) return null;
-  const phoneSrc = phone && image.phone && typeof image.phone === "object" ? safeHelpHref(image.phone.src) : null;
+  const phoneSrc = (phone || onlyPhone) && image.phone && typeof image.phone === "object" ? safeHelpHref(image.phone.src) : null;
   const alt = typeof image.alt === "string" ? image.alt : "";
+  if (onlyPhone && phoneSrc) {
+    return (
+      <span className="rha-iw">
+        <img src={phoneSrc} alt={alt} width={dims(image.phone?.w)} height={dims(image.phone?.h)} loading={eager ? "eager" : "lazy"} decoding="async" />
+      </span>
+    );
+  }
   const img = (
     <img
       src={desk.src}

@@ -5,6 +5,20 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v3.3.0 — 2026-12-30
+
+**Small screens** (HELP PAGES 589): the opened step picture is larger than the screen and can be moved around, "Tap to enlarge" stands under the picture, and a guide ends with room below it.
+
+- **Below 1280 px the opened picture is large.** It sits in a box that scrolls both ways, by finger, wheel, trackpad or the arrow keys. A desktop picture is drawn 1,800 px wide and a phone picture 500 px, never wider than its file, by the file's own measures once it has loaded. It opens with its first outline in the middle, or at the top left when it has none. From 1280 px up the picture is the size it was in v3.1.0, and opens with its first outline in sight.
+- **"Whole picture" / "Full size"**, one button of at least 44 px, shows all of it and goes back to the same place. Turning the phone or changing the window's width keeps the place the reader is looking at, on both sides of 1280 px.
+- **Below 640 px a picture with a phone version opens as that version,** the one the reader pressed. Phone pictures carry no outlines. Where the window is widened to 1280 px or more, or the phone file can't be loaded, the computer picture takes its place and starts as if just opened.
+- **A box smaller than its picture can be focused and has a name, at every width,** so the arrow keys move the picture. Below 1280 px Tab goes round the close button, the size button and the box. Escape, the close button, the caption, the return of focus and pinch to zoom work as before.
+- **"Tap to enlarge" stands under the picture** at every width. Picture and label together are still the button.
+- **The meaning of a word** stays whole: inside the page's own width (also on a phone, whose browser counts a wider window while the popover is out) and inside any box around it that cuts off what runs past it, such as the Help tab's panel on a computer. It is never wider than that room, is measured again when the window's width changes while it is open, and is placed the same way every time it opens.
+- **A guide's page ends with room** for a round help button at 1024 px and below (the article page only, not the panel).
+- **Full screen:** a refusal that arrives once film and strip already fill the screen (the second of two quick presses) leaves "Exit full screen" in place.
+- **`StepScreenshotCopy` gains** `wholePicture`, `fullSize` and `pictureBox`, each with a default. They are optional, so a whole copy object from before still fits. `STEP_SCREENSHOT_DEFAULT_COPY` holds all of them and keeps the type it had in v3.1.0.
+
 ## v3.2.0 — 2026-12-30
 
 **The Setup Guide covers less of the page, on a phone and a computer** (prompts 7152 and 7176, ruling 7093 O to AK). It avoids the overlaps it can see; it doesn't promise that nothing is ever covered.
@@ -31,6 +45,7 @@ guidance in `CLAUDE.md` § Publishing convention.
 
   A page with a taller bar, or a bar of its own, sets the variable there too.
 - **An app with no bottom bar** (PathfinderPro): nothing.
+
 
 ## v3.1.0 — 2026-12-29
 

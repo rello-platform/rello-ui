@@ -594,13 +594,17 @@ var PLAN_BADGE_DEFAULT_COPY = {
   youreOn: (names) => names.length === 0 ? "" : `You're on ${helpAndList(names)}.`,
   seePlans: "See plans"
 };
-var STEP_SCREENSHOT_DEFAULT_COPY = {
+var STEP_SCREENSHOT_WORDS = {
   openLabel: (n) => `Open the picture for step ${n} full screen`,
   zoomHint: "Tap to enlarge",
   standIn: "Stand-in",
   dialogLabel: "Picture, full screen",
-  close: "Close picture"
+  close: "Close picture",
+  wholePicture: "Whole picture",
+  fullSize: "Full size",
+  pictureBox: "The picture. Scroll to move around it."
 };
+var STEP_SCREENSHOT_DEFAULT_COPY = STEP_SCREENSHOT_WORDS;
 var VIDEO_SLOT_DEFAULT_COPY = {
   comingSoonTitle: "Video coming soon",
   comingSoonBody: "A short walk-through of these steps, with captions and a written transcript.",

@@ -55,10 +55,28 @@ export interface GlossaryTermProps {
   className?: string;
 }
 
+/**
+ * The left and right edges a popover has to stay between: the page's own width, narrowed by every box around it that
+ * cuts off what runs past it (the Help tab's panel on a computer). The page's width, not window.innerWidth: a phone's
+ * browser widens that to take in the popover itself. The body's overflow is the window's, so the body is not such a box.
+ */
+function edgesAround(pop: HTMLElement): { left: number; right: number } {
+  let left = 0;
+  let right = document.documentElement.clientWidth || window.innerWidth;
+  for (let box = pop.parentElement; box && box !== document.body; box = box.parentElement) {
+    const overflow = window.getComputedStyle(box).overflowX;
+    if (!overflow || overflow === "visible") continue;
+    const r = box.getBoundingClientRect();
+    const inside = r.left + box.clientLeft;
+    left = Math.max(left, inside);
+    right = Math.min(right, box.clientWidth ? inside + box.clientWidth : r.right); // clientWidth leaves out a scrollbar
+  }
+  return { left, right };
+}
+
 export function GlossaryTerm({ term, children, copy: copyIn, className }: GlossaryTermProps) {
   const copy = resolveHelpCopy(GLOSSARY_TERM_DEFAULT_COPY, copyIn);
   const [open, setOpen] = React.useState(false);
-  const [shift, setShift] = React.useState(0);
   const id = React.useId();
   const wrapRef = React.useRef<HTMLSpanElement>(null);
   const buttonRef = React.useRef<HTMLButtonElement>(null);
@@ -116,14 +134,27 @@ export function GlossaryTerm({ term, children, copy: copyIn, className }: Glossa
 
   React.useEffect(() => {
     if (!open) return undefined;
-    // Keep the popover on screen: measure once it is laid out and slide it left when it would run past the edge.
+    // Keep the popover whole: measured where it stands by itself, never wider than the room, and held at both edges,
+    // 8 px in (less where there is hardly more room than it is wide). Again whenever the width changes. `left`, not a
+    // transform: a phone's browser keeps the page widened for a box that is only drawn elsewhere.
     const pop = popRef.current;
-    if (pop && typeof window !== "undefined") {
-      const r = pop.getBoundingClientRect();
-      const over = r.right - (window.innerWidth - 8);
-      setShift(over > 0 ? -Math.min(over, Math.max(0, r.left - 8)) : 0);
-      pop.focus();
-    }
+    const fit = () => {
+      if (!pop) return;
+      pop.style.left = pop.style.maxWidth = pop.style.boxSizing = "";
+      const edge = edgesAround(pop);
+      const room = edge.right - edge.left;
+      const r = pop.getBoundingClientRect(); // capping the width moves neither edge we read below
+      if (r.width > room) {
+        pop.style.boxSizing = "border-box";
+        pop.style.maxWidth = `${room}px`;
+      }
+      const margin = Math.max(0, Math.min(8, (room - r.width) / 2));
+      const shift = Math.max(edge.left + margin - r.left, Math.min(0, edge.right - margin - r.right));
+      if (shift) pop.style.left = `${shift}px`;
+    };
+    fit();
+    pop?.focus();
+    window.addEventListener("resize", fit);
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -140,6 +171,7 @@ export function GlossaryTerm({ term, children, copy: copyIn, className }: Glossa
     document.addEventListener("pointerdown", onDown, true);
     document.addEventListener("mousedown", onDown, true);
     return () => {
+      window.removeEventListener("resize", fit);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onDown, true);
       document.removeEventListener("mousedown", onDown, true);
@@ -177,7 +209,6 @@ export function GlossaryTerm({ term, children, copy: copyIn, className }: Glossa
           aria-label={copy.dialogLabel(term.term)}
           tabIndex={-1}
           className="rha-pop"
-          style={shift ? { transform: `translateX(${shift}px)` } : undefined}
         >
           <b>{term.term}</b>
           <span>{term.meaning}</span>
