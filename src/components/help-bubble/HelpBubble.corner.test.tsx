@@ -7,8 +7,9 @@ import { SETUP_GUIDE_STATE_INITIAL, type SetupGuideState, type SetupGuideStep } 
 import { forgetSendIntentMemory } from "./send-intent";
 
 /*
- * The corner: the bubble and the Setup Guide (same package) share one offset, so the bubble sits above the guide's
- * minimized pill or floating card (or beside a card too tall to clear), never under it; docked, the corner is free.
+ * The corner: the bubble and the Setup Guide (same package) share one offset. The bubble prefers the place above the
+ * guide's minimized pill or phone card, and the place to the left of an open card on a computer, docked or floating
+ * (7152). Where that doesn't fit, the ordinary order applies: at rest, above, beside, and last of all overlapping.
  * jsdom has no layout: each guide element's box is stubbed by what it is.
  */
 
@@ -93,6 +94,7 @@ beforeEach(() => {
       return box(16, boxes.pill);
     }
     if (this.matches('.sg-card[data-layout="floating"]')) return box(16, boxes.floating);
+    if (this.matches('.sg-card[data-layout="docked"]')) return box(16, boxes.floating);
     if (this.matches('.sg-card[data-layout="phone"]')) return box(12, boxes.phone);
     return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
   });
@@ -126,9 +128,11 @@ describe("HelpBubble × Setup Guide — the corner stack", () => {
     expect(at().right).toBe(REST_RIGHT);
   });
 
-  it("guide floating (computer, no layout): the bubble sits above the card", async () => {
+  it("guide floating (computer, no layout): the bubble stands to the card's left, at its resting height (7152)", async () => {
     render(<Page initial={{ started: true, currentStepId: "license" }} />);
-    await waitFor(() => expect(at().bottom).toBe("428px"));
+    // card left edge is 16 + 340 = 356 px from the right → 356 + 12
+    await waitFor(() => expect(at().right).toBe("368px"));
+    expect(at().bottom).toBe(REST_BOTTOM);
   });
 
   it("a floating card too tall to clear: the bubble moves beside it instead of under it", async () => {
@@ -139,11 +143,10 @@ describe("HelpBubble × Setup Guide — the corner stack", () => {
     expect(at().bottom).toBe(REST_BOTTOM);
   });
 
-  it("guide docked in its column: the corner is free, the bubble rests", async () => {
+  it("guide docked in its column: the bubble stands to the column's left, never on the card (7152)", async () => {
     render(<Page initial={{ started: true, currentStepId: "license" }} layout />);
-    await waitFor(() => expect(document.querySelector('.sg-card[data-layout="docked"]')).not.toBeNull());
+    await waitFor(() => expect(at().right).toBe("368px"));
     expect(at().bottom).toBe(REST_BOTTOM);
-    expect(at().right).toBe(REST_RIGHT);
   });
 
   it("phone: the bubble sits above the guide's bottom card", async () => {
@@ -156,9 +159,10 @@ describe("HelpBubble × Setup Guide — the corner stack", () => {
 
   it("minimizing and restoring the guide moves the bubble with it; the guide gone, it rests again", async () => {
     const { unmount } = render(<Page initial={{ started: true, currentStepId: "license" }} />);
-    await waitFor(() => expect(at().bottom).toBe("428px"));
+    await waitFor(() => expect(at().right).toBe("368px"));
     fireEvent.click(screen.getByRole("button", { name: "Minimize" }));
     await waitFor(() => expect(at().bottom).toBe("76px"));
+    expect(at().right).toBe(REST_RIGHT);
     unmount();
     render(<HelpBubble appSlug="pathfinder-pro" userId="u1" send={vi.fn()} />);
     expect(at().bottom).toBe(REST_BOTTOM);

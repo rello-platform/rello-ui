@@ -645,6 +645,8 @@ declare function helpBubbleFailure(result: unknown, copy: HelpBubbleCopy): HelpB
 interface HelpBubbleCornerOccupant {
     fromBottom: number;
     fromRight: number;
+    /** Pass it on its left, not above it: the Setup Guide's open card on a computer, whose words reach the corner. */
+    beside?: boolean;
 }
 interface HelpBubbleCornerInput {
     occupant: HelpBubbleCornerOccupant | null;
@@ -660,8 +662,10 @@ interface HelpBubbleCornerPlacement {
     stack: "rest" | "above" | "beside" | "overlap";
 }
 /**
- * Where the launcher goes: above whatever is in the corner (12 px clear), beside it when it is too tall to clear,
- * and only if neither fits, as high as the screen allows (`overlap`). Bad numbers count as nothing there.
+ * Where the launcher goes. An occupant that asks for it (`beside`: the guide's open card on a computer) is passed on
+ * its left if that fits. Otherwise: at rest when the corner is clear, above whatever is in it (12 px clear), beside it
+ * when it is too tall to clear, and only if neither fits, as high as the screen allows (`overlap`). Bad numbers count
+ * as nothing there.
  */
 declare function helpBubbleCornerPlacement(input: HelpBubbleCornerInput): HelpBubbleCornerPlacement;
 

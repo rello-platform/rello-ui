@@ -13,8 +13,13 @@ import { readDist, sourcesOf } from "./test/built-entry";
  *
  * If the ceiling refuses your change: first ask whether what you added belongs on every page. If it does, raise the
  * number in the same PR and say what it bought.
+ *
+ * v3.2.0 (93,000 → 94,000): 91,974 → 93,996 bytes. The Setup Guide, which is on every page of an app that mounts it,
+ * now covers less of it: it looks for words and controls under the blue note and tries other places, holds the words
+ * itself when none is clear, gives a phone's page room below its card that doesn't slip away, and asks for the help
+ * button to stand to its left on a computer.
  */
-const CLIENT_GZIP_CEILING = 93_000; // 91,974 at v3.0.0
+const CLIENT_GZIP_CEILING = 94_000; // 91,974 at v3.0.0
 
 /** Where the help components live. The bubble, the way there and the setup guide are not among them. */
 const HELP_DIRS = [
