@@ -694,8 +694,9 @@ var HELP_ARTICLE_CSS = `
 .rha-lb[data-enlarge] .rha-lb-in .rha-iw img{width:100%;max-width:none}
 .rha-lb[data-enlarge] .rha-lb-in[data-size="full"] .rha-iw{width:var(--rha-drawn, 1800px)}
 .rha-lb[data-enlarge] .rha-lb-in[data-size="whole"] .rha-iw{width:min(calc(100vw - 32px), calc((100vh - 150px) * var(--rha-shape, 1.6)), var(--rha-file, 1800px));width:min(calc(100vw - 32px), calc((100dvh - 150px) * var(--rha-shape, 1.6)), var(--rha-file, 1800px))}
-/* the end of a guide, at every width: room for a round help button that floats over the page's corner or beside a card */
-.rha-page{padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px))}
+/* the end of a guide, at every width: room for a round help button that floats over the page's corner or beside a card,
+   less the room a phone's page already has below it (lib/page-room); 16px of air in any case */
+.rha-page{padding-bottom:max(16px, calc(88px + env(safe-area-inset-bottom, 0px) - var(--phone-page-room, 0px)))}
 /* narrow: the rail stacks, the page's step numbers sit above the step (M2 phone) */
 @container rha (max-width: 900px){.rha-grid{grid-template-columns:minmax(0,1fr)}.rha-rail{position:static}.rha-toc{display:none}}
 @container rha (max-width: 639.98px){

@@ -5,6 +5,19 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v3.6.0 — 2027-01-01
+
+**On a phone a page ends above the round help button, also when it is alone** (HELP PAGES 625).
+
+- **Room for the help button alone.** At 640 px and below the page gets room below its end as tall as the round button reaches, measured from where it stands: the app's `bottomOffset` and the safe area are in it. The room stays while the panel is open, and goes when the bubble leaves the page or its button isn't drawn. Wider than a phone nothing changes.
+- **One sum with the Setup Guide's room, in one place:** the taller of the two, on `<SetupGuideLayout>`'s content when the page has one (also when the bubble is drawn outside it), otherwise on `<body>`, on top of its own padding. Closing the minimized guide goes from its room straight to the button's.
+- **A guide's page doesn't count it twice.** Its own 88 px at the end give way to the room below it, and 16 px stay under its last button in every state. Where there is no such room, and before the script runs, it is 88 px and the safe area as before.
+- **Only a page longer than the window gets the button's room, and the minimized guide's** (the open card's stays as it was). A screen that is one window high and scrolls inside itself no longer scrolls twice. So a page that just fits the window keeps its last line where it is, under the button if it ends there. The window is the large one (`100lvh`): a phone's address bar that comes and goes doesn't change the room. It is decided again when the page's length or the width changes.
+- **The bubble's saved draft and a server render.** On a server nothing is read, nothing is kept in memory for the next request, and nothing is logged. In the browser the saved words come back as before, and a storage that fails still says so.
+- **The client file's size** is checked in minified bytes, which are the same on every machine; it was the compressed size, which isn't.
+
+**What each app does:** pin `#v3.6.0`. An app that pads its own page's end for the round help button on a phone takes that padding out in the same change, or the room is there twice.
+
 ## v3.5.0 — 2026-12-31
 
 **Small screens: the end of a page is in sight, and a picture's words are easy to read** (HELP PAGES 622).

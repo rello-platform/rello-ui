@@ -1,6 +1,6 @@
 {
   "name": "@rello-platform/ui",
-  "version": "3.5.0",
+  "version": "3.6.0",
   "description": "Shared UI component library for Rello applications",
   "type": "module",
   "main": "./dist/index.js",

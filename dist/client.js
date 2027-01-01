@@ -4630,7 +4630,7 @@ function AppCard({
   valueLabel,
   description,
   subtext,
-  large = false,
+  large: large2 = false,
   accentColor,
   illustrationKey,
   onClick,
@@ -4644,7 +4644,7 @@ function AppCard({
         "bg-[var(--card-background)] border border-[var(--card-border)] rounded-lg p-4 text-left transition-all",
         "hover:shadow-md hover:border-[var(--neutral-200)]",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]",
-        large && "col-span-2",
+        large2 && "col-span-2",
         className
       ),
       children: [
@@ -8350,15 +8350,15 @@ function UnderlineTabBar({
     if (!el) return;
     updateScrollState();
     el.addEventListener("scroll", updateScrollState, { passive: true });
-    let observer;
+    let observer2;
     if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(() => updateScrollState());
-      observer.observe(el);
-      if (el.firstElementChild) observer.observe(el.firstElementChild);
+      observer2 = new ResizeObserver(() => updateScrollState());
+      observer2.observe(el);
+      if (el.firstElementChild) observer2.observe(el.firstElementChild);
     }
     return () => {
       el.removeEventListener("scroll", updateScrollState);
-      observer?.disconnect();
+      observer2?.disconnect();
     };
   }, [updateScrollState, visibleTabs.length]);
   function scrollByDirection(direction) {
@@ -8671,14 +8671,14 @@ function LockedFeatureBanner({ title, body, variant, primary, learnMore, seam, o
       fireShown();
       return;
     }
-    const observer = new IntersectionObserver((entries) => {
+    const observer2 = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) {
         fireShown();
-        observer.disconnect();
+        observer2.disconnect();
       }
     });
-    observer.observe(el);
-    return () => observer.disconnect();
+    observer2.observe(el);
+    return () => observer2.disconnect();
   }, []);
   return /* @__PURE__ */ jsxs57(
     "div",
@@ -9040,10 +9040,10 @@ function PreviewFrame({ children, mode = "sample", sampleLabel, blockedHint, onB
     if (greyed) root.setAttribute("inert", "");
     else root.addEventListener("beforeinput", beforeInput, true);
     apply();
-    const observer = typeof MutationObserver === "undefined" ? null : new MutationObserver(apply);
-    observer?.observe(root, { childList: true, subtree: true });
+    const observer2 = typeof MutationObserver === "undefined" ? null : new MutationObserver(apply);
+    observer2?.observe(root, { childList: true, subtree: true });
     return () => {
-      observer?.disconnect();
+      observer2?.disconnect();
       root.removeEventListener("beforeinput", beforeInput, true);
       if (greyed) {
         root.removeAttribute("inert");
@@ -9976,6 +9976,76 @@ function helpBubbleCornerPlacement(input) {
   return { bottom: `${Math.max(lift, vh - S - M)}px`, right: rest.right, stack: "overlap" };
 }
 
+// src/lib/page-room.ts
+var ROOM_VAR = "--phone-page-room";
+var asks = /* @__PURE__ */ new Map();
+var layouts = [];
+var written = null;
+var large = { vw: -1, height: 0 };
+var observer = null;
+var frame = 0;
+function largeWindow() {
+  if (large.vw !== window.innerWidth) {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed;visibility:hidden;height:100vh";
+    probe.style.height = "100lvh";
+    document.documentElement.appendChild(probe);
+    large = { vw: window.innerWidth, height: probe.offsetHeight };
+    probe.remove();
+  }
+  return large.height;
+}
+function isLonger() {
+  const page = document.documentElement.scrollHeight;
+  const article = document.querySelector(".rha-page");
+  const own = article ? parseFloat(window.getComputedStyle(article).paddingBottom) || 0 : 0;
+  return !page || !largeWindow() || page - own - (written?.room ?? 0) > largeWindow() + 1;
+}
+function write() {
+  const given = Array.from(asks.values());
+  const tallest = Math.max(0, ...given.map((a) => a.px));
+  const room = tallest === 0 || isLonger() ? tallest : Math.max(0, ...given.map((a) => a.always ? a.px : 0));
+  const el = layouts[layouts.length - 1] ?? document.body;
+  const vw = window.innerWidth;
+  if (written && (room === 0 || written.el !== el || written.vw !== vw)) {
+    written.el.style.paddingBottom = written.before;
+    written.el.style.removeProperty(ROOM_VAR);
+    written = null;
+  }
+  if (room === 0 || written?.room === room) return;
+  written ?? (written = { el, before: el.style.paddingBottom, own: el === document.body ? parseFloat(window.getComputedStyle(el).paddingBottom) || 0 : 0, vw, room });
+  written.room = room;
+  el.style.paddingBottom = `${written.own + room}px`;
+  el.style.setProperty(ROOM_VAR, `${room}px`);
+}
+function watch() {
+  if (asks.size === 0) {
+    observer?.disconnect();
+    observer = null;
+    cancelAnimationFrame(frame);
+  } else if (!observer && typeof ResizeObserver !== "undefined") {
+    observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(write);
+    });
+    observer.observe(document.body);
+  }
+}
+function askPageRoom(id, px2, always = false) {
+  if (px2 > 0) asks.set(id, { px: px2, always });
+  else if (!asks.delete(id)) return;
+  write();
+  watch();
+}
+function takePageRoom(el) {
+  layouts.push(el);
+  write();
+  return () => {
+    layouts.splice(layouts.indexOf(el), 1);
+    write();
+  };
+}
+
 // src/components/way-there/way-there-parts.tsx
 import * as React45 from "react";
 
@@ -10307,8 +10377,9 @@ var DockContext = React46.createContext(null);
 var SetupGuideLayout = React46.forwardRef(function SetupGuideLayout2({ guide, children, className, style, ...rest }, ref) {
   const [dock, setDock] = React46.useState(null);
   const [wantsDock, setWantsDock] = React46.useState(false);
-  const [room, setRoom] = React46.useState(0);
-  const value = React46.useMemo(() => ({ dock, setWantsDock, setRoom }), [dock]);
+  const value = React46.useMemo(() => ({ dock, setWantsDock }), [dock]);
+  const contentRef = React46.useRef(null);
+  useIsoLayoutEffect(() => contentRef.current ? takePageRoom(contentRef.current) : void 0, []);
   return /* @__PURE__ */ jsxs63(DockContext.Provider, { value, children: [
     /* @__PURE__ */ jsxs63(
       "div",
@@ -10320,7 +10391,7 @@ var SetupGuideLayout = React46.forwardRef(function SetupGuideLayout2({ guide, ch
         className: cn(className),
         style: { display: "flex", alignItems: "flex-start", minWidth: 0, ...style },
         children: [
-          /* @__PURE__ */ jsx83("div", { "data-setup-guide-content": "", style: { flex: "1 1 auto", minWidth: 0, paddingBottom: room > 0 ? room : void 0 }, children }),
+          /* @__PURE__ */ jsx83("div", { ref: contentRef, "data-setup-guide-content": "", style: { flex: "1 1 auto", minWidth: 0 }, children }),
           /* @__PURE__ */ jsx83(
             "div",
             {
@@ -10540,7 +10611,6 @@ function SetupGuide({
   const scrolledForRef = React46.useRef(null);
   const frameRef = React46.useRef(null);
   const roomRef = React46.useRef({});
-  const bodyPadRef = React46.useRef(0);
   const focusNextRef = React46.useRef(null);
   const prevOpenRef = React46.useRef(false);
   const focusHistoryRef = React46.useRef([]);
@@ -10756,13 +10826,13 @@ function SetupGuide({
     if (!mounted) return void 0;
     aliveRef.current = true;
     const onChange = () => schedule.current();
-    let observer = null;
+    let observer2 = null;
     if (typeof MutationObserver === "function") {
-      observer = new MutationObserver((records) => {
+      observer2 = new MutationObserver((records) => {
         if (records.every(isOwnRecord)) return;
         onChange();
       });
-      observer.observe(document.body, {
+      observer2.observe(document.body, {
         childList: true,
         subtree: true,
         attributes: true,
@@ -10776,7 +10846,7 @@ function SetupGuide({
     onChange();
     return () => {
       aliveRef.current = false;
-      observer?.disconnect();
+      observer2?.disconnect();
       window.removeEventListener("scroll", onChange);
       document.removeEventListener("scroll", onChange, { capture: true });
       window.removeEventListener("resize", onChange);
@@ -10808,26 +10878,12 @@ function SetupGuide({
     return () => dockCtx.setWantsDock(false);
   }, [dockCtx]);
   const room = mounted && isPhone && !hidden && list.length > 0 ? view.room : 0;
-  const setLayoutRoom = dockCtx?.setRoom;
-  const hasRoom = room > 0;
+  const roomId = React46.useId();
   useIsoLayoutEffect(() => {
-    if (!hasRoom) {
-      roomRef.current = {};
-      return void 0;
-    }
-    if (setLayoutRoom) return () => setLayoutRoom(0);
-    const body = document.body;
-    const before = body.style.paddingBottom;
-    bodyPadRef.current = parseFloat(window.getComputedStyle(body).paddingBottom) || 0;
-    return () => {
-      body.style.paddingBottom = before;
-    };
-  }, [hasRoom, setLayoutRoom, view.vw]);
-  useIsoLayoutEffect(() => {
-    if (!hasRoom) return;
-    if (setLayoutRoom) setLayoutRoom(room);
-    else document.body.style.paddingBottom = px(bodyPadRef.current + room);
-  }, [hasRoom, room, setLayoutRoom, view.vw]);
+    if (room === 0) roomRef.current = {};
+    askPageRoom(roomId, room, !minimized);
+  }, [roomId, room, minimized, view.vw]);
+  useIsoLayoutEffect(() => () => askPageRoom(roomId, 0), [roomId]);
   React46.useEffect(() => {
     if (typeof document === "undefined") return void 0;
     const onFocusIn = (e) => {
@@ -10877,10 +10933,10 @@ function SetupGuide({
       if (passed && passed.isConnected) return passed;
       return openerCandidatesRef.current.find((el) => el.isConnected) ?? null;
     };
-    let frame = null;
+    let frame2 = null;
     let attempts = 0;
     const attempt = () => {
-      frame = null;
+      frame2 = null;
       const el = target === "pill" ? pillRef.current : target === "opener" ? resolveOpener() : headingRef.current;
       if (el && (target === "opener" || !inHiddenDock(el))) {
         el.focus();
@@ -10895,14 +10951,14 @@ function SetupGuide({
         console.warn("[SetupGuide] could not move focus after minimize/restore/reopen", { target });
         return;
       }
-      if (typeof window.requestAnimationFrame === "function") frame = { id: window.requestAnimationFrame(attempt), raf: true };
-      else frame = { id: window.setTimeout(attempt, 16), raf: false };
+      if (typeof window.requestAnimationFrame === "function") frame2 = { id: window.requestAnimationFrame(attempt), raf: true };
+      else frame2 = { id: window.setTimeout(attempt, 16), raf: false };
     };
     attempt();
     return () => {
-      if (!frame) return;
-      if (frame.raf) window.cancelAnimationFrame(frame.id);
-      else window.clearTimeout(frame.id);
+      if (!frame2) return;
+      if (frame2.raf) window.cancelAnimationFrame(frame2.id);
+      else window.clearTimeout(frame2.id);
     };
   });
   React46.useEffect(() => {
@@ -11101,18 +11157,18 @@ function SetupGuide({
     };
     measure2();
     const el = pick();
-    let observer = null;
+    let observer2 = null;
     if (el && typeof ResizeObserver !== "undefined") {
       try {
-        observer = new ResizeObserver(measure2);
-        observer.observe(el);
+        observer2 = new ResizeObserver(measure2);
+        observer2.observe(el);
       } catch (err) {
         console.error("[SetupGuide] could not watch the corner widget's size", { err });
       }
     }
     window.addEventListener("resize", measure2);
     return () => {
-      observer?.disconnect();
+      observer2?.disconnect();
       window.removeEventListener("resize", measure2);
       reportCornerOccupant(cornerId, null);
     };
@@ -12775,8 +12831,10 @@ var part = (v) => typeof v === "string" && v.trim() !== "" ? encodeURIComponent(
 function sendIntentKey(appSlug, userId) {
   return `${PREFIX}${part(appSlug) ?? "app"}.${part(userId) ?? "anon"}.new`;
 }
+var onServer = () => typeof window === "undefined";
 var persists = (userId) => part(userId) !== null;
 function read(key, userId) {
+  if (onServer()) return null;
   const held = memory.get(key);
   if (held) return held;
   if (!persists(userId)) return null;
@@ -12808,7 +12866,8 @@ function remove(key, userId) {
     console.warn("[rello-ui.help-bubble.send-intent] the saved draft couldn't be cleared", { key, err });
   }
 }
-function write(key, userId, value) {
+function write2(key, userId, value) {
+  if (onServer()) return;
   if (value.draft.text.trim() === "" && value.intent === null) {
     remove(key, userId);
     return;
@@ -12838,16 +12897,16 @@ function sendIntentId(appSlug, userId, draft) {
   const key = sendIntentKey(appSlug, userId);
   const held = read(key, userId);
   if (held?.intent && sameMessage(held.intent.draft, draft)) {
-    write(key, userId, { draft: wordsOnly(draft), intent: held.intent });
+    write2(key, userId, { draft: wordsOnly(draft), intent: held.intent });
     return held.intent.id;
   }
   const id = newId();
-  write(key, userId, { draft: wordsOnly(draft), intent: { id, draft } });
+  write2(key, userId, { draft: wordsOnly(draft), intent: { id, draft } });
   return id;
 }
 function saveSendDraft(appSlug, userId, draft) {
   const key = sendIntentKey(appSlug, userId);
-  write(key, userId, { draft: wordsOnly(draft), intent: read(key, userId)?.intent ?? null });
+  write2(key, userId, { draft: wordsOnly(draft), intent: read(key, userId)?.intent ?? null });
 }
 function readSendDraft(appSlug, userId) {
   return read(sendIntentKey(appSlug, userId), userId)?.draft ?? null;
@@ -12858,13 +12917,13 @@ function settleSendIntent(appSlug, userId, sent, current) {
     remove(key, userId);
     return true;
   }
-  write(key, userId, { draft: wordsOnly(current), intent: null });
+  write2(key, userId, { draft: wordsOnly(current), intent: null });
   return false;
 }
 function dropSendIntent(appSlug, userId) {
   const key = sendIntentKey(appSlug, userId);
   const held = read(key, userId);
-  if (held) write(key, userId, { draft: held.draft, intent: null });
+  if (held) write2(key, userId, { draft: held.draft, intent: null });
 }
 var confirmed = /* @__PURE__ */ new Set();
 var CONFIRMED_MAX = 200;
@@ -12889,7 +12948,7 @@ function seedSendIntent(appSlug, userId, seed) {
     ...filledText(seed.screenshot) ? { screenshot: seed.screenshot } : {}
   };
   const id = filledText(seed.clientRequestId) ? seed.clientRequestId.trim() : null;
-  write(key, userId, { draft: wordsOnly(draft), intent: id ? { id, draft } : null });
+  write2(key, userId, { draft: wordsOnly(draft), intent: id ? { id, draft } : null });
   return true;
 }
 
@@ -13020,12 +13079,14 @@ import { Fragment as Fragment16, jsx as jsx87, jsxs as jsxs67 } from "react/jsx-
 var COMPOSER_TAB = HELP_BUBBLE_COMPOSER_TAB_ID;
 var DRAFT_SAVE_DELAY_MS = 300;
 var PHONE_MAX = "639.98px";
+var PHONE_QUERY2 = "(max-width: 640px)";
 var FOCUSABLE4 = "button, [href], input, select, textarea, [tabindex]";
 function focusableIn(node) {
   return Array.from(node.querySelectorAll(FOCUSABLE4)).filter(
     (el) => el.tabIndex >= 0 && !el.disabled && !el.closest("[hidden]")
   );
 }
+var useIsoLayoutEffect2 = typeof window !== "undefined" ? React50.useLayoutEffect : React50.useEffect;
 function readViewport() {
   if (typeof window === "undefined") return { w: 0, h: 0 };
   return { w: window.innerWidth || 0, h: window.innerHeight || 0 };
@@ -13404,12 +13465,35 @@ function HelpBubbleSession({
     return () => window.removeEventListener("resize", onResize);
   }, []);
   const placement = helpBubbleCornerPlacement({ occupant, viewportWidth: viewport.w, viewportHeight: viewport.h, bottomOffset });
+  const launcherRef = React50.useRef(null);
+  const roomId = React50.useId();
+  useIsoLayoutEffect2(() => {
+    const button = launcherRef.current;
+    if (!button) return void 0;
+    const ask = () => {
+      const phone = typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY2).matches;
+      const reach = phone && button.offsetHeight > 0 ? parseFloat(window.getComputedStyle(button).bottom) + button.offsetHeight : 0;
+      askPageRoom(roomId, Math.round(reach));
+    };
+    ask();
+    if (typeof ResizeObserver === "undefined") return void 0;
+    let frame2 = 0;
+    const observer2 = new ResizeObserver(() => {
+      cancelAnimationFrame(frame2);
+      frame2 = requestAnimationFrame(ask);
+    });
+    observer2.observe(button);
+    return () => {
+      cancelAnimationFrame(frame2);
+      observer2.disconnect();
+    };
+  }, [roomId, mounted, isOpen, placement.bottom, viewport.w]);
+  useIsoLayoutEffect2(() => () => askPageRoom(roomId, 0), [roomId]);
   const titleId = React50.useId();
   const tabBase = React50.useId();
   const tabDomId = React50.useCallback((id) => `${tabBase}-tab-${id}`, [tabBase]);
   const panelDomId = (id) => `${tabBase}-panel-${id}`;
   const panelRef = React50.useRef(null);
-  const launcherRef = React50.useRef(null);
   const previouslyFocusedRef = React50.useRef(null);
   const extraTabsRef = React50.useRef(extraTabs);
   extraTabsRef.current = extraTabs;
@@ -13756,7 +13840,7 @@ function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, co
   const noteRef = React51.useRef(null);
   const targetRef = React51.useRef(null);
   const scrolledFor = React51.useRef(null);
-  const frame = React51.useRef(null);
+  const frame2 = React51.useRef(null);
   const alive = React51.useRef(false);
   const latest = React51.useRef({ key, reduced, onDismiss, onMissing });
   latest.current = { key, reduced, onDismiss, onMissing };
@@ -13796,13 +13880,13 @@ function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, co
   }, [scrollTo]);
   const schedule = React51.useRef(() => void 0);
   schedule.current = () => {
-    if (!alive.current || frame.current) return;
+    if (!alive.current || frame2.current) return;
     const run = () => {
-      frame.current = null;
+      frame2.current = null;
       measure();
     };
-    if (typeof window.requestAnimationFrame === "function") frame.current = { id: window.requestAnimationFrame(run), raf: true };
-    else frame.current = { id: window.setTimeout(run, 16), raf: false };
+    if (typeof window.requestAnimationFrame === "function") frame2.current = { id: window.requestAnimationFrame(run), raf: true };
+    else frame2.current = { id: window.setTimeout(run, 16), raf: false };
   };
   const dismiss = React51.useCallback(() => {
     try {
@@ -13817,13 +13901,13 @@ function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, co
     alive.current = true;
     scrolledFor.current = null;
     const onChange = () => schedule.current();
-    let observer = null;
+    let observer2 = null;
     if (typeof MutationObserver === "function") {
-      observer = new MutationObserver((records) => {
+      observer2 = new MutationObserver((records) => {
         if (records.every(isOwnRecord2)) return;
         onChange();
       });
-      observer.observe(document.body, {
+      observer2.observe(document.body, {
         childList: true,
         subtree: true,
         attributes: true,
@@ -13850,17 +13934,17 @@ function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, co
     onChange();
     return () => {
       alive.current = false;
-      observer?.disconnect();
+      observer2?.disconnect();
       window.removeEventListener("scroll", onChange);
       document.removeEventListener("scroll", onChange, { capture: true });
       window.removeEventListener("resize", onChange);
       document.removeEventListener("keydown", onKey);
       window.clearTimeout(missingTimer);
-      const f = frame.current;
+      const f = frame2.current;
       if (f) {
         if (f.raf) window.cancelAnimationFrame(f.id);
         else window.clearTimeout(f.id);
-        frame.current = null;
+        frame2.current = null;
       }
       const el = targetRef.current;
       if (el) el.style.removeProperty("scroll-margin-top");

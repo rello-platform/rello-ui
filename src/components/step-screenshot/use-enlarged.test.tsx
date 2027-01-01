@@ -933,7 +933,8 @@ describe("the label and the end of a guide", () => {
 
   it("at every width an article's page ends with room for the round help button; the panel doesn't", () => {
     // a line of its own, outside any @media or @container
-    expect(HELP_ARTICLE_CSS).toMatch(/^\.rha-page\{padding-bottom:calc\(88px \+ env\(safe-area-inset-bottom, 0px\)\)\}$/m);
+    // v3.6.0: less the room a phone's page has below it, 16px at the least; without the variable 88px and the safe area
+    expect(HELP_ARTICLE_CSS).toMatch(/^\.rha-page\{padding-bottom:max\(16px, calc\(88px \+ env\(safe-area-inset-bottom, 0px\) - var\(--phone-page-room, 0px\)\)\)\}$/m);
     expect(HELP_ARTICLE_CSS.match(/\.rha-page\{[^}]*padding/g)).toHaveLength(1);
     expect(HELP_ARTICLE_CSS).not.toMatch(/\.rha-panel\{[^}]*padding-bottom:calc\(88px/);
   });

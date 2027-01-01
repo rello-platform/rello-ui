@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
 import { measureCornerOccupant, reportCornerOccupant } from "../../lib/corner-stack";
 import { HELP_BUBBLE_CORNER_GAP, HELP_BUBBLE_LAUNCHER_SIZE } from "../../lib/help-bubble";
+import { askPageRoom, takePageRoom } from "../../lib/page-room";
 import { cardTopWithout, noteHeightAt, pageTextBoxes, placeGuideNote, type GuideNotePlace } from "./note-place";
 import {
   nextSetupStep,
@@ -218,8 +219,6 @@ const EMPTY_VIEW: TargetView = { phase: null, hopKey: null, dir: null, hop: null
 interface DockContextValue {
   dock: HTMLElement | null;
   setWantsDock: (wants: boolean) => void;
-  /** Room below the content, in px, while the phone's card or corner button lies over the bottom of the page. */
-  setRoom: (room: number) => void;
 }
 
 const DockContext = React.createContext<DockContextValue | null>(null);
@@ -245,8 +244,10 @@ const SetupGuideLayout = React.forwardRef<HTMLDivElement, SetupGuideLayoutProps>
 ) {
   const [dock, setDock] = React.useState<HTMLDivElement | null>(null);
   const [wantsDock, setWantsDock] = React.useState(false);
-  const [room, setRoom] = React.useState(0);
-  const value = React.useMemo<DockContextValue>(() => ({ dock, setWantsDock, setRoom }), [dock]);
+  const value = React.useMemo<DockContextValue>(() => ({ dock, setWantsDock }), [dock]);
+  const contentRef = React.useRef<HTMLDivElement | null>(null);
+  // v3.6.0: the room below a phone's page is written here (lib/page-room), for the guide and for the help button alone.
+  useIsoLayoutEffect(() => (contentRef.current ? takePageRoom(contentRef.current) : undefined), []);
   return (
     <DockContext.Provider value={value}>
       <div
@@ -257,7 +258,7 @@ const SetupGuideLayout = React.forwardRef<HTMLDivElement, SetupGuideLayoutProps>
         className={cn(className)}
         style={{ display: "flex", alignItems: "flex-start", minWidth: 0, ...style }}
       >
-        <div data-setup-guide-content="" style={{ flex: "1 1 auto", minWidth: 0, paddingBottom: room > 0 ? room : undefined }}>
+        <div ref={contentRef} data-setup-guide-content="" style={{ flex: "1 1 auto", minWidth: 0 }}>
           {children}
         </div>
         <div
@@ -567,8 +568,6 @@ function SetupGuide({
   const frameRef = React.useRef<{ id: number; raf: boolean } | null>(null);
   /** The most room the page has needed below it, under what it was measured for. */
   const roomRef = React.useRef<Record<string, number>>({});
-  /** `<body>`'s own bottom padding, in px, while the guide adds to it. */
-  const bodyPadRef = React.useRef(0);
   const focusNextRef = React.useRef<FocusTarget | null>(null);
   const prevOpenRef = React.useRef(false);
   /** The last few elements focused outside the guide, oldest first (never the guide's own nodes). */
@@ -889,31 +888,16 @@ function SetupGuide({
 
   /*
    * 7152: room below the page while the phone's card (v3.5.0: or the corner button) lies over it, so its last field can
-   * be scrolled above it. For content that scrolls with the page; a panel that scrolls by itself gets none.
+   * be scrolled above it. For content that scrolls with the page; a panel that scrolls by itself gets none. v3.6.0: one
+   * sum with the help button's (lib/page-room); minimized, only a page longer than the window gets it.
    */
   const room = mounted && isPhone && !hidden && list.length > 0 ? view.room : 0;
-  const setLayoutRoom = dockCtx?.setRoom;
-  const hasRoom = room > 0;
-  // The body's own padding is read once per opening (and window width), not on every change of the room: to read it ours
-  // has to come off, and the browser would cut the scroll back to the shorter page in that moment.
+  const roomId = React.useId();
   useIsoLayoutEffect(() => {
-    if (!hasRoom) {
-      roomRef.current = {}; // closed: measured anew next time
-      return undefined;
-    }
-    if (setLayoutRoom) return () => setLayoutRoom(0);
-    const body = document.body;
-    const before = body.style.paddingBottom;
-    bodyPadRef.current = parseFloat(window.getComputedStyle(body).paddingBottom) || 0;
-    return () => {
-      body.style.paddingBottom = before;
-    };
-  }, [hasRoom, setLayoutRoom, view.vw]);
-  useIsoLayoutEffect(() => {
-    if (!hasRoom) return;
-    if (setLayoutRoom) setLayoutRoom(room);
-    else document.body.style.paddingBottom = px(bodyPadRef.current + room);
-  }, [hasRoom, room, setLayoutRoom, view.vw]);
+    if (room === 0) roomRef.current = {}; // closed: measured anew next time
+    askPageRoom(roomId, room, !minimized);
+  }, [roomId, room, minimized, view.vw]);
+  useIsoLayoutEffect(() => () => askPageRoom(roomId, 0), [roomId]);
 
   /* D-25: remember what was focused outside the guide, so a reopened guide can give focus back to its opener. */
   React.useEffect(() => {
