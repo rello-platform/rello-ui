@@ -1,6 +1,6 @@
 /**
- * v3.6.0 (HELP PAGES R-234 to R-238): on a phone the page gets room below it for the round help button alone, as one sum
- * with the Setup Guide's. jsdom has no layout, so a page's length, the windows and the button's place are worked out here
+ * v3.6.0 (HELP PAGES R-234 to R-240): the page gets room below it for the round help button alone, as one sum with the
+ * Setup Guide's; on a phone, and from v3.7.0 at every width. jsdom has no layout, so a page's length, the windows and the button's place are worked out here
  * from what the package writes; the pictures in real browsers are the proof of the geometry. What counts is where the
  * content ends, an empty element; the box it stands in may be taller (`least`), fixed (`fixed`) or filled (`fills`).
  */
@@ -124,10 +124,10 @@ afterEach(() => {
 
 const Bubble = (p: Partial<HelpBubbleProps>) => <HelpBubble appSlug="app" userId="u1" send={vi.fn()} {...p} />;
 let turn: (next: Partial<SetupGuideState>) => void;
-function WithGuide({ layout, from, bubble = true, page = "page" }: { layout?: boolean; from: Partial<SetupGuideState>; bubble?: boolean; page?: React.ReactNode }) {
+function WithGuide({ layout, from, bubble = true, page = "page", x }: { layout?: boolean; from: Partial<SetupGuideState>; bubble?: boolean; page?: React.ReactNode; x?: boolean }) {
   const [state, setState] = React.useState<SetupGuideState>({ ...SETUP_GUIDE_STATE_INITIAL, later: [], started: true, currentStepId: "a", ...from });
   turn = (next) => setState((was) => ({ ...was, ...next }));
-  const guide = <SetupGuide steps={[{ id: "a", title: "A", required: true, href: "/a", findPath: [], section: "section:a", coach: { find: "Find.", tip: "Tip.", todo: ["Do."] }, done: false }]} state={state} onStateChange={setState} onNavigate={vi.fn()} />;
+  const guide = <SetupGuide steps={[{ id: "a", title: "A", required: true, href: "/a", findPath: [], section: "section:a", coach: { find: "Find.", tip: "Tip.", todo: ["Do."] }, done: false }]} state={state} onStateChange={setState} onNavigate={vi.fn()} closeEarly={x ? { lines: {}, onClosed: vi.fn(), reopenHint: "Open it again from the menu." } : undefined} />;
   return <>{layout ? <SetupGuideLayout guide={guide}>{page}</SetupGuideLayout> : guide}{bubble ? <Bubble /> : null}</>;
 }
 /** Every room the page has had from here on, in order. */
@@ -237,15 +237,15 @@ describe("v3.6.0: on a phone the page ends above the round help button alone", (
     expect(room()).toBe("72px");
   });
 
-  it("wider than a phone: none, and a phone turned on its side gives it back", async () => {
+  it("wider than a phone: the same room (v3.7.0), and a phone turned on its side keeps it", async () => {
     await windowIs(768, 1024);
     render(<Bubble />);
     await frames();
-    expect(room()).toBe("");
+    expect(room()).toBe("72px");
     await windowIs(375, LARGE);
     expect(room()).toBe("72px");
     await windowIs(844, 390);
-    expect(room()).toBe("");
+    expect(room()).toBe("72px");
   });
 });
 
@@ -348,6 +348,7 @@ describe("v3.6.0: a screen that is one window high gains no second scroll (R-235
     ["ends the page to the pixel", article, 1, "", "60px"],
     ["is the last of two", <div key="a">{article}{article}</div>, 0, "", "60px"],
     ["ends the page, with another one behind it that isn't drawn", <div key="a">{article}<div hidden>{article}</div></div>, 0, "", "60px"],
+    ["ends the page, deeper in it, with something empty and something drawn over it behind", <div key="a"><div>{article}<i /></div><b data-tall="" style={{ position: "absolute" }} /></div>, 0, "", "60px"],
     ["has a little below it", article, 2, "72px", "132px"],
     ["has a footer below it", <div key="a"><div>{article}</div><footer data-tall="" /></div>, 120, "72px", "132px"],
     ["has a button below it in a wrapper without a box", <div key="a">{article}<div style={{ display: "contents" }}>{save}</div></div>, 44, "72px", "132px"],
@@ -714,19 +715,193 @@ describe("v3.6.0: what we write can't turn the answer round (R-237, R-238)", () 
     expect(room()).toBe("72px");
   });
 
-  it("a phone turned on its side with the panel open: the room goes, and comes back as it was", async () => {
+  it("a phone turned on its side with the panel open: the room stays as it was (v3.7.0)", async () => {
     render(<Bubble bottomOffset={80} />);
     await frames();
     fireEvent.click(screen.getByRole("button", { name: /^Open help/ }));
     await frames();
     expect(room()).toBe("152px");
     await windowIs(844, 390);
-    expect(room()).toBe("");
+    expect(room()).toBe("152px");
     await windowIs(375, LARGE);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(room()).toBe("152px");
     fireEvent.keyDown(window, { key: "Escape" });
     await frames();
     expect(room()).toBe("152px");
+  });
+});
+
+describe.each([640, 641, 768, 1024, 1440])("v3.7.0: the same room at %i px (R-240)", (w) => {
+  const H = 900, wide = w > 640, alone = { closedEarly: true }, small = { minimized: true };
+  const printed = () => Array.from(document.styleSheets, (s) => Array.from(s.cssRules)).flat().filter((r) => r.cssText.replace(/\s/g, "").startsWith("@mediaprint{:where([style*=") && r.cssText.includes("--own-end"));
+  const onPaper = () => host().style.getPropertyValue("--own-end");
+  beforeEach(() => void ([width, inner, large] = [w, H, H]));
+
+  it.each([["the layout's content", true], ["the body", false]])("a page longer than the window, on %s: 132 with the guide minimized, 72 with the help button alone", async (_n, layout) => {
+    render(<WithGuide layout={layout} from={small} />);
+    await frames();
+    expect(room()).toBe("132px");
+    act(() => turn(alone));
+    await frames();
+    expect(room()).toBe("72px");
+  });
+
+  it("the guide minimized with no help button on the page: its own 64", async () => {
+    render(<WithGuide layout from={small} bubble={false} />);
+    await frames();
+    expect(room()).toBe("64px");
+  });
+
+  it("the guide open: beside the page the help button's own room only, and as before on a phone", async () => {
+    render(<WithGuide layout from={{}} />);
+    await frames();
+    expect([document.querySelector<HTMLElement>(".sg-card")!.dataset.layout, room()]).toEqual(wide ? ["docked", "72px"] : ["phone", "380px"]);
+    act(() => turn(small));
+    await frames();
+    act(() => turn({ minimized: false }));
+    await frames();
+    expect(room()).toBe(wide ? "72px" : "380px");
+  });
+
+  it.each([["a long page", 2000], ["a page that fits", H]])("the guide opened and minimized on %s: no other room in between, not for a moment", async (_n, length) => {
+    content = length;
+    render(<WithGuide layout from={small} />);
+    await frames();
+    const seen = new Set<string>(), put = (style: string | null) => seen.add(/margin-bottom:\s*([^;]+)/.exec(style ?? "")?.[1] ?? "");
+    const look = new MutationObserver((records) => records.forEach((r) => put(r.oldValue)));
+    look.observe(host(), { attributes: true, attributeFilter: ["style"], attributeOldValue: true }); // also what stood there for no frame at all
+    for (const next of [{ minimized: false }, small, { minimized: false }, small]) {
+      act(() => turn(next));
+      await frames();
+      put(host().getAttribute("style"));
+    }
+    look.disconnect();
+    // A phone's card, as in v3.6.0, comes by way of the button's 132.
+    expect(seen).toEqual(new Set(wide ? (length > H ? ["132px", "72px"] : [""]) : length > H ? ["132px", "380px"] : ["", "132px", "380px"]));
+  });
+
+  it("the guide open with no help button: beside the page none", async () => {
+    render(<WithGuide layout from={{}} bubble={false} />);
+    await frames();
+    expect(room()).toBe(wide ? "" : "312px");
+  });
+
+  it.each([["the button alone", alone, "72px"], ["the guide minimized", small, "132px"]])("%s: a page that fits, to the pixel, has no room and no scroll; one that doesn't has it", async (_n, from, expected) => {
+    content = H;
+    render(<WithGuide layout from={from} />);
+    await frames();
+    expect([room(), pageNow()]).toEqual(["", H]);
+    await lengthIs(H + 1); // a pixel is forgiven: a browser rounds
+    expect([room(), pageNow()]).toEqual(["", H + 1]);
+    await lengthIs(H + 2);
+    expect(room()).toBe(expected);
+    await lengthIs(H); // with the room it would still be longer
+    expect([room(), pageNow()]).toEqual(["", H]);
+  });
+
+  it("the window made narrower, wider and higher by a pixel, and a scrollbar that takes 15: the room stands still", async () => {
+    content = H;
+    const { unmount } = render(<WithGuide layout from={small} />);
+    await frames();
+    const look = async () => {
+      const stop = watchRoom();
+      for (const by of [1, -1, 0]) await windowIs(w + by, H);
+      await windowIs(w, H + 1);
+      await windowIs(w, H);
+      for (const x of ["[data-setup-guide-content]", "body", "div[style*=vh]"]) { // narrower by the bar: every box tells
+        tellWhoWatches(x);
+        await frames(2);
+      }
+      stop();
+      return writes;
+    };
+    expect(await look()).toEqual([""]);
+    unmount();
+    content = H + 40;
+    render(<WithGuide layout from={small} />);
+    await frames();
+    expect(new Set(await look())).toEqual(new Set(["132px"]));
+  });
+
+  it("a screen that scrolls inside itself: nothing anywhere, not in its boxes either", async () => {
+    content = H;
+    render(<WithGuide layout from={small} page={<div style={{ height: "100vh" }}><ul data-box="" style={{ overflowY: "auto" }} /><div data-box="" style={{ overflowY: "auto" }} /></div>} />);
+    await frames();
+    expect([room(), pageNow()]).toEqual(["", H]);
+    expect(Array.from(document.querySelectorAll("[data-box]"), (x) => x.getAttribute("style"))).toEqual(["overflow-y: auto;", "overflow-y: auto;"]);
+  });
+
+  it("margin-bottom alone: an app's own margin-right on the same element stays, written or in a rule", async () => {
+    const rule = document.head.appendChild(document.createElement("style"));
+    rule.textContent = "[data-setup-guide-content]{margin-right:356px}";
+    render(<WithGuide layout from={small} />);
+    await frames();
+    expect([room(), window.getComputedStyle(host()).marginRight]).toEqual(["132px", "356px"]);
+    host().style.marginRight = "20px";
+    await lengthIs(1900);
+    act(() => turn(alone));
+    await frames();
+    expect([room(), host().style.marginRight, host().style.marginTop, host().style.marginLeft]).toEqual(["72px", "20px", "", ""]);
+    rule.remove();
+  });
+
+  it("measured from where the button stands: an app's lift is in it", async () => {
+    render(<Bubble bottomOffset={80} />);
+    await frames();
+    expect(room()).toBe("152px");
+  });
+
+  it("the panel open: the room stays; the button gone: no room, and nothing of ours is left", async () => {
+    document.body.style.marginBottom = "10px";
+    const { unmount } = render(<Bubble />);
+    await frames();
+    const stop = watchRoom();
+    fireEvent.click(screen.getByRole("button", { name: /^Open help/ }));
+    await frames();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await lengthIs(1900);
+    stop();
+    expect(writes).toEqual(["82px"]);
+    unmount();
+    expect([document.body.getAttribute("style"), printed().length, observers.size]).toEqual(["margin-bottom: 10px;", 0, 0]);
+  });
+
+  const notPrinted = () => Array.from(document.styleSheets, (s) => Array.from(s.cssRules)).flat().filter((r) => r.cssText.startsWith("@media print"))
+    .flatMap((r) => Array.from((r as CSSMediaRule).cssRules) as CSSStyleRule[]).filter((r) => r.style.display === "none").map((r) => r.selectorText).join();
+
+  it.each([["without its X", false, ["sg-pill", "rhb-launcher"]], ["with its X", true, ["sg-pillbar", "sg-pill", "rhb-launcher"]]])("on paper the help button and the small guide button %s are left off, and nothing else", async (_n, x, buttons) => {
+    render(<WithGuide layout from={small} x={x} />);
+    await frames();
+    const off = () => Array.from(document.querySelectorAll(notPrinted()), (el) => el.className);
+    expect(off()).toEqual(buttons);
+    // On paper the button isn't drawn, so it asks for no room: its rule must not go with the room, or it is back.
+    drawn = false;
+    act(() => turn(alone));
+    tellWhoWatches(".rhb-launcher");
+    await frames();
+    expect([room(), off()]).toEqual(["", ["rhb-launcher"]]);
+  });
+
+  it("on paper an open guide card and an open help panel stay as they are", async () => {
+    render(<WithGuide layout from={{}} />);
+    await frames();
+    const card = document.querySelector(".sg-card")!;
+    expect([notPrinted().length > 0, card.closest(notPrinted()), card.querySelector(notPrinted())]).toEqual([true, null, null]);
+    fireEvent.click(screen.getByRole("button", { name: /^Open help/ }));
+    await frames();
+    const panel = document.querySelector(".rhb-panel")!;
+    expect([panel.closest(notPrinted()), panel.querySelector(notPrinted())]).toEqual([null, null]);
+  });
+
+  it.each([["the layout's content", true, "0px"], ["the body", false, "10px"]])("on paper %s has its own margin only", async (_n, layout, own) => {
+    if (!layout) document.body.style.marginBottom = "10px";
+    render(<WithGuide layout={layout} from={small} />);
+    await frames();
+    expect(printed()).toHaveLength(1);
+    expect(printed()[0]!.cssText.replace(/\s/g, "")).toContain("margin-bottom:var(--own-end)!important");
+    expect([onPaper(), host().matches("[style*='--own-end']")]).toEqual([own, true]);
+    await lengthIs(H);
+    expect([onPaper(), host().matches("[style*='--own-end']")]).toEqual(["", false]);
   });
 });

@@ -208,7 +208,7 @@ interface TargetView {
   vh: number;
   /** 7152: where the blue note goes (only while filling in). */
   note: GuideNotePlace | null;
-  /** Phone: how far up from the bottom the open card, or the corner button, reaches (and the help button above it). */
+  /** How far up from the bottom a phone's open card, or the corner button, reaches (and the help button above it). */
   room: number;
 }
 
@@ -246,7 +246,7 @@ const SetupGuideLayout = React.forwardRef<HTMLDivElement, SetupGuideLayoutProps>
   const [wantsDock, setWantsDock] = React.useState(false);
   const value = React.useMemo<DockContextValue>(() => ({ dock, setWantsDock }), [dock]);
   const contentRef = React.useRef<HTMLDivElement | null>(null);
-  // v3.6.0: the room below a phone's page is written here (lib/page-room), for the guide and for the help button alone.
+  // v3.6.0: the room below the page is written here (lib/page-room), for the guide and for the help button alone.
   useIsoLayoutEffect(() => (contentRef.current ? takePageRoom(contentRef.current) : undefined), []);
   return (
     <DockContext.Provider value={value}>
@@ -447,6 +447,7 @@ ${WAY_THERE_OVERLAY_CSS}
 .sg-label{position:fixed;z-index:var(--z-tooltip, 70);padding:4px 10px;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1))}
 .sg-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0}
 @media (prefers-reduced-motion: reduce){[${ACTIVE_ATTR}="find"]{animation:none}.sg-bar > i{transition:none}}
+@media print{.sg-pill,.sg-pillbar{display:none!important}}
 `;
 
 /**
@@ -732,7 +733,7 @@ function SetupGuide({
     const band = target ? visibleBand(target, phoneCardTop) : { top: 0, bottom: vh };
     // The help button sits above a phone's card and follows it a frame late. Read off the screen, it would be where the
     // LAST choice put it, and the note would step aside for that, back and forth. So its place is worked out from the card.
-    const launcher = L.isPhone && document.querySelector(LAUNCHER) ? HELP_BUBBLE_CORNER_GAP + HELP_BUBBLE_LAUNCHER_SIZE : 0;
+    const launcher = document.querySelector(LAUNCHER) ? HELP_BUBBLE_CORNER_GAP + HELP_BUBBLE_LAUNCHER_SIZE : 0;
     const skip = L.isPhone ? `[${OWN_ATTR}],${LAUNCHER}` : `[${OWN_ATTR}]`;
     const cardBox = card?.getBoundingClientRect();
     let note: GuideNotePlace | null = null;
@@ -760,7 +761,7 @@ function SetupGuide({
     let room = 0;
     // v3.5.0: minimized, the corner button (with its X, if it has one) lies over the page's end as the card does.
     const shownBox = cardBox ?? cornerButtonOf(pillRef.current)?.getBoundingClientRect();
-    if (L.isPhone && shownBox?.height) {
+    if ((L.isPhone || !card) && shownBox?.height) {
       // Room for the help button above it too, or it would lie on the last field.
       room = Math.round(vh - shownBox.top) + launcher;
       // GD-10878: the card gets shorter when the words leave it. Room that followed it down would pull the end of the
@@ -891,9 +892,10 @@ function SetupGuide({
   /*
    * 7152: room below the page while the phone's card (v3.5.0: or the corner button) lies over it, so its last field can
    * be scrolled above it. For content that scrolls with the page; a panel that scrolls by itself gets none. v3.6.0: one
-   * sum with the help button's (lib/page-room); minimized, only a page longer than the window gets it.
+   * sum with the help button's (lib/page-room); minimized, only a page longer than the window gets it. v3.7.0: the
+   * corner button's at every width; a computer's open card stands beside the page.
    */
-  const room = mounted && isPhone && !hidden && list.length > 0 ? view.room : 0;
+  const room = mounted && (isPhone || minimized) && !hidden && list.length > 0 ? view.room : 0;
   const roomId = React.useId();
   useIsoLayoutEffect(() => {
     if (room === 0) roomRef.current = {}; // closed: measured anew next time

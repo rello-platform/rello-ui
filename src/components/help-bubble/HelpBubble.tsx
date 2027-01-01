@@ -165,8 +165,6 @@ const COMPOSER_TAB = HELP_BUBBLE_COMPOSER_TAB_ID;
 /** How long after the last keystroke the composer's words are saved (AUDIT 111 A-7876: ≤ 500 ms). */
 const DRAFT_SAVE_DELAY_MS = 300;
 const PHONE_MAX = "639.98px";
-/** The width up to which the page gets room for the round button: the Setup Guide's own. */
-const PHONE_QUERY = "(max-width: 640px)";
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]';
 
 function focusableIn(node: HTMLElement): HTMLElement[] {
@@ -277,6 +275,7 @@ const CSS = `
 .rhb-shot span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--neutral-600, #525B62)}
 @media (max-width: ${PHONE_MAX}){.rhb-panel{inset:0;width:auto;max-width:none;height:auto;max-height:none;border:0;border-radius:0;box-shadow:none;padding:env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px)}}
 @media (prefers-reduced-motion: reduce){.rhb-launcher{transition:none}.rhb-launcher:hover{transform:none}}
+@media print{.rhb-launcher{display:none!important}}
 `;
 
 /* ─── The component ─── */
@@ -615,19 +614,20 @@ function HelpBubbleSession({
   }, []);
   const placement = helpBubbleCornerPlacement({ occupant, viewportWidth: viewport.w, viewportHeight: viewport.h, bottomOffset });
 
-  /* ─── v3.6.0: on a phone the page gets room for the round button (lib/page-room) ─── */
+  /* ─── v3.6.0: the page gets room for the round button (lib/page-room); v3.7.0: at every width ─── */
 
   const launcherRef = React.useRef<HTMLButtonElement | null>(null);
   const roomId = React.useId();
-  const reachRef = React.useRef(0);
+  /** How far up the button reached when it was last drawn, and at each window width it was drawn at. */
+  const reachRef = React.useRef<Record<number | "last", number>>({ last: 0 });
   useIsoLayoutEffect(() => {
     const button = launcherRef.current;
     const ask = () => {
-      const phone = typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches;
-      // With the panel open there is no button, and a phone's room stays: the button comes back to the same place.
+      const reach = reachRef.current, width = window.innerWidth;
+      // With the panel open there is no button, and the room stays: the button comes back to the same place.
       // `bottom` as computed has the app's lift, the safe area and the guide below it in px; a hover's scale is not in it.
-      if (phone && button) reachRef.current = button.offsetHeight > 0 ? parseFloat(window.getComputedStyle(button).bottom) + button.offsetHeight : 0;
-      askPageRoom(roomId, phone ? Math.round(reachRef.current) : 0);
+      if (button) reach[width] = reach.last = button.offsetHeight > 0 ? parseFloat(window.getComputedStyle(button).bottom) + button.offsetHeight : 0;
+      askPageRoom(roomId, Math.round(reach[width] ?? reach.last));
     };
     ask();
     if (!button || typeof ResizeObserver === "undefined") return undefined;
