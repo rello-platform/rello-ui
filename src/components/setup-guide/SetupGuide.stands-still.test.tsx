@@ -109,7 +109,7 @@ const move = async (change: () => void) => {
   await settle();
 };
 const inCard = () => document.querySelector("[data-setup-guide-tip]") !== null;
-const room = () => parseFloat(document.body.style.paddingBottom || "0");
+const room = () => parseFloat(document.body.style.marginBottom || "0");
 
 /** The words can go nowhere on the page / there is clear room above the section. */
 const BLOCKED: [number, number][] = [[0, 780]];
@@ -281,7 +281,7 @@ describe("7176 AH: the room below only grows, within one step, window, bar and l
   });
 
   it("closed or taken off the page: the body has its own padding back", async () => {
-    document.body.style.paddingBottom = "10px";
+    document.body.style.marginBottom = "10px";
     const { unmount } = render(<Page />);
     await wordsInCard();
     expect(room()).toBe(488);
@@ -290,7 +290,7 @@ describe("7176 AH: the room below only grows, within one step, window, bar and l
     act(() => go({ closedEarly: undefined }));
     await waitFor(() => expect(room()).toBeGreaterThan(300));
     unmount();
-    expect(document.body.style.paddingBottom).toBe("10px");
+    expect(document.body.style.marginBottom).toBe("10px");
   });
 
   it("the room grows in one step: the body's padding is never taken off on the way", async () => {
@@ -299,9 +299,9 @@ describe("7176 AH: the room below only grows, within one step, window, bar and l
     expect(room()).toBe(369);
     const seen: string[] = [];
     const style = document.body.style;
-    const real = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(style), "paddingBottom") ?? Object.getOwnPropertyDescriptor(style, "paddingBottom");
-    let value = style.paddingBottom;
-    Object.defineProperty(style, "paddingBottom", {
+    const real = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(style), "marginBottom") ?? Object.getOwnPropertyDescriptor(style, "marginBottom");
+    let value = style.marginBottom;
+    Object.defineProperty(style, "marginBottom", {
       configurable: true,
       get: () => value,
       set: (v: string) => {
@@ -312,8 +312,8 @@ describe("7176 AH: the room below only grows, within one step, window, bar and l
     await wordsInCard();
     expect(seen).toEqual(["478px"]);
     // @ts-expect-error put the real one back
-    delete style.paddingBottom;
-    if (real && Object.prototype.hasOwnProperty.call(real, "value")) Object.defineProperty(style, "paddingBottom", real);
+    delete style.marginBottom;
+    if (real && Object.prototype.hasOwnProperty.call(real, "value")) Object.defineProperty(style, "marginBottom", real);
   });
 });
 
@@ -358,12 +358,12 @@ describe("v3.5.0: minimized on a phone, the page ends above the corner button", 
     );
   }
   const padded = () => document.querySelector<HTMLElement>("[data-setup-guide-content]") ?? document.body;
-  const below = () => parseFloat(padded().style.paddingBottom || "0");
+  const below = () => parseFloat(padded().style.marginBottom || "0");
   /** Every value the padding has had, as the page would have been laid out with it. */
   const watchRoom = () => {
     const seen = [below()];
     const look = new MutationObserver((records) => {
-      for (const r of records) seen.push(parseFloat(/padding-bottom:\s*([\d.]+)px/.exec(r.oldValue ?? "")?.[1] ?? "0"));
+      for (const r of records) seen.push(parseFloat(/margin-bottom:\s*([\d.]+)px/.exec(r.oldValue ?? "")?.[1] ?? "0"));
       seen.push(below());
     });
     look.observe(padded(), { attributes: true, attributeFilter: ["style"], attributeOldValue: true });
@@ -441,18 +441,18 @@ describe("v3.5.0: minimized on a phone, the page ends above the corner button", 
   });
 
   it("closed, or taken off the page: no room, and the body has its own padding back", async () => {
-    document.body.style.paddingBottom = "10px";
+    document.body.style.marginBottom = "10px";
     const { unmount } = render(<Small />);
     await settle();
     expect(below()).toBe(74);
     act(() => turn({ closedEarly: true }));
     await settle();
-    expect(document.body.style.paddingBottom).toBe("10px");
+    expect(document.body.style.marginBottom).toBe("10px");
     act(() => turn({ closedEarly: undefined }));
     await settle();
     expect(below()).toBe(74);
     unmount();
-    expect(document.body.style.paddingBottom).toBe("10px");
+    expect(document.body.style.marginBottom).toBe("10px");
   });
 
   it("wider than a phone: none, as before", async () => {

@@ -14,6 +14,9 @@
  * When storage is unavailable (private window, blocked site data), or the user isn't known yet, everything is held in
  * memory for this page only: a draft is never stored where another person on this browser could be shown it.
  *
+ * On a server (no `window`) nothing is read and nothing is kept: its memory outlives the request, and the next one may be
+ * somebody else's (v3.6.0).
+ *
  * Internal: exported from neither entry.
  */
 export interface SendDraft {
@@ -46,9 +49,11 @@ export function sendIntentKey(appSlug: string, userId: string | null): string {
   return `${PREFIX}${part(appSlug) ?? "app"}.${part(userId) ?? "anon"}.new`;
 }
 
+const onServer = () => typeof window === "undefined";
 const persists = (userId: string | null) => part(userId) !== null;
 
 function read(key: string, userId: string | null): Stored | null {
+  if (onServer()) return null;
   const held = memory.get(key);
   if (held) return held;
   if (!persists(userId)) return null;
@@ -88,6 +93,7 @@ function remove(key: string, userId: string | null): void {
 
 /** Nothing worth keeping (no words and no unanswered send) is removed rather than written. */
 function write(key: string, userId: string | null, value: Stored): void {
+  if (onServer()) return;
   if (value.draft.text.trim() === "" && value.intent === null) {
     remove(key, userId);
     return;

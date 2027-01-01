@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { gzipSync } from "node:zlib";
 import { transformWithEsbuild } from "vite";
 import { describe, expect, it } from "vitest";
 import * as client from "../dist/client.js";
@@ -12,14 +11,23 @@ import { readDist, sourcesOf } from "./test/built-entry";
  * their own entry, `@rello-platform/ui/help`. This keeps them out, and keeps the file from growing unseen.
  *
  * If the ceiling refuses your change: first ask whether what you added belongs on every page. If it does, raise the
- * number in the same PR and say what it bought.
+ * number in the same PR, to just above what the version needs, and say what it bought.
+ *
+ * v3.6.0: measured in minified bytes, no longer compressed. What gzip makes of a file depends on the machine's zlib
+ * (v3.5.0: 93,724 bytes on a Mac, 94,020 on the publish runner), so a check could be green at the push and red at the
+ * publish. The minified bytes depend only on the esbuild that `vite` brings (another esbuild gives other numbers: measure
+ * with this test). The numbers below v3.6.0 are compressed ones.
+ *
+ * v3.6.0 (ceiling 366,200): 363,457 (v3.5.0) → 366,059 minified bytes. On a phone the page gets room for the round help
+ * button alone, as one sum with the Setup Guide's, and only a page longer than the window gets it, whatever the page is
+ * made of: the room itself never changes that answer.
  *
  * v3.2.0 (93,000 → 94,000): 91,974 → 93,996 bytes. The Setup Guide, which is on every page of an app that mounts it,
  * now covers less of it: it looks for words and controls under the blue note and tries other places, holds the words
  * itself when none is clear, gives a phone's page room below its card that doesn't slip away, and asks for the help
  * button to stand to its left on a computer.
  */
-const CLIENT_GZIP_CEILING = 94_000; // 91,974 at v3.0.0
+const CLIENT_MINIFIED_CEILING = 366_200;
 
 /** Where the help components live. The bubble, the way there and the setup guide are not among them. */
 const HELP_DIRS = [
@@ -55,12 +63,11 @@ describe("the built client entry (dist/client.js)", () => {
     expect(sourcesOf("client.js").filter((p) => isHelp(p) && !ALLOWED.includes(p))).toEqual([]);
   });
 
-  it(`is at most ${CLIENT_GZIP_CEILING.toLocaleString("en-US")} bytes minified and compressed`, async () => {
-    // The measure of every number above: esbuild --minify, then gzip -9.
+  it(`is at most ${CLIENT_MINIFIED_CEILING.toLocaleString("en-US")} bytes minified`, async () => {
     const { code } = await transformWithEsbuild(readDist("client.js"), "client.js", { minify: true, sourcemap: false });
-    const bytes = gzipSync(code, { level: 9 }).length;
-    expect(bytes).toBeGreaterThan(50_000); // a truncated or empty file is not a small one
-    expect(bytes).toBeLessThanOrEqual(CLIENT_GZIP_CEILING);
+    const bytes = Buffer.byteLength(code);
+    expect(bytes).toBeGreaterThan(200_000); // a truncated or empty file is not a small one
+    expect(bytes).toBeLessThanOrEqual(CLIENT_MINIFIED_CEILING);
   });
 });
 

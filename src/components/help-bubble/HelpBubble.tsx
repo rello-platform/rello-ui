@@ -53,6 +53,7 @@ import {
   type HelpBubbleSent,
 } from "../../lib/help-bubble";
 import { cornerSnapshot, serverCornerSnapshot, subscribeCorner } from "../../lib/corner-stack";
+import { askPageRoom } from "../../lib/page-room";
 import {
   dropSendIntent,
   firstConfirmation,
@@ -164,6 +165,8 @@ const COMPOSER_TAB = HELP_BUBBLE_COMPOSER_TAB_ID;
 /** How long after the last keystroke the composer's words are saved (AUDIT 111 A-7876: ≤ 500 ms). */
 const DRAFT_SAVE_DELAY_MS = 300;
 const PHONE_MAX = "639.98px";
+/** The width up to which the page gets room for the round button: the Setup Guide's own. */
+const PHONE_QUERY = "(max-width: 640px)";
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]';
 
 function focusableIn(node: HTMLElement): HTMLElement[] {
@@ -171,6 +174,8 @@ function focusableIn(node: HTMLElement): HTMLElement[] {
     (el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && !el.closest("[hidden]"),
   );
 }
+
+const useIsoLayoutEffect = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
 
 function readViewport(): { w: number; h: number } {
   if (typeof window === "undefined") return { w: 0, h: 0 };
@@ -610,6 +615,36 @@ function HelpBubbleSession({
   }, []);
   const placement = helpBubbleCornerPlacement({ occupant, viewportWidth: viewport.w, viewportHeight: viewport.h, bottomOffset });
 
+  /* ─── v3.6.0: on a phone the page gets room for the round button (lib/page-room) ─── */
+
+  const launcherRef = React.useRef<HTMLButtonElement | null>(null);
+  const roomId = React.useId();
+  const reachRef = React.useRef(0);
+  useIsoLayoutEffect(() => {
+    const button = launcherRef.current;
+    const ask = () => {
+      const phone = typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches;
+      // With the panel open there is no button, and a phone's room stays: the button comes back to the same place.
+      // `bottom` as computed has the app's lift, the safe area and the guide below it in px; a hover's scale is not in it.
+      if (phone && button) reachRef.current = button.offsetHeight > 0 ? parseFloat(window.getComputedStyle(button).bottom) + button.offsetHeight : 0;
+      askPageRoom(roomId, phone ? Math.round(reachRef.current) : 0);
+    };
+    ask();
+    if (!button || typeof ResizeObserver === "undefined") return undefined;
+    // An app's CSS that hides the button, or shows it again. Asked in the next frame: the answer changes the page's length.
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(ask);
+    });
+    observer.observe(button);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [roomId, mounted, isOpen, placement.bottom, viewport.w]);
+  useIsoLayoutEffect(() => () => askPageRoom(roomId, 0), [roomId]);
+
   /* ─── the dialog: focus in, trap, Esc, focus back ─── */
 
   const titleId = React.useId();
@@ -617,7 +652,6 @@ function HelpBubbleSession({
   const tabDomId = React.useCallback((id: string) => `${tabBase}-tab-${id}`, [tabBase]);
   const panelDomId = (id: string) => `${tabBase}-panel-${id}`;
   const panelRef = React.useRef<HTMLDivElement | null>(null);
-  const launcherRef = React.useRef<HTMLButtonElement | null>(null);
   const previouslyFocusedRef = React.useRef<HTMLElement | null>(null);
 
   const extraTabsRef = React.useRef(extraTabs);
