@@ -216,10 +216,12 @@ export function useEnlarged(image: HelpImage, shown: boolean): Enlarged {
     if (put.current && Math.abs(el.scrollLeft - put.current.left) < 1 && Math.abs(el.scrollTop - put.current.top) < 1) return;
     put.current = null; // the reader has moved: coming back to where we put it is theirs too
     const had = place.current;
-    const cut = (still: boolean, before: number, at: number) => still && at !== before; // by the layout: the older middle is the reader's
+    // A side the reader didn't move along keeps their middle, for as many moves as it takes: a layout may have cut the box
+    // short of it. A middle we chose gives way to what is in sight, unless this very layout cut it.
+    const kept = (still: boolean, before: number, at: number) => still && (!had?.aimedAt || at !== before);
     place.current = {
-      x: had && cut(stillX, was.left, el.scrollLeft) ? had.x : (el.scrollLeft + el.clientWidth / 2) / picture.offsetWidth,
-      y: had && cut(stillY, was.top, el.scrollTop) ? had.y : (el.scrollTop + el.clientHeight / 2) / picture.offsetHeight,
+      x: had && kept(stillX, was.left, el.scrollLeft) ? had.x : (el.scrollLeft + el.clientWidth / 2) / picture.offsetWidth,
+      y: had && kept(stillY, was.top, el.scrollTop) ? had.y : (el.scrollTop + el.clientHeight / 2) / picture.offsetHeight,
       // A side the reader didn't move along has the edge it had, or none.
       endX: stillX ? had?.endX : endOf(el.scrollLeft, wayX),
       endY: stillY ? had?.endY : endOf(el.scrollTop, wayY),

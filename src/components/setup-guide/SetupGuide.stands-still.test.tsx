@@ -42,6 +42,8 @@ const NOTE_H = 131;
 let win = { w: 390, h: 780 };
 let bar = 0;
 let sectionTop = 141;
+/** The height of what shows while the guide is minimized (the corner button, alone or with its X). */
+let small = 0;
 /** Document-fixed things to avoid, by their place on the screen. */
 let blocks: [number, number][] = [];
 let tops: number[] = [];
@@ -58,6 +60,9 @@ function layoutOf(el: Element): DOMRect {
     if (tops.at(-1) !== top) tops.push(top);
     return rect(top, 12, win.w - 24, height);
   }
+  // in the bar with the X the button itself is 2 px lower than the bar's edge
+  if (el.matches(".sg-pillbar .sg-pill")) return rect(win.h - 14 - bar - small, 122, 200, small - 4);
+  if (el.matches(".sg-pill,.sg-pillbar")) return rect(win.h - 16 - bar - small, 120, 250, small);
   if (el.matches(".rhb-launcher")) {
     // Where its style puts it: above the card as it was when the button last heard of it.
     const bottom = parseFloat((el as HTMLElement).style.getPropertyValue("--rhb-bottom")) || 16;
@@ -115,6 +120,7 @@ beforeEach(() => {
   win = { w: 390, h: 780 };
   bar = 0;
   sectionTop = 141;
+  small = 0;
   tops = [];
   page = document.createElement("div");
   page.innerHTML = '<section data-guide="section:x"><input></section>';
@@ -323,5 +329,142 @@ describe("7176 AI: the confirm panel on a phone", () => {
     expect(own).toContain("bottom:calc(env(safe-area-inset-bottom, 0px) + 12px + var(--setup-guide-bottom-bar, 0px))");
     expect(own).toContain(`max-height:calc(100vh - ${off})`);
     expect(own).toContain(`max-height:calc(100dvh - ${off})`);
+  });
+});
+
+describe("v3.5.0: minimized on a phone, the page ends above the corner button", () => {
+  const ELEVEN = Array.from({ length: 11 }, (_, i) => step(`s${i}`));
+  let done: (n: number) => void;
+  let turn: (next: Partial<SetupGuideState>) => void;
+  function Small({ layout, x, bubble, from = { minimized: true } }: { layout?: boolean; x?: boolean; bubble?: boolean; from?: Partial<SetupGuideState> }) {
+    const [state, setState] = React.useState<SetupGuideState>({ ...SETUP_GUIDE_STATE_INITIAL, later: [], started: true, currentStepId: "s5", ...from });
+    const [n, setN] = React.useState(3);
+    done = setN;
+    turn = (next) => setState((was) => ({ ...was, ...next }));
+    const guide = (
+      <SetupGuide
+        steps={ELEVEN.map((s, i) => ({ ...s, done: i < n }))}
+        state={state}
+        onStateChange={setState}
+        onNavigate={vi.fn()}
+        closeEarly={x ? { lines: {}, onClosed: vi.fn() } : undefined}
+      />
+    );
+    return (
+      <>
+        {layout ? <SetupGuideLayout guide={guide}>page</SetupGuideLayout> : guide}
+        {bubble ? <HelpBubble appSlug="rello" userId="u1" send={vi.fn()} /> : null}
+      </>
+    );
+  }
+  const padded = () => document.querySelector<HTMLElement>("[data-setup-guide-content]") ?? document.body;
+  const below = () => parseFloat(padded().style.paddingBottom || "0");
+  /** Every value the padding has had, as the page would have been laid out with it. */
+  const watchRoom = () => {
+    const seen = [below()];
+    const look = new MutationObserver((records) => {
+      for (const r of records) seen.push(parseFloat(/padding-bottom:\s*([\d.]+)px/.exec(r.oldValue ?? "")?.[1] ?? "0"));
+      seen.push(below());
+    });
+    look.observe(padded(), { attributes: true, attributeFilter: ["style"], attributeOldValue: true });
+    return () => {
+      look.disconnect();
+      return Array.from(new Set(seen));
+    };
+  };
+  beforeEach(() => void (small = 48));
+
+  it.each([
+    ["the layout's content", true, false, false, 64],
+    ["the body, without the layout", false, false, false, 64],
+    ["the button with its X", true, true, false, 64],
+    ["the help button above it", true, false, true, 132],
+    ["the help button above the one with its X, on the body", false, true, true, 132],
+  ])("room for it: %s", async (_name, layout, x, bubble, expected) => {
+    render(<Small layout={layout} x={x} bubble={bubble} />);
+    await settle();
+    expect(document.querySelector(".sg-pillbar") !== null).toBe(x);
+    expect(below()).toBe(expected);
+  });
+
+  it("the app's bottom bar is counted once", async () => {
+    bar = 56;
+    render(<Small />);
+    await settle();
+    expect(below()).toBe(120);
+  });
+
+  it("the room stands still while the words change, while the page scrolls and while nothing happens", async () => {
+    render(<Small layout bubble />);
+    await settle();
+    expect(screen.getByRole("button", { name: /^Setup guide · 3 of 11/ })).toBeInTheDocument();
+    const seen = watchRoom();
+    act(() => done(4));
+    await settle();
+    expect(screen.getByRole("button", { name: /^Setup guide · 4 of 11/ })).toBeInTheDocument();
+    act(() => turn({ currentStepId: "s6" }));
+    await settle();
+    for (const top of [300, -60, 500]) await move(() => { sectionTop = top; });
+    await settle(30);
+    expect(seen()).toEqual([132]);
+  });
+
+  it("words that come to need a second line get their room, and it stays when they are short again, at the next step too", async () => {
+    render(<Small />);
+    await settle();
+    await move(() => { small = 66; });
+    expect(below()).toBe(82);
+    await move(() => { small = 48; });
+    expect(below()).toBe(82);
+    act(() => turn({ currentStepId: "s6" }));
+    await settle();
+    expect(below()).toBe(82);
+  });
+
+  it.each([
+    ["the layout's content", true],
+    ["the body", false],
+  ])("minimize, open, minimize on %s: from one room straight to the other, never through none", async (_name, layout) => {
+    render(<Small layout={layout} from={{}} />);
+    await settle();
+    const seen = watchRoom();
+    act(() => turn({ minimized: true }));
+    await settle();
+    expect(below()).toBe(64);
+    act(() => turn({ minimized: false }));
+    await settle();
+    expect(below()).toBe(369);
+    act(() => turn({ minimized: true }));
+    await settle();
+    expect(below()).toBe(64);
+    expect(seen().sort()).toEqual([369, 64]);
+  });
+
+  it("closed, or taken off the page: no room, and the body has its own padding back", async () => {
+    document.body.style.paddingBottom = "10px";
+    const { unmount } = render(<Small />);
+    await settle();
+    expect(below()).toBe(74);
+    act(() => turn({ closedEarly: true }));
+    await settle();
+    expect(document.body.style.paddingBottom).toBe("10px");
+    act(() => turn({ closedEarly: undefined }));
+    await settle();
+    expect(below()).toBe(74);
+    unmount();
+    expect(document.body.style.paddingBottom).toBe("10px");
+  });
+
+  it("wider than a phone: none, as before", async () => {
+    win = { w: 768, h: 1024 };
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: (q: string) => ({ matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    });
+    render(<Small layout bubble />);
+    await settle();
+    expect(document.querySelector(".sg-pill")).not.toBeNull();
+    expect(below()).toBe(0);
   });
 });

@@ -39,7 +39,8 @@ export function usePhoneFilm(
   const [failed, setFailed] = React.useState<string | null>(null);
   /** Whether it plays, or did when the slot was put away. */
   const playing = React.useRef(false);
-  const left = React.useRef<{ at: number; playing: boolean } | null>(null);
+  /** The phone film that failed and how it stood, until today's has its place. */
+  const left = React.useRef<{ src: string; at: number; playing: boolean } | null>(null);
   const src = film?.src;
   const on = src !== undefined && choice === "phone" && failed !== src;
 
@@ -53,11 +54,12 @@ export function usePhoneFilm(
   }, []);
 
   /* After the <video> has been given today's address. It stands before the listening: a slot that is shown again runs them
-     in this order, and a failure found there must wait for that address. */
+     in this order, and a failure found there must wait for that address. StrictMode runs them twice before it comes. */
   useIsoLayoutEffect(() => {
     const was = left.current;
+    if (!was || was.src !== failed) return;
     left.current = null;
-    if (was) goOn(was.at, was.playing);
+    goOn(was.at, was.playing);
   }, [failed, goOn]);
 
   useIsoLayoutEffect(() => {
@@ -67,8 +69,9 @@ export function usePhoneFilm(
     const onPlay = () => void (playing.current = true);
     const onPause = () => void (playing.current = false);
     const onError = () => {
+      if (left.current?.src === src) return; // seen, and today's address is on its way
       console.error("[rello-ui.video-slot] the phone film couldn't be loaded; today's film takes its place", { title, src, code: video.error?.code });
-      left.current = { at: video.currentTime, playing: playing.current };
+      left.current = { src, at: video.currentTime, playing: playing.current };
       setFailed(src);
     };
     const over = new AbortController();

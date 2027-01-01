@@ -10384,6 +10384,9 @@ function inHiddenDock(el) {
 }
 var FOCUS_ATTEMPTS = 30;
 var FOCUSABLE2 = 'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), iframe, a[href], [tabindex]:not([tabindex="-1"])';
+function cornerButtonOf(pill) {
+  return pill?.closest("[data-setup-guide-pillbar]") ?? pill;
+}
 function findGuideEl2(key) {
   return findGuideEl(key, `[${OWN_ATTR}]`, "[SetupGuide]");
 }
@@ -10693,9 +10696,10 @@ function SetupGuide({
       });
     }
     let room2 = 0;
-    if (L.isPhone && cardBox?.height) {
-      room2 = Math.round(vh - cardBox.top) + launcher;
-      const key = [L.current?.id, vw, vh, Math.round(vh - cardBox.bottom), L.listOpen].join();
+    const shownBox = cardBox ?? cornerButtonOf(pillRef.current)?.getBoundingClientRect();
+    if (L.isPhone && shownBox?.height) {
+      room2 = Math.round(vh - shownBox.top) + launcher;
+      const key = [card2 ? L.current?.id : "pill", vw, vh, Math.round(vh - shownBox.bottom), L.listOpen].join();
       room2 = Math.max(room2, roomRef.current[key] ?? 0);
       roomRef.current = { [key]: room2 };
     }
@@ -10803,7 +10807,7 @@ function SetupGuide({
     if (!dockCtx) return void 0;
     return () => dockCtx.setWantsDock(false);
   }, [dockCtx]);
-  const room = mounted && isPhone && !minimized && !hidden && list.length > 0 ? view.room : 0;
+  const room = mounted && isPhone && !hidden && list.length > 0 ? view.room : 0;
   const setLayoutRoom = dockCtx?.setRoom;
   const hasRoom = room > 0;
   useIsoLayoutEffect(() => {
@@ -11088,9 +11092,7 @@ function SetupGuide({
       return void 0;
     }
     const pick = () => {
-      if (!minimized) return cardRef.current;
-      const pill = pillRef.current;
-      return pill?.closest("[data-setup-guide-pillbar]") ?? pill;
+      return minimized ? cornerButtonOf(pillRef.current) : cardRef.current;
     };
     const measure2 = () => {
       const box = measureCornerOccupant(pick());

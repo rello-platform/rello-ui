@@ -129,13 +129,13 @@ describe("7152 change 2: the open card is above the bar and the page gets room b
     expect(rule('.sg-card[data-layout="floating"]')).toContain(`bottom:calc(env(safe-area-inset-bottom, 0px) + 16px + ${BAR})`);
   });
 
-  it("phone, with the layout: the content gets room as tall as the card reaches, and loses it when made small", async () => {
+  it("phone, with the layout: the content gets room as tall as the card reaches, and only the corner button's when made small", async () => {
     setScreen(390, 844);
     const { unmount } = render(<Page initial={OPEN} layout />);
     const content = () => document.querySelector<HTMLElement>("[data-setup-guide-content]")!;
     await waitFor(() => expect(content().style.paddingBottom).toBe("368px"));
     screen.getByRole("button", { name: "Minimize" }).click();
-    await waitFor(() => expect(content().style.paddingBottom).toBe(""));
+    await waitFor(() => expect(content().style.paddingBottom).toBe("120px"));
     unmount();
   });
 

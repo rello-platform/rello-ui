@@ -685,7 +685,7 @@ var HELP_ARTICLE_CSS = `
 .rha-lb{position:fixed;inset:0;z-index:calc(var(--z-modal, 50) + 10);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:64px 16px 16px;background:rgba(10,15,25,.86);color:#FFFFFF}
 .rha-lb-in{position:relative;max-width:min(1400px, 100%);max-height:calc(100vh - 150px);overflow:auto;background:#FFFFFF;border-radius:8px}
 .rha-lb-in .rha-iw img{display:block;max-width:100%;width:auto;height:auto}
-.rha-lb-cap{max-width:900px;margin:12px 0 0;font-size:15px;line-height:1.45;text-align:center}
+.rha-lb-cap{max-width:900px;margin:12px 0 0;font-size:15px;line-height:1.45;text-align:center;background:#0A0F19;box-shadow:0 0 0 8px #0A0F19}
 .rha-lb-x{position:absolute;top:8px;right:8px;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border:0;border-radius:999px;background:#FFFFFF;color:#111827;font-size:22px;cursor:pointer}
 /* below 1280 px the opened picture is large and moves in its box (v3.3.0); the two controls stand above the box */
 .rha-lb-size{position:absolute;top:8px;left:8px;min-height:48px;min-width:44px;padding:0 18px;border:0;border-radius:999px;background:#FFFFFF;color:#111827;font:600 15px/1.2 system-ui,sans-serif;cursor:pointer}
@@ -694,8 +694,8 @@ var HELP_ARTICLE_CSS = `
 .rha-lb[data-enlarge] .rha-lb-in .rha-iw img{width:100%;max-width:none}
 .rha-lb[data-enlarge] .rha-lb-in[data-size="full"] .rha-iw{width:var(--rha-drawn, 1800px)}
 .rha-lb[data-enlarge] .rha-lb-in[data-size="whole"] .rha-iw{width:min(calc(100vw - 32px), calc((100vh - 150px) * var(--rha-shape, 1.6)), var(--rha-file, 1800px));width:min(calc(100vw - 32px), calc((100dvh - 150px) * var(--rha-shape, 1.6)), var(--rha-file, 1800px))}
-/* the end of a guide, on a phone and a tablet: room for a round help button that floats over the page's corner */
-@media (max-width: 1024px){.rha-page{padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px))}}
+/* the end of a guide, at every width: room for a round help button that floats over the page's corner or beside a card */
+.rha-page{padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px))}
 /* narrow: the rail stacks, the page's step numbers sit above the step (M2 phone) */
 @container rha (max-width: 900px){.rha-grid{grid-template-columns:minmax(0,1fr)}.rha-rail{position:static}.rha-toc{display:none}}
 @container rha (max-width: 639.98px){
@@ -1246,10 +1246,10 @@ function useEnlarged(image, shown) {
     if (put.current && Math.abs(el.scrollLeft - put.current.left) < 1 && Math.abs(el.scrollTop - put.current.top) < 1) return;
     put.current = null;
     const had = place.current;
-    const cut = (still, before, at) => still && at !== before;
+    const kept = (still, before, at) => still && (!had?.aimedAt || at !== before);
     place.current = {
-      x: had && cut(stillX, was.left, el.scrollLeft) ? had.x : (el.scrollLeft + el.clientWidth / 2) / picture.offsetWidth,
-      y: had && cut(stillY, was.top, el.scrollTop) ? had.y : (el.scrollTop + el.clientHeight / 2) / picture.offsetHeight,
+      x: had && kept(stillX, was.left, el.scrollLeft) ? had.x : (el.scrollLeft + el.clientWidth / 2) / picture.offsetWidth,
+      y: had && kept(stillY, was.top, el.scrollTop) ? had.y : (el.scrollTop + el.clientHeight / 2) / picture.offsetHeight,
       // A side the reader didn't move along has the edge it had, or none.
       endX: stillX ? had?.endX : endOf(el.scrollLeft, wayX),
       endY: stillY ? had?.endY : endOf(el.scrollTop, wayY)
@@ -1884,8 +1884,9 @@ function usePhoneFilm(film, title, videoRef, goOn) {
   }, []);
   useIsoLayoutEffect2(() => {
     const was = left.current;
+    if (!was || was.src !== failed) return;
     left.current = null;
-    if (was) goOn(was.at, was.playing);
+    goOn(was.at, was.playing);
   }, [failed, goOn]);
   useIsoLayoutEffect2(() => {
     const video = videoRef.current;
@@ -1894,8 +1895,9 @@ function usePhoneFilm(film, title, videoRef, goOn) {
     const onPlay = () => void (playing.current = true);
     const onPause = () => void (playing.current = false);
     const onError = () => {
+      if (left.current?.src === src) return;
       console.error("[rello-ui.video-slot] the phone film couldn't be loaded; today's film takes its place", { title, src, code: video.error?.code });
-      left.current = { at: video.currentTime, playing: playing.current };
+      left.current = { src, at: video.currentTime, playing: playing.current };
       setFailed(src);
     };
     const over = new AbortController();
