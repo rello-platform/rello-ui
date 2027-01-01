@@ -133,32 +133,32 @@ describe("7152 change 2: the open card is above the bar and the page gets room b
     setScreen(390, 844);
     const { unmount } = render(<Page initial={OPEN} layout />);
     const content = () => document.querySelector<HTMLElement>("[data-setup-guide-content]")!;
-    await waitFor(() => expect(content().style.paddingBottom).toBe("368px"));
+    await waitFor(() => expect(content().style.marginBottom).toBe("368px"));
     screen.getByRole("button", { name: "Minimize" }).click();
-    await waitFor(() => expect(content().style.paddingBottom).toBe("120px"));
+    await waitFor(() => expect(content().style.marginBottom).toBe("120px"));
     unmount();
   });
 
   it("phone, with a help button on the page: room for it too", async () => {
     setScreen(390, 844);
     render(<Page initial={OPEN} layout bubble />);
-    await waitFor(() => expect(document.querySelector<HTMLElement>("[data-setup-guide-content]")!.style.paddingBottom).toBe("436px"));
+    await waitFor(() => expect(document.querySelector<HTMLElement>("[data-setup-guide-content]")!.style.marginBottom).toBe("436px"));
   });
 
   it("phone, without the layout: the body gets the room, on top of its own, and gets its own back", async () => {
     setScreen(390, 844);
-    document.body.style.paddingBottom = "10px";
+    document.body.style.marginBottom = "10px";
     const { unmount } = render(<Page initial={OPEN} />);
-    await waitFor(() => expect(document.body.style.paddingBottom).toBe("378px"));
+    await waitFor(() => expect(document.body.style.marginBottom).toBe("378px"));
     unmount();
-    expect(document.body.style.paddingBottom).toBe("10px");
+    expect(document.body.style.marginBottom).toBe("10px");
   });
 
   it("computer: no room is added", async () => {
     render(<Page initial={OPEN} layout />);
     await waitFor(() => expect(document.querySelector('.sg-card[data-layout="docked"]')).not.toBeNull());
-    expect(document.querySelector<HTMLElement>("[data-setup-guide-content]")!.style.paddingBottom).toBe("");
-    expect(document.body.style.paddingBottom).toBe("");
+    expect(document.querySelector<HTMLElement>("[data-setup-guide-content]")!.style.marginBottom).toBe("");
+    expect(document.body.style.marginBottom).toBe("");
   });
 });
 

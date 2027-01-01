@@ -260,6 +260,8 @@ const SetupGuideLayout = React.forwardRef<HTMLDivElement, SetupGuideLayoutProps>
       >
         <div ref={contentRef} data-setup-guide-content="" style={{ flex: "1 1 auto", minWidth: 0 }}>
           {children}
+          {/* where the content ends (lib/page-room); stays the last one in here */}
+          <div aria-hidden="true" />
         </div>
         <div
           ref={setDock}

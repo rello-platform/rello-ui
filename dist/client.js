@@ -9479,11 +9479,11 @@ function caretAfterFormat(rawBefore, caret, formatted, isSignificant = (c) => /\
     const first = [...formatted].findIndex(isSignificant);
     return first === -1 ? formatted.length : first;
   }
-  let seen2 = 0;
+  let seen = 0;
   for (let i = 0; i < formatted.length; i += 1) {
     if (isSignificant(formatted[i])) {
-      seen2 += 1;
-      if (seen2 === sig) return i + 1;
+      seen += 1;
+      if (seen === sig) return i + 1;
     }
   }
   return formatted.length;
@@ -9977,88 +9977,67 @@ function helpBubbleCornerPlacement(input) {
 }
 
 // src/lib/page-room.ts
-var ROOM_VAR = "--phone-page-room";
 var asks = /* @__PURE__ */ new Map();
 var layouts = [];
 var written = null;
-var seen = null;
 var ruler = null;
+var bodyEnd = null;
+var last = null;
 var observer = null;
-var frame = 0;
-function around(el) {
-  return el.parentElement ? [el.parentElement, ...around(el.parentElement)] : [];
+function isLonger(el) {
+  const mark = el.lastElementChild;
+  let end = mark.getBoundingClientRect().top;
+  for (let p = mark.parentElement; p; p = p.parentElement) end += p.scrollTop;
+  const inner = window.innerHeight;
+  const bar = last !== null && inner !== last.inner && Math.abs(end - last.end - (inner - last.inner)) <= 1;
+  last = { inner, end, longer: bar ? last.longer : end <= 0 || end > ruler.offsetHeight + 1 };
+  return last.longer;
 }
-var paddingOf = (el) => parseFloat(window.getComputedStyle(el).paddingBottom) || 0;
-function look(el) {
-  const edge = around(el).reduce((n, p) => n + p.scrollTop, el.getBoundingClientRect().bottom);
-  const article = document.querySelector(".rha-page");
-  const room = written?.room ?? (el === document.body ? 0 : paddingOf(el));
-  const length = edge > 0 ? edge - room - (article ? paddingOf(article) : 0) : Infinity;
-  return { large: ruler?.offsetHeight ?? 0, inner: window.innerHeight, length };
+function articlesPart(el) {
+  const article = Array.from(el.querySelectorAll(".rha-page")).pop();
+  if (!article) return 0;
+  for (let n = article; n !== el; n = n.parentElement) {
+    for (let s = n.nextElementSibling; s; s = s.nextElementSibling) {
+      if (s.getBoundingClientRect().height > 0 && !/absolute|fixed/.test(window.getComputedStyle(s).position)) return 0;
+    }
+  }
+  return (parseFloat(window.getComputedStyle(article).paddingBottom) || 0) - 16;
 }
-function isSame(a, b) {
-  const grew = b.length - a.length;
-  return a.large === b.large && (Math.abs(grew) <= 1 || Math.abs(grew - (b.inner - a.inner)) <= 1);
-}
-var isLonger = (page) => page.length > page.large + 1;
 function takeOff() {
-  if (!written) return;
-  written.el.style.paddingBottom = written.before;
-  written.el.style.removeProperty(ROOM_VAR);
+  if (written) Object.assign(written.el.style, { marginBottom: written.margin, paddingBottom: written.padding });
   written = null;
 }
 function write() {
   const given = Array.from(asks.values());
   const tallest = Math.max(0, ...given.map((a) => a.px));
   const el = layouts[layouts.length - 1] ?? document.body;
-  const places = written ? around(el).map((p) => [p, p.scrollTop]) : [];
-  if (written && (written.el !== el || written.vw !== window.innerWidth)) {
-    takeOff();
-    seen = null;
-  }
-  const now = tallest > 0 && !given.some((a) => a.always) ? look(el) : null;
-  const same2 = now && seen && isSame(seen, now);
-  if (!now) seen = null;
-  else if (!same2) {
-    let longer = isLonger(now);
-    if (!longer && written) {
-      takeOff();
-      longer = isLonger(look(el));
-    }
-    seen = { ...now, longer };
-  }
-  const room = seen && !seen.longer ? 0 : tallest;
-  if (same2 && room === (written?.room ?? 0)) {
-    if (Math.abs(now.length - seen.length) > 1) seen = { ...now, longer: seen.longer };
-    return;
-  }
+  if (written && (tallest === 0 || written.el !== el || written.vw !== window.innerWidth)) takeOff();
+  if (tallest === 0) return;
+  if (el === document.body && el.lastElementChild !== bodyEnd) el.appendChild(bodyEnd);
+  const room = isLonger(el) || given.some((a) => a.always) ? Math.max(0, tallest - articlesPart(el)) : 0;
   if (room === 0) takeOff();
-  else if (written?.room !== room) {
-    written ?? (written = { el, before: el.style.paddingBottom, own: el === document.body ? paddingOf(el) : 0, vw: window.innerWidth, room });
-    written.room = room;
-    el.style.paddingBottom = `${written.own + room}px`;
-    el.style.setProperty(ROOM_VAR, `${room}px`);
-  }
-  if (seen) seen = { ...look(el), longer: seen.longer };
-  if (room > 0) {
-    for (const [p, top] of places) if (p.scrollTop !== top) p.scrollTo({ top, behavior: "instant" });
+  else {
+    const { marginBottom: margin, paddingBottom: padding } = el.style;
+    written ?? (written = { el, margin, padding, own: parseFloat(window.getComputedStyle(el).marginBottom) || 0, vw: window.innerWidth });
+    el.style.marginBottom = `${written.own + room}px`;
+    if (el !== document.body) el.style.paddingBottom = "0px";
   }
 }
 function watch() {
   if (asks.size === 0) {
     observer?.disconnect();
     ruler?.remove();
-    observer = ruler = null;
+    bodyEnd?.remove();
+    observer = ruler = bodyEnd = last = null;
   } else if (!ruler) {
     ruler = document.createElement("div");
     ruler.style.cssText = "position:fixed;top:0;visibility:hidden;pointer-events:none;height:100vh";
     ruler.style.height = "100lvh";
     document.documentElement.appendChild(ruler);
+    bodyEnd = document.createElement("div");
+    bodyEnd.setAttribute("aria-hidden", "true");
     if (typeof ResizeObserver === "undefined") return;
-    observer = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(write);
-    });
+    observer = new ResizeObserver(() => void requestAnimationFrame(write));
     for (const el of [ruler, document.body, ...layouts]) observer.observe(el);
   }
 }
@@ -10131,10 +10110,10 @@ function findGuideEl(key, skipWithin, tag) {
   try {
     nodes = Array.from(document.querySelectorAll(`[data-guide="${key.replace(/["\\]/g, "\\$&")}"]`));
   } catch (err) {
-    let seen2 = warnedKeys.get(tag);
-    if (!seen2) warnedKeys.set(tag, seen2 = /* @__PURE__ */ new Set());
-    if (!seen2.has(key)) {
-      seen2.add(key);
+    let seen = warnedKeys.get(tag);
+    if (!seen) warnedKeys.set(tag, seen = /* @__PURE__ */ new Set());
+    if (!seen.has(key)) {
+      seen.add(key);
       console.error(`${tag} could not look up a data-guide key`, { key, err });
     }
     return null;
@@ -10261,18 +10240,18 @@ function pageTextBoxes(skip, region) {
       const parent = node.parentElement;
       if (!parent || !node.textContent?.trim() || parent.closest(skip) || parent.closest(NOT_TEXT)) continue;
       let holder = parent;
-      let around2 = parent.getBoundingClientRect();
-      while (!around2.width && !around2.height && holder.parentElement && window.getComputedStyle(holder).display === "contents") {
+      let around = parent.getBoundingClientRect();
+      while (!around.width && !around.height && holder.parentElement && window.getComputedStyle(holder).display === "contents") {
         holder = holder.parentElement;
-        around2 = holder.getBoundingClientRect();
+        around = holder.getBoundingClientRect();
       }
-      if (!counts(around2) || !visible(holder)) continue;
+      if (!counts(around) || !visible(holder)) continue;
       if (holder !== parent && window.getComputedStyle(parent).visibility !== "visible") continue;
       if (typeof range.getClientRects === "function") {
         range.selectNodeContents(node);
         for (const r of Array.from(range.getClientRects())) add(r);
       } else {
-        add(around2);
+        add(around);
       }
     }
   } catch (err) {
@@ -10424,7 +10403,10 @@ var SetupGuideLayout = React46.forwardRef(function SetupGuideLayout2({ guide, ch
         className: cn(className),
         style: { display: "flex", alignItems: "flex-start", minWidth: 0, ...style },
         children: [
-          /* @__PURE__ */ jsx83("div", { ref: contentRef, "data-setup-guide-content": "", style: { flex: "1 1 auto", minWidth: 0 }, children }),
+          /* @__PURE__ */ jsxs63("div", { ref: contentRef, "data-setup-guide-content": "", style: { flex: "1 1 auto", minWidth: 0 }, children: [
+            children,
+            /* @__PURE__ */ jsx83("div", { "aria-hidden": "true" })
+          ] }),
           /* @__PURE__ */ jsx83(
             "div",
             {
@@ -10966,10 +10948,10 @@ function SetupGuide({
       if (passed && passed.isConnected) return passed;
       return openerCandidatesRef.current.find((el) => el.isConnected) ?? null;
     };
-    let frame2 = null;
+    let frame = null;
     let attempts = 0;
     const attempt = () => {
-      frame2 = null;
+      frame = null;
       const el = target === "pill" ? pillRef.current : target === "opener" ? resolveOpener() : headingRef.current;
       if (el && (target === "opener" || !inHiddenDock(el))) {
         el.focus();
@@ -10984,14 +10966,14 @@ function SetupGuide({
         console.warn("[SetupGuide] could not move focus after minimize/restore/reopen", { target });
         return;
       }
-      if (typeof window.requestAnimationFrame === "function") frame2 = { id: window.requestAnimationFrame(attempt), raf: true };
-      else frame2 = { id: window.setTimeout(attempt, 16), raf: false };
+      if (typeof window.requestAnimationFrame === "function") frame = { id: window.requestAnimationFrame(attempt), raf: true };
+      else frame = { id: window.setTimeout(attempt, 16), raf: false };
     };
     attempt();
     return () => {
-      if (!frame2) return;
-      if (frame2.raf) window.cancelAnimationFrame(frame2.id);
-      else window.clearTimeout(frame2.id);
+      if (!frame) return;
+      if (frame.raf) window.cancelAnimationFrame(frame.id);
+      else window.clearTimeout(frame.id);
     };
   });
   React46.useEffect(() => {
@@ -11121,12 +11103,12 @@ function SetupGuide({
       return;
     }
     const first = items[0];
-    const last = items[items.length - 1];
+    const last2 = items[items.length - 1];
     const active = document.activeElement;
     if (e.shiftKey && (active === first || !panel.contains(active))) {
       e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && (active === last || !panel.contains(active))) {
+      last2.focus();
+    } else if (!e.shiftKey && (active === last2 || !panel.contains(active))) {
       e.preventDefault();
       first.focus();
     }
@@ -12091,12 +12073,12 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
       return;
     }
     const first = items[0];
-    const last = items[items.length - 1];
+    const last2 = items[items.length - 1];
     const active = document.activeElement;
     if (e.shiftKey && (active === first || !root.contains(active))) {
       e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && (active === last || !root.contains(active))) {
+      last2.focus();
+    } else if (!e.shiftKey && (active === last2 || !root.contains(active))) {
       e.preventDefault();
       first.focus();
     }
@@ -12672,11 +12654,11 @@ var BuilderTopCard = React49.forwardRef(function BuilderTopCard2({
     }
   };
   const onListKey = (e) => {
-    const last = total - 1;
+    const last2 = total - 1;
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
-        setActive((a) => Math.min(last, a + 1));
+        setActive((a) => Math.min(last2, a + 1));
         break;
       case "ArrowUp":
         e.preventDefault();
@@ -12688,7 +12670,7 @@ var BuilderTopCard = React49.forwardRef(function BuilderTopCard2({
         break;
       case "End":
         e.preventDefault();
-        setActive(last);
+        setActive(last2);
         break;
       case "Enter":
       case " ":
@@ -13152,12 +13134,12 @@ function wordsOf(fn, fallback, arg, name) {
 }
 function validTabs(tabs) {
   if (!Array.isArray(tabs)) return [];
-  const seen2 = /* @__PURE__ */ new Set([COMPOSER_TAB]);
+  const seen = /* @__PURE__ */ new Set([COMPOSER_TAB]);
   const out = [];
   for (const t of tabs) {
     if (!t || typeof t.id !== "string" || t.id.trim() === "" || typeof t.label !== "string" || t.label.trim() === "") continue;
-    if (typeof t.render !== "function" || seen2.has(t.id)) continue;
-    seen2.add(t.id);
+    if (typeof t.render !== "function" || seen.has(t.id)) continue;
+    seen.add(t.id);
     out.push(t);
   }
   return out;
@@ -13510,14 +13492,14 @@ function HelpBubbleSession({
     };
     ask();
     if (!button || typeof ResizeObserver === "undefined") return void 0;
-    let frame2 = 0;
+    let frame = 0;
     const observer2 = new ResizeObserver(() => {
-      cancelAnimationFrame(frame2);
-      frame2 = requestAnimationFrame(ask);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(ask);
     });
     observer2.observe(button);
     return () => {
-      cancelAnimationFrame(frame2);
+      cancelAnimationFrame(frame);
       observer2.disconnect();
     };
   }, [roomId, mounted, isOpen, placement.bottom, viewport.w]);
@@ -13564,13 +13546,13 @@ function HelpBubbleSession({
     const items = focusableIn(panelRef.current);
     if (items.length === 0) return;
     const first = items[0];
-    const last = items[items.length - 1];
+    const last2 = items[items.length - 1];
     const at = document.activeElement;
     const outside = !panelRef.current.contains(at);
     if (e.shiftKey && (at === first || outside)) {
       e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && (at === last || outside)) {
+      last2.focus();
+    } else if (!e.shiftKey && (at === last2 || outside)) {
       e.preventDefault();
       first.focus();
     }
@@ -13873,7 +13855,7 @@ function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, co
   const noteRef = React51.useRef(null);
   const targetRef = React51.useRef(null);
   const scrolledFor = React51.useRef(null);
-  const frame2 = React51.useRef(null);
+  const frame = React51.useRef(null);
   const alive = React51.useRef(false);
   const latest = React51.useRef({ key, reduced, onDismiss, onMissing });
   latest.current = { key, reduced, onDismiss, onMissing };
@@ -13913,13 +13895,13 @@ function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, co
   }, [scrollTo]);
   const schedule = React51.useRef(() => void 0);
   schedule.current = () => {
-    if (!alive.current || frame2.current) return;
+    if (!alive.current || frame.current) return;
     const run = () => {
-      frame2.current = null;
+      frame.current = null;
       measure();
     };
-    if (typeof window.requestAnimationFrame === "function") frame2.current = { id: window.requestAnimationFrame(run), raf: true };
-    else frame2.current = { id: window.setTimeout(run, 16), raf: false };
+    if (typeof window.requestAnimationFrame === "function") frame.current = { id: window.requestAnimationFrame(run), raf: true };
+    else frame.current = { id: window.setTimeout(run, 16), raf: false };
   };
   const dismiss = React51.useCallback(() => {
     try {
@@ -13973,11 +13955,11 @@ function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, co
       window.removeEventListener("resize", onChange);
       document.removeEventListener("keydown", onKey);
       window.clearTimeout(missingTimer);
-      const f = frame2.current;
+      const f = frame.current;
       if (f) {
         if (f.raf) window.cancelAnimationFrame(f.id);
         else window.clearTimeout(f.id);
-        frame2.current = null;
+        frame.current = null;
       }
       const el = targetRef.current;
       if (el) el.style.removeProperty("scroll-margin-top");

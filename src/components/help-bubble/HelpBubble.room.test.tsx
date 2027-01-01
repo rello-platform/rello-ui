@@ -1,8 +1,8 @@
 /**
- * v3.6.0 (HELP PAGES R-234 to R-237): on a phone the page gets room below it for the round help button alone, as one sum
+ * v3.6.0 (HELP PAGES R-234 to R-238): on a phone the page gets room below it for the round help button alone, as one sum
  * with the Setup Guide's. jsdom has no layout, so a page's length, the windows and the button's place are worked out here
- * from what the package writes; the pictures in real browsers are the proof of the geometry. Padding doesn't always make
- * a page longer: one that is stretched (`least`) or fixed (`fixed`) takes it in, and what hangs over its end stays there.
+ * from what the package writes; the pictures in real browsers are the proof of the geometry. What counts is where the
+ * content ends, an empty element; the box it stands in may be taller (`least`), fixed (`fixed`) or filled (`fills`).
  */
 import * as React from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -15,12 +15,12 @@ const LARGE = 812; // the upright window with the phone's bars away
 let large: number; // the same, as the phone is held
 let inner: number; // the window as it is now
 let width: number;
-let content: number; // the page's own length, with no room of anybody's
+let content: number; // where the page's content ends, with no room of anybody's
 let least: number; // the element that gets the room is stretched to at least this (min-height, border-box)
 let fixed: number | null; // or has this height, whatever is in it
+let fills: boolean; // and its content is as high as what is left inside that box (height:100%)
 let over: number; // something hangs this far out over its end
 let scrolled: number; // how far the reader has scrolled the document
-let lookedAt: string[]; // the room that was on the page each time its length was read
 let safe: number;
 let drawn: boolean; // the app's CSS lets the round button be drawn
 let readable: boolean;
@@ -28,19 +28,20 @@ let readable: boolean;
 const observers = new Map<() => void, Element[]>();
 const tellWhoWatches = (of: string) => act(() => observers.forEach((els, tell) => els.some((x) => x.matches(of)) && tell()));
 let writes: string[];
+let touches: number; // how often the element's style was written at all, a room taken off and put back at once included
 
 const host = () => document.querySelector<HTMLElement>("[data-setup-guide-content]") ?? document.body;
-const room = () => host().style.paddingBottom;
-const shared = () => host().style.getPropertyValue("--phone-page-room");
+const room = () => host().style.marginBottom;
 const px = (v: string) => parseFloat(v) || 0;
-const articleEnd = () => (document.querySelector(".rha-page") ? Math.max(16, 88 + safe - px(shared())) : 0);
-/** What is written on the element, or else what the app's CSS gives it. */
-const padding = () => px(room() || window.getComputedStyle(host()).paddingBottom);
-const edge = () => fixed ?? Math.max(least, content + padding() + articleEnd());
+const articleEnd = () => (document.querySelector(".rha-page") ? 88 + safe : 0);
+/** What is written on the element, or else what the app's CSS gives it: below the content, inside the box. */
+const padding = () => px(host().style.paddingBottom || window.getComputedStyle(host()).paddingBottom);
+const end = () => (fills ? fixed! - padding() : content + articleEnd());
+const edge = () => fixed ?? Math.max(least, end() + padding());
+const pageNow = () => Math.max(inner, edge() + px(room()), end() + over);
 /** The browser cuts the place back to the page's end as soon as the layout is read. */
 const place = () => (scrolled = Math.min(scrolled, pageNow() - inner));
 const scrollTo = vi.fn((to: { top: number }) => void (scrolled = to.top));
-const pageNow = () => Math.max(inner, edge() + over, fixed === null ? 0 : content + articleEnd());
 
 const frames = async (n = 6) => {
   for (let i = 0; i < n; i++) await act(async () => void (await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))));
@@ -61,8 +62,8 @@ const windowIs = async (w: number, h: number, bars = 0) => {
 
 beforeEach(() => {
   [inner, large, width, content, safe, drawn, readable] = [LARGE, LARGE, 375, 2000, 0, true, true];
-  [least, fixed, over, scrolled, lookedAt] = [0, null, 0, 0, []];
-  writes = [];
+  [least, fixed, fills, over, scrolled] = [0, null, false, 0, 0];
+  [writes, touches] = [[], 0];
   window.localStorage.clear();
   vi.stubGlobal("ResizeObserver", class {
     tell: () => void;
@@ -92,11 +93,12 @@ beforeEach(() => {
     return s;
   });
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    if (this === host() || this === document.body) {
-      lookedAt.push(room());
-      const bottom = readable ? edge() - place() : 0;
-      return { top: -scrolled, bottom, height: bottom + scrolled, left: 0, right: width, width, x: 0, y: -scrolled, toJSON: () => ({}) } as DOMRect;
+    // the element the package looks at; one that isn't the last any more stands somewhere up in the page
+    if (this.matches("body > [aria-hidden=true], [data-setup-guide-content] > [aria-hidden=true]")) {
+      const top = readable ? (this === this.parentElement!.lastElementChild ? end() : 10) - place() : 0;
+      return { top, bottom: top, height: 0, left: 0, right: width, width, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
     }
+    if (this.matches("[data-tall]")) return { top: 0, bottom: 120, height: 120, left: 0, right: width, width, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
     const from = this.matches(".sg-pill") ? [64, 48] : this.matches(".sg-card") ? [312, 300] : [0, 0];
     return { top: inner - from[0]!, bottom: inner - from[0]! + from[1]!, height: from[1]!, left: 100, right: 340, width: from[1] ? 240 : 0, x: 100, y: 0, toJSON: () => ({}) } as DOMRect;
   });
@@ -122,25 +124,30 @@ function WithGuide({ layout, from, bubble = true }: { layout?: boolean; from: Pa
 /** Every room the page has had from here on, in order. */
 const watchRoom = () => {
   writes = [room()];
-  const look = new MutationObserver(() => writes.at(-1) !== room() && writes.push(room()));
+  touches = 0;
+  const look = new MutationObserver((records) => {
+    touches += records.length;
+    if (writes.at(-1) !== room()) writes.push(room());
+  });
   look.observe(host(), { attributes: true, attributeFilter: ["style"] });
   return () => look.disconnect();
 };
 
 describe("v3.6.0: on a phone the page ends above the round help button alone", () => {
-  it("no guide, no layout: the body gets it, on top of its own padding, and has its own back when the bubble leaves", async () => {
-    document.body.style.paddingBottom = "10px";
+  it("no guide, no layout: the body gets it, on top of its own margin, and has its own back when the bubble leaves", async () => {
+    Object.assign(document.body.style, { margin: "8px", paddingBottom: "10px" });
     const { unmount } = render(<Bubble />);
     await frames();
-    expect([room(), shared()]).toEqual(["82px", "72px"]);
+    expect([room(), document.body.style.marginRight, document.body.style.paddingBottom]).toEqual(["80px", "8px", "10px"]);
     unmount();
-    expect([room(), shared()]).toEqual(["10px", ""]);
+    expect([room(), document.body.style.marginRight, document.body.style.paddingBottom]).toEqual(["8px", "8px", "10px"]);
   });
 
   it("with the layout: its content gets it, also when the bubble is drawn outside the layout; the body gets nothing", async () => {
     render(<><SetupGuideLayout guide={null}>page</SetupGuideLayout><Bubble /></>);
     await frames();
-    expect([room(), shared(), document.body.style.paddingBottom]).toEqual(["72px", "72px", ""]);
+    expect([room(), document.body.style.marginBottom]).toEqual(["72px", ""]);
+    expect(document.querySelectorAll("[data-setup-guide-content] > [aria-hidden=true]")).toHaveLength(1); // the layout's own
   });
 
   it("in React's StrictMode: once, and nothing stays behind", async () => {
@@ -148,7 +155,7 @@ describe("v3.6.0: on a phone the page ends above the round help button alone", (
     await frames();
     expect(room()).toBe("72px");
     unmount();
-    expect([document.body.style.paddingBottom, observers.size]).toEqual(["", 0]);
+    expect([document.body.style.marginBottom, observers.size]).toEqual(["", 0]);
   });
 
   it("the layout leaves the page: the body takes over, and a bubble mounted late gets its room", async () => {
@@ -161,7 +168,7 @@ describe("v3.6.0: on a phone the page ends above the round help button alone", (
     expect(room()).toBe("72px");
     rerender(view(false, true));
     await frames();
-    expect(document.body.style.paddingBottom).toBe("72px");
+    expect(document.body.style.marginBottom).toBe("72px");
   });
 
   it("measured from where the button stands: the app's lift and the safe area are in it", async () => {
@@ -215,11 +222,11 @@ describe("v3.6.0: on a phone the page ends above the round help button alone", (
     await windowIs(768, 1024);
     render(<Bubble />);
     await frames();
-    expect([room(), shared()]).toEqual(["", ""]);
+    expect(room()).toBe("");
     await windowIs(375, LARGE);
     expect(room()).toBe("72px");
     await windowIs(844, 390);
-    expect([room(), shared()]).toEqual(["", ""]);
+    expect(room()).toBe("");
   });
 });
 
@@ -293,7 +300,10 @@ describe("v3.6.0: a screen that is one window high gains no second scroll (R-235
     render(<WithGuide layout from={{ minimized: true }} />);
     await frames();
     const stop = watchRoom();
-    await lengthIs(1500);
+    content = 1500;
+    tellWhoWatches("body");
+    expect(room()).toBe(""); // in the next frame: an answer inside the notice is a loop to the browser, which reports it
+    await frames();
     await lengthIs(1500);
     await lengthIs(LARGE);
     await lengthIs(LARGE);
@@ -312,6 +322,28 @@ describe("v3.6.0: a screen that is one window high gains no second scroll (R-235
     expect(articleEnd()).toBe(88);
   });
 
+  it.each<[string, React.ReactNode, string, string]>([
+    ["ends the page", <div className="rha-page" key="a" />, "", "60px"],
+    ["ends the page, deeper in it, with something empty and something drawn over it behind", <div key="a"><div><div className="rha-page" /><i /></div><b data-tall="" style={{ position: "absolute" }} /></div>, "", "60px"],
+    ["has a footer below it", <div key="a"><div><div className="rha-page" /></div><footer data-tall="" /></div>, "72px", "132px"],
+    ["is the first of two", <div key="a"><div className="rha-page" data-tall="" /><div className="rha-page" data-tall="" /></div>, "", "60px"],
+  ])("an article that %s: its own 88 px never change, and the room gives way only where the article ends the page", async (_n, page, button, minimized) => {
+    const { unmount } = render(<><SetupGuideLayout guide={null}>{page}</SetupGuideLayout><Bubble /></>);
+    await frames();
+    expect([room(), articleEnd()]).toEqual([button, 88]);
+    unmount();
+    const guide = <SetupGuide steps={[{ id: "a", title: "A", required: true, href: "/a", findPath: [], section: "section:a", coach: { find: "Find.", tip: "Tip.", todo: ["Do."] }, done: false }]} state={{ ...SETUP_GUIDE_STATE_INITIAL, later: [], started: true, currentStepId: "a", minimized: true }} onStateChange={vi.fn()} onNavigate={vi.fn()} />;
+    render(<><SetupGuideLayout guide={guide}>{page}</SetupGuideLayout><Bubble /></>);
+    await frames();
+    expect([room(), articleEnd()]).toEqual([minimized, 88]);
+  });
+
+  it("the minimized guide needs less than an article already has: nothing, and never less than nothing", async () => {
+    render(<><div className="rha-page" /><WithGuide from={{ minimized: true }} bubble={false} /></>);
+    await frames();
+    expect([room(), articleEnd()]).toEqual(["", 88]);
+  });
+
   it("a length that can't be read counts as longer", async () => {
     readable = false;
     render(<Bubble />);
@@ -320,7 +352,7 @@ describe("v3.6.0: a screen that is one window high gains no second scroll (R-235
   });
 });
 
-describe("v3.6.0: what we write can't turn the answer round (R-237)", () => {
+describe("v3.6.0: what we write can't turn the answer round (R-237, R-238)", () => {
   const alone = { closedEarly: true }, small = { minimized: true };
   /** The browser tells of a change, again and again: what an endless coming and going needs. */
   const again = async () => {
@@ -350,43 +382,71 @@ describe("v3.6.0: what we write can't turn the answer round (R-237)", () => {
     expect([writes, articleEnd()]).toEqual([[""], 88]);
   });
 
-  it.each([["stretched", 1], ["fixed", 0]])("%s to 40 px more than the window, with little in it: the room goes into it, and stays", async (_n, stretched) => {
-    [content, least, fixed] = [500, LARGE + 40, stretched ? null : LARGE + 40];
+  it.each([["stretched", 1], ["fixed", 0]])("a box %s to more than the window with little in it: none, until its content is longer than the window", async (_n, stretched) => {
+    [content, least, fixed] = [500, LARGE + 72, stretched ? null : LARGE + 72];
     render(<Bubble />);
     await frames();
     const stop = watchRoom();
-    lookedAt = [];
     await again();
-    await lengthIs(600);
-    expect(lookedAt).not.toContain(""); // the page is the same one: not asked again with the room off
-    await lengthIs(800); // now the room makes it longer, by less than the room
+    await lengthIs(852);
     await again();
     stop();
-    expect([writes, edge()]).toEqual([["72px"], stretched ? 872 : LARGE + 40]);
+    expect(writes).toEqual(["", "72px"]);
   });
 
-  it("the next page is stretched to the window only: the room that went into the last one goes", async () => {
-    [content, least] = [500, LARGE + 40];
-    render(<Bubble />);
+  it.each([["the button alone", alone, "72px"], ["the guide minimized", small, "132px"]])("%s: a box of a height of its own, filled by what is in it: the room makes nothing in it smaller, and stands still", async (_n, from, expected) => {
+    [fixed, fills] = [LARGE + 40, true];
+    render(<WithGuide from={from} />);
+    await frames();
+    const stop = watchRoom();
+    await again();
+    stop();
+    expect([writes, touches, end()]).toEqual([[expected], 0, LARGE + 40]);
+  });
+
+  it.each([["the layout's content", true], ["the body", false]])("the next screen in the same place, %s, is one window high: the last one's room goes, also when both boxes measure the same", async (_n, layout) => {
+    [content, least] = [852, LARGE + 72];
+    render(<WithGuide layout={layout} from={alone} />);
     await frames();
     expect(room()).toBe("72px");
-    least = LARGE;
-    await lengthIs(800);
-    await again();
-    expect([room(), edge()]).toEqual(["", LARGE]);
+    [least] = [0];
+    await lengthIs(LARGE);
+    expect([room(), pageNow()]).toEqual(["", LARGE]);
   });
 
-  it("the reader stands at the end of such a page and it changes: the place stays, and is written only when it was cut back", async () => {
-    [content, least] = [840, LARGE + 40];
+  it("without a layout a router puts the next page behind the element: it moves to the end, once, and the answer is that page's", async () => {
+    content = 600;
     render(<Bubble />);
     await frames();
-    scrolled = pageNow() - inner;
-    await lengthIs(LARGE); // asked with the room off: 852 then, and 884 again
-    expect([room(), scrolled, scrollTo.mock.calls]).toEqual(["72px", 72, [[{ top: 72, behavior: "instant" }]]]);
-    await lengthIs(900);
-    scrolled = 30;
-    await lengthIs(800);
-    expect([room(), scrolled, scrollTo.mock.calls.length]).toEqual(["72px", 30, 1]);
+    expect(room()).toBe("");
+    const next = document.body.appendChild(document.createElement("main"));
+    const added = vi.fn();
+    const look = new MutationObserver((records) => records.forEach(added));
+    look.observe(document.body, { childList: true });
+    await lengthIs(1500);
+    await again();
+    look.disconnect();
+    expect([room(), next.nextElementSibling]).toEqual(["72px", document.body.lastElementChild]);
+    expect(added).toHaveBeenCalledTimes(2); // taken from its place, put at the end
+    next.remove();
+  });
+
+  it("an app that keeps an element of its own last in the body: the two don't take turns without end", async () => {
+    render(<Bubble />);
+    await frames();
+    const mine = document.body.appendChild(document.createElement("div"));
+    let back = 0;
+    const app = new MutationObserver(() => {
+      if (document.body.lastElementChild === mine) return;
+      back += 1;
+      document.body.appendChild(mine);
+    });
+    app.observe(document.body, { childList: true });
+    await lengthIs(1500);
+    await frames(20);
+    app.disconnect();
+    expect([back, room()]).toEqual([1, "72px"]);
+    mine.remove();
   });
 
   it("the page gets short enough for the window while the reader is at its end: the room goes, and nobody scrolls", async () => {
@@ -398,80 +458,83 @@ describe("v3.6.0: what we write can't turn the answer round (R-237)", () => {
     expect([room(), place(), scrollTo.mock.calls.length]).toEqual(["", 0, 0]);
   });
 
-  it("another element gets the room: asked about that one, also when it measures what the last one did with the room in it", async () => {
+  it("another element gets the room: asked about that one", async () => {
     const view = (layout: boolean) => <>{layout ? <SetupGuideLayout guide={null}>page</SetupGuideLayout> : null}<Bubble key="b" /></>;
-    [content, least] = [500, LARGE + 40];
+    content = 900;
     const { rerender } = render(view(false));
     await frames();
     expect(room()).toBe("72px");
-    [content, least] = [LARGE + 40 - 72, 0];
+    content = LARGE;
     rerender(view(true));
     await frames();
-    expect([room(), document.body.style.paddingBottom]).toEqual(["", ""]);
+    expect([room(), document.body.style.marginBottom]).toEqual(["", ""]);
   });
 
-  it("an app's own rule pads the layout's content while the guide's card is open, and lets go later: that is never the page's length", async () => {
+  it("an app's own rule pads the layout's content while the guide's card is open, and lets go later: the room is there once, and the app's is never the page's length", async () => {
     const rule = document.head.appendChild(document.createElement("style"));
-    rule.textContent = "[data-setup-guide-content]{padding-bottom:380px}";
+    rule.textContent = "[data-setup-guide-content]{padding-bottom:380px;margin-right:356px}";
     content = LARGE;
     render(<WithGuide layout from={{}} />);
     await frames();
-    expect(room()).toBe("380px");
+    expect([room(), pageNow()]).toEqual(["380px", LARGE + 380]);
+    expect(window.getComputedStyle(host()).marginRight).toBe("356px"); // an app's place for the docked column
     act(() => turn({ minimized: true }));
     await frames();
-    expect(room()).toBe("");
+    expect([room(), host().style.paddingBottom]).toEqual(["", ""]);
     await again();
-    expect(room()).toBe("");
+    expect([room(), pageNow()]).toEqual(["", LARGE + 380]);
     rule.textContent = "";
     await again();
     expect([room(), pageNow()]).toEqual(["", LARGE]);
     rule.remove();
   });
 
-  it.each([["an app's own padding on the layout's content: our room would stand in its place, so it doesn't count", true, LARGE, ""], ["the body's own padding: our room stands on top of it, so it counts", false, LARGE - 6, "82px"]])("%s", async (_n, layout, length, expected) => {
+  it("an app's own padding on the layout's content gives way to the room, written in the element or in a rule, and comes back", async () => {
     const rule = document.head.appendChild(document.createElement("style"));
-    rule.textContent = layout ? "[data-setup-guide-content]{padding-bottom:64px}" : "body{padding-bottom:10px}";
-    content = length;
-    render(<>{layout ? <SetupGuideLayout guide={null}>page</SetupGuideLayout> : null}<Bubble /></>);
+    rule.textContent = "[data-setup-guide-content]{padding-bottom:64px}";
+    const { rerender } = render(<><SetupGuideLayout guide={null}>page</SetupGuideLayout><Bubble /></>);
     await frames();
-    await again();
-    expect(room()).toBe(expected);
+    expect([room(), padding()]).toEqual(["72px", 0]);
+    rerender(<SetupGuideLayout guide={null}>page</SetupGuideLayout>);
+    await frames();
+    expect([room(), padding()]).toEqual(["", 64]);
     rule.remove();
   });
 
-  it("the body's own padding is another at another width: read anew, with the same room on top", async () => {
+  it("the body's own margin is another at another width: read anew, with the same room on top", async () => {
     const own = document.head.appendChild(document.createElement("style"));
-    own.textContent = "body{padding-bottom:10px}";
+    own.textContent = "body{margin-bottom:10px}";
     render(<Bubble />);
     await frames();
     expect(room()).toBe("82px");
-    own.textContent = "body{padding-bottom:20px}";
+    own.textContent = "body{margin-bottom:20px}";
     await windowIs(430, LARGE);
     expect(room()).toBe("92px");
     own.remove();
   });
 
-  it.each([["the layout's content", true], ["the body", false]])("%s: read wherever the reader has scrolled to, and never with the room off while the page is longer", async (_n, layout) => {
+  it.each([["the layout's content", true], ["the body", false]])("%s: read wherever the reader has scrolled to; the room isn't touched and nobody scrolls", async (_n, layout) => {
     content = 1000;
     render(<>{layout ? <SetupGuideLayout guide={null}>page</SetupGuideLayout> : null}<Bubble /></>);
     await frames();
-    lookedAt = [];
+    const stop = watchRoom();
     scrolled = 1000 + 72 - LARGE;
     await lengthIs(1100);
     await lengthIs(990);
-    expect(room()).toBe("72px");
-    expect(lookedAt.length).toBeGreaterThan(0);
-    expect(lookedAt).not.toContain("");
+    await lengthIs(814); // the last length that is longer
+    stop();
+    expect([writes, touches, scrollTo.mock.calls.length]).toEqual([["72px"], 0, 0]);
   });
 
   it("the guide's open card on a one-window page: its room isn't taken off to look", async () => {
     content = LARGE;
     render(<WithGuide layout from={{}} />);
     await frames();
-    lookedAt = [];
+    const stop = watchRoom();
     await lengthIs(700);
     await again();
-    expect([room(), lookedAt.filter((r) => r !== "380px")]).toEqual(["380px", []]);
+    stop();
+    expect([writes, touches]).toEqual([["380px"], 0]);
   });
 
   it("the window made higher and lower at the same width: a one-window screen has none, a longer page has it", async () => {
@@ -507,25 +570,24 @@ describe("v3.6.0: what we write can't turn the answer round (R-237)", () => {
     for (const h of [700, LARGE, 760, 700, LARGE, first]) {
       content = h + 40;
       await windowIs(375, h, LARGE - h);
-      await again();
+      tellWhoWatches("body");
+      await frames();
     }
     stop();
     expect(writes).toEqual([expected]);
   });
 
-  it("the same page follows the bar a moment later: the room doesn't move either", async () => {
-    content = LARGE + 40;
+  it("just as much content goes as the bar takes: the answer stays for that look, and the next one is about what stands there", async () => {
+    content = LARGE + 56;
     render(<Bubble />);
     await frames();
-    const stop = watchRoom();
-    for (const h of [700, LARGE]) {
-      await windowIs(375, h, LARGE - h);
-      tellWhoWatches("body");
-      await frames();
-      await lengthIs(h + 40);
-    }
-    stop();
-    expect(writes).toEqual(["72px"]);
+    content = LARGE;
+    await windowIs(375, LARGE - 56, 56);
+    tellWhoWatches("body");
+    await frames();
+    expect(room()).toBe("72px");
+    await again();
+    expect([room(), pageNow()]).toEqual(["", LARGE]);
   });
 
   it("the bar moves and the page changes as well: decided anew", async () => {
@@ -545,18 +607,19 @@ describe("v3.6.0: what we write can't turn the answer round (R-237)", () => {
 
   it("the hidden measure stands there once while anybody asks, nothing is added or taken to decide, and it goes with the last", async () => {
     const measures = () => document.querySelectorAll("html > div");
-    const { unmount } = render(<WithGuide layout from={small} />);
+    const ends = () => document.querySelectorAll("body > [aria-hidden=true]");
+    const { unmount } = render(<WithGuide from={small} />);
     await frames();
-    expect(measures()).toHaveLength(1);
-    expect((measures()[0] as HTMLElement).style).toMatchObject({ position: "fixed", visibility: "hidden" });
+    expect([measures().length, ends().length]).toEqual([1, 1]);
+    expect((measures()[0] as HTMLElement).style).toMatchObject({ position: "fixed", visibility: "hidden", height: "100lvh" });
     const added = vi.fn();
     const look = new MutationObserver(added);
-    look.observe(document.documentElement, { childList: true });
+    look.observe(document.documentElement, { childList: true, subtree: true });
     for (const n of [600, 1500, LARGE, 2000]) await lengthIs(n);
     look.disconnect();
     expect(added).not.toHaveBeenCalled();
     unmount();
-    expect(measures()).toHaveLength(0);
+    expect([measures().length, ends().length]).toEqual([0, 0]);
   });
 
   it("a layout that comes late is watched, and so is what stands above it", async () => {
@@ -616,7 +679,7 @@ describe("v3.6.0: what we write can't turn the answer round (R-237)", () => {
     await frames();
     expect(room()).toBe("152px");
     await windowIs(844, 390);
-    expect([room(), shared()]).toEqual(["", ""]);
+    expect(room()).toBe("");
     await windowIs(375, LARGE);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(room()).toBe("152px");
