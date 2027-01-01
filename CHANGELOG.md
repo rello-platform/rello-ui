@@ -5,6 +5,21 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v3.8.0 — 2027-01-01
+
+**"Watch the video instead (1:34)" under a guide's title** (HELP PAGES 638).
+
+- **A guide with a video says so beside its reading time.** One press brings the video into view and plays it, with sound and captions as the video's own play button gives them, and on a phone the film made for it. Pressed while the film plays, it goes there and plays on.
+- **Nothing else moves:** the steps stay first and the video stays after them. On a phone the line has a row of its own; on a wide page it stands beside the reading time, and a plan badge that shared that row goes one row down.
+- **Only for a video that is shown.** A guide without one, or with one that is still to come, is as it was, to the pixel. A video without a readable running time has the words alone.
+- **A browser that refuses to start the film:** the reader stands at the video with its play button, and the refusal is logged. `#video` in an address goes to the video as before and plays nothing. Until the page's script runs, the line is a link there.
+- It is 44 px to touch, a plain button for the keyboard, goes there without a smooth scroll for a reader who asked for less motion, and isn't printed.
+- **The room below a page (v3.7.0):** a large window that can't be measured is never taken for the one before it. Such a page counts as longer than the window.
+
+**New, both optional:** `watchInstead` in `videoCopy` (the line's words) and `startRef` on `VideoSlot` (holds the film's start while a film is shown).
+
+**What each app does:** pin `#v3.8.0`, which holds v3.7.0 as well. Read "What each app does" there.
+
 ## v3.7.0 — 2027-01-01
 
 **A page ends clear of the help button and the small guide button at every width** (HELP PAGES 636).
