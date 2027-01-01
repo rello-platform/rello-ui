@@ -11,6 +11,7 @@ import { HelpBubble, type HelpBubbleProps } from "./HelpBubble";
 import { SetupGuide, SetupGuideLayout } from "../setup-guide/SetupGuide";
 import { SETUP_GUIDE_STATE_INITIAL, type SetupGuideState } from "../../lib/setup-guide";
 
+const OWN = "--rello-ui-page-own-end"; // what the package writes the element's own margin in
 const LARGE = 812; // the upright window with the phone's bars away
 let large: number; // the same, as the phone is held
 let inner: number; // the window as it is now
@@ -734,8 +735,8 @@ describe("v3.6.0: what we write can't turn the answer round (R-237, R-238)", () 
 
 describe.each([640, 641, 768, 1024, 1440])("v3.7.0: the same room at %i px (R-240)", (w) => {
   const H = 900, wide = w > 640, alone = { closedEarly: true }, small = { minimized: true };
-  const printed = () => Array.from(document.styleSheets, (s) => Array.from(s.cssRules)).flat().filter((r) => r.cssText.replace(/\s/g, "").startsWith("@mediaprint{:where([style*=") && r.cssText.includes("--own-end"));
-  const onPaper = () => host().style.getPropertyValue("--own-end");
+  const printed = () => Array.from(document.styleSheets, (s) => Array.from(s.cssRules)).flat().filter((r) => r.cssText.replace(/\s/g, "").startsWith("@mediaprint{:where([style*=") && r.cssText.includes(OWN));
+  const onPaper = () => host().style.getPropertyValue(OWN);
   beforeEach(() => void ([width, inner, large] = [w, H, H]));
 
   it.each([["the layout's content", true], ["the body", false]])("a page longer than the window, on %s: 132 with the guide minimized, 72 with the help button alone", async (_n, layout) => {
@@ -800,7 +801,7 @@ describe.each([640, 641, 768, 1024, 1440])("v3.7.0: the same room at %i px (R-24
     expect([room(), pageNow()]).toEqual(["", H]);
   });
 
-  it("the window made narrower, wider and higher by a pixel, and a scrollbar that takes 15: the room stands still", async () => {
+  it("the window made narrower, wider and higher by a pixel, and every box that tells of it: the room stands still", async () => {
     content = H;
     const { unmount } = render(<WithGuide layout from={small} />);
     await frames();
@@ -809,7 +810,7 @@ describe.each([640, 641, 768, 1024, 1440])("v3.7.0: the same room at %i px (R-24
       for (const by of [1, -1, 0]) await windowIs(w + by, H);
       await windowIs(w, H + 1);
       await windowIs(w, H);
-      for (const x of ["[data-setup-guide-content]", "body", "div[style*=vh]"]) { // narrower by the bar: every box tells
+      for (const x of ["[data-setup-guide-content]", "body", "div[style*=vh]"]) {
         tellWhoWatches(x);
         await frames(2);
       }
@@ -822,6 +823,119 @@ describe.each([640, 641, 768, 1024, 1440])("v3.7.0: the same room at %i px (R-24
     render(<WithGuide layout from={small} />);
     await frames();
     expect(new Set(await look())).toEqual(new Set(["132px"]));
+  });
+
+  /** The window's height changes as a browser tells it: one notice, of the 100lvh ruler alone. What the page then has, and whether it is right. */
+  const step = async (h: number, bars = 0) => {
+    [inner, large] = [h, h + bars];
+    tellWhoWatches("div[style*=vh]");
+    await frames(2);
+    return room();
+  };
+
+  it.each([["the button alone", alone, "72px"], ["the guide minimized", small, "132px"]])("%s: the window made taller and smaller by a pixel a step: the room goes and comes where the page starts and stops to fit (HA-2590)", async (_n, from, full) => {
+    content = 902;
+    render(<WithGuide layout from={from} />);
+    await frames();
+    const seen = [[H, room()]];
+    for (const h of [901, 902, 903, 904, 905, 906, 905, 904, 903, 902, 901, 900, 899, 898, 897, 896]) seen.push([h, await step(h)]);
+    expect(seen).toEqual(seen.map(([h]) => [h, 902 > (h as number) + 1 ? full : ""])); // a pixel is forgiven
+  });
+
+  it("a page with a part as high as most of the window: looked at anew with every pixel", async () => {
+    const at = (h: number) => 270.5 + 0.7 * h; // as high as the window at 901.7
+    content = at(H);
+    render(<WithGuide layout from={small} />);
+    await frames();
+    const seen: unknown[] = [], right: unknown[] = [];
+    for (let h = H + 2; h > H - 8; h--) {
+      content = at(h);
+      seen.push([h, await step(h)]);
+      right.push([h, at(h) > h + 1 ? "132px" : ""]);
+    }
+    expect(new Set(right.map((r) => (r as string[])[1]))).toEqual(new Set(["", "132px"]));
+    expect(seen).toEqual(right);
+  });
+
+  it.each([["by a pixel a step", 1], ["at once", 8]])("an address bar that moves %s over a page that moves with it: the same answer all the way", async (_n, by) => {
+    for (const more of [0, 6]) { // 100dvh, and 6 more: with the bar there its end is above the large window's
+      [inner, large, content] = [H - 8, H, H - 8 + more];
+      const { unmount } = render(<WithGuide layout from={small} />);
+      await frames();
+      const first = room(), seen = new Set<string>();
+      for (let h = H - 8 + by; h <= H; h += by) {
+        content = h + more;
+        seen.add(await step(h, H - h));
+      }
+      expect([more, ...seen]).toEqual([more, first]);
+      unmount();
+    }
+  });
+
+  it.each([["as far, to a pixel", 55, ""], ["2 px less", 54, "132px"], ["2 px more", 58, "132px"], ["much further, as more has come", 316, "132px"]])("the bar moves by 56 and the page's end %s: kept only when it is as far", async (_what, by, expected) => {
+    [inner, large, content] = [H - 56, H, H - 16];
+    render(<WithGuide layout from={small} />);
+    await frames();
+    content += by;
+    expect(await step(H)).toBe(expected);
+  });
+
+  it("another window first, then its address bar over a page that moves with it: the answer stays", async () => {
+    [inner, large, content] = [H - 108, H - 100, H - 102];
+    render(<WithGuide layout from={small} />);
+    await frames();
+    content = H - 2;
+    expect(await step(H - 8, 8)).toBe(""); // both windows higher: looked at anew
+    content = H + 6;
+    expect(await step(H)).toBe("");
+  });
+
+  it("the bar's last pixel, over a page whose end stands still by then: looked at anew", async () => {
+    [inner, large, content] = [H - 56, H, H - 16];
+    render(<WithGuide layout from={small} />);
+    await frames();
+    content = H + 39;
+    expect(await step(H - 1, 1)).toBe(""); // it moved with the bar: the answer it had
+    expect(await step(H)).toBe("132px");
+  });
+
+  it.each([[0.25, "a rounding crumb is no movement", "132px"], [-0.25, "the other way", "132px"], [1, "a whole pixel is", ""]])("an end that is %f px further on: %s", async (crumb, _what, expected) => {
+    [inner, large, content] = [H - 56, H, H - 16];
+    render(<WithGuide layout from={small} />);
+    await frames();
+    content = H + 39;
+    await step(H - 1, 1);
+    content += crumb;
+    expect(await step(H)).toBe(expected);
+  });
+
+  it("15 px less width make the text longer: the room comes with the line that no longer fits, and goes with it", async () => {
+    const at = (x: number) => H - 6 + 24 * Math.max(0, Math.ceil((w - x) / 15)); // a line more with every 15 px
+    content = at(w);
+    render(<WithGuide layout from={alone} />);
+    await frames();
+    const seen = [room()];
+    for (const x of [w - 15, w - 30, w - 15, w]) {
+      content = at(x);
+      await windowIs(x, H);
+      tellWhoWatches("[data-setup-guide-content]"); // its box is narrower and longer
+      await frames();
+      seen.push(room());
+    }
+    expect(seen).toEqual(["", "72px", "72px", "72px", ""]);
+  });
+
+  it("a scrollbar that takes 15 px and makes the text longer: settled after one look, on both sides", async () => {
+    for (const [length, expected] of [[H - 10, ""], [H + 2, "72px"]] as const) {
+      content = length;
+      const { unmount } = render(<WithGuide layout from={alone} />);
+      await frames();
+      const stop = watchRoom();
+      for (let i = 0; i < 6; i++) await lengthIs(length + (pageNow() > inner ? 24 : 0)); // the browser lays the page out with the bar, or without
+      stop();
+      expect([length, ...writes]).toEqual([length, expected]);
+      unmount();
+    }
   });
 
   it("a screen that scrolls inside itself: nothing anywhere, not in its boxes either", async () => {
@@ -867,6 +981,16 @@ describe.each([640, 641, 768, 1024, 1440])("v3.7.0: the same room at %i px (R-24
     expect([document.body.getAttribute("style"), printed().length, observers.size]).toEqual(["margin-bottom: 10px;", 0, 0]);
   });
 
+  it("the print rule is for our own element only, not for one with a name that begins alike (HA-2591)", async () => {
+    render(<WithGuide layout from={small} page={<aside style={{ "--own-end": "1px", "--own-ending": "10px", "--rello-ui-page-own-end-of-theirs": "20px" } as React.CSSProperties} />} />);
+    await frames();
+    const where = /\[style\*=.*?\]/.exec(printed()[0]!.cssText)![0];
+    expect([host().matches(where), document.querySelectorAll(where).length]).toEqual([true, 1]);
+    act(() => turn(alone));
+    await lengthIs(H);
+    expect(document.querySelectorAll(where).length).toBe(0);
+  });
+
   const notPrinted = () => Array.from(document.styleSheets, (s) => Array.from(s.cssRules)).flat().filter((r) => r.cssText.startsWith("@media print"))
     .flatMap((r) => Array.from((r as CSSMediaRule).cssRules) as CSSStyleRule[]).filter((r) => r.style.display === "none").map((r) => r.selectorText).join();
 
@@ -899,9 +1023,9 @@ describe.each([640, 641, 768, 1024, 1440])("v3.7.0: the same room at %i px (R-24
     render(<WithGuide layout={layout} from={small} />);
     await frames();
     expect(printed()).toHaveLength(1);
-    expect(printed()[0]!.cssText.replace(/\s/g, "")).toContain("margin-bottom:var(--own-end)!important");
-    expect([onPaper(), host().matches("[style*='--own-end']")]).toEqual([own, true]);
+    expect(printed()[0]!.cssText.replace(/\s/g, "")).toContain(`margin-bottom:var(${OWN})!important`);
+    expect([onPaper(), host().matches(`[style*='${OWN}:']`)]).toEqual([own, true]);
     await lengthIs(H);
-    expect([onPaper(), host().matches("[style*='--own-end']")]).toEqual(["", false]);
+    expect([onPaper(), host().matches(`[style*='${OWN}:']`)]).toEqual(["", false]);
   });
 });

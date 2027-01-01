@@ -18,10 +18,11 @@ import { readDist, sourcesOf } from "./test/built-entry";
  * publish. The minified bytes depend only on the esbuild that `vite` brings (another esbuild gives other numbers: measure
  * with this test). The numbers below v3.6.0 are compressed ones.
  *
- * v3.7.0 (ceiling 366,400): 366,059 → 366,346 minified bytes. A page ends clear of the help button and the small guide
- * button on tablets and computers too; on paper there is no room for them, and they are left off it.
+ * v3.7.0 (ceiling 366,400): 366,057 → 366,349 minified bytes. The ceiling goes up for the room at every width (the help
+ * button and the small guide button are measured on tablets and computers too) and for the rules that keep both buttons
+ * and their room off paper.
  *
- * v3.6.0 (ceiling 366,200): 363,457 (v3.5.0) → 366,059 minified bytes. On a phone the page gets room for the round help
+ * v3.6.0 (ceiling 366,200): 363,457 (v3.5.0) → 366,057 minified bytes. On a phone the page gets room for the round help
  * button alone, as one sum with the Setup Guide's, and only a page longer than the window gets it, whatever the page is
  * made of: the room itself never changes that answer.
  *

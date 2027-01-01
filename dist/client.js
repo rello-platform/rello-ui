@@ -9982,16 +9982,22 @@ var layouts = [];
 var written = null;
 var ruler = null;
 var bodyEnd = null;
-var last = null;
+var lastInner = 0;
+var lastLarge = 0;
+var lastEnd = 0;
+var longer = false;
+var OWN = "--rello-ui-page-own-end";
 var observer = null;
 function isLonger(el) {
   const mark = el.lastElementChild;
   let end = mark.getBoundingClientRect().top;
   for (let p = mark.parentElement; p; p = p.parentElement) end += p.scrollTop;
-  const inner = window.innerHeight;
-  const bar = last !== null && inner !== last.inner && Math.abs(end - last.end - (inner - last.inner)) <= 1;
-  last = { inner, end, longer: bar ? last.longer : end <= 0 || end > ruler.offsetHeight + 1 };
-  return last.longer;
+  const inner = window.innerHeight, large = ruler.offsetHeight;
+  const moved = end - lastEnd, by = inner - lastInner;
+  const bar = by !== 0 && large === lastLarge && Math.abs(moved) > 0.5 && Math.abs(moved - by) <= 1;
+  if (!bar) longer = end <= 0 || end > large + 1;
+  [lastInner, lastLarge, lastEnd] = [inner, large, end];
+  return longer;
 }
 function articlesPart(el) {
   const below = (n) => parseFloat(window.getComputedStyle(n).paddingBottom) || 0;
@@ -10004,7 +10010,7 @@ function articlesPart(el) {
 function takeOff() {
   if (!written) return;
   Object.assign(written.el.style, written.before);
-  written.el.style.removeProperty("--own-end");
+  written.el.style.removeProperty(OWN);
   written = null;
 }
 function write() {
@@ -10020,7 +10026,7 @@ function write() {
     if (!written) {
       const { marginBottom } = el.style, own = parseFloat(window.getComputedStyle(el).marginBottom) || 0;
       written = { el, before: el === document.body ? { marginBottom } : { marginBottom, paddingBottom: el.style.paddingBottom }, own, vw: window.innerWidth };
-      el.style.setProperty("--own-end", `${own}px`);
+      el.style.setProperty(OWN, `${own}px`);
     }
     el.style.marginBottom = `${written.own + room}px`;
     if (el !== document.body) el.style.paddingBottom = "0px";
@@ -10031,12 +10037,13 @@ function watch() {
     observer?.disconnect();
     ruler?.remove();
     bodyEnd?.remove();
-    observer = ruler = bodyEnd = last = null;
+    observer = ruler = bodyEnd = null;
+    lastLarge = 0;
   } else if (!ruler) {
     ruler = document.createElement("div");
     ruler.style.cssText = "position:fixed;top:0;visibility:hidden;pointer-events:none;height:100vh";
     ruler.style.height = "100lvh";
-    ruler.appendChild(document.createElement("style")).textContent = "@media print{:where([style*='--own-end']){margin-bottom:var(--own-end)!important}}";
+    ruler.appendChild(document.createElement("style")).textContent = `@media print{:where([style*='${OWN}:']){margin-bottom:var(${OWN})!important}}`;
     document.documentElement.appendChild(ruler);
     bodyEnd = document.createElement("div");
     bodyEnd.setAttribute("aria-hidden", "true");
@@ -11108,12 +11115,12 @@ function SetupGuide({
       return;
     }
     const first = items[0];
-    const last2 = items[items.length - 1];
+    const last = items[items.length - 1];
     const active = document.activeElement;
     if (e.shiftKey && (active === first || !panel.contains(active))) {
       e.preventDefault();
-      last2.focus();
-    } else if (!e.shiftKey && (active === last2 || !panel.contains(active))) {
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !panel.contains(active))) {
       e.preventDefault();
       first.focus();
     }
@@ -12078,12 +12085,12 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
       return;
     }
     const first = items[0];
-    const last2 = items[items.length - 1];
+    const last = items[items.length - 1];
     const active = document.activeElement;
     if (e.shiftKey && (active === first || !root.contains(active))) {
       e.preventDefault();
-      last2.focus();
-    } else if (!e.shiftKey && (active === last2 || !root.contains(active))) {
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !root.contains(active))) {
       e.preventDefault();
       first.focus();
     }
@@ -12659,11 +12666,11 @@ var BuilderTopCard = React49.forwardRef(function BuilderTopCard2({
     }
   };
   const onListKey = (e) => {
-    const last2 = total - 1;
+    const last = total - 1;
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
-        setActive((a) => Math.min(last2, a + 1));
+        setActive((a) => Math.min(last, a + 1));
         break;
       case "ArrowUp":
         e.preventDefault();
@@ -12675,7 +12682,7 @@ var BuilderTopCard = React49.forwardRef(function BuilderTopCard2({
         break;
       case "End":
         e.preventDefault();
-        setActive(last2);
+        setActive(last);
         break;
       case "Enter":
       case " ":
@@ -13551,13 +13558,13 @@ function HelpBubbleSession({
     const items = focusableIn(panelRef.current);
     if (items.length === 0) return;
     const first = items[0];
-    const last2 = items[items.length - 1];
+    const last = items[items.length - 1];
     const at = document.activeElement;
     const outside = !panelRef.current.contains(at);
     if (e.shiftKey && (at === first || outside)) {
       e.preventDefault();
-      last2.focus();
-    } else if (!e.shiftKey && (at === last2 || outside)) {
+      last.focus();
+    } else if (!e.shiftKey && (at === last || outside)) {
       e.preventDefault();
       first.focus();
     }
@@ -13793,7 +13800,7 @@ var CloseIcon2 = () => /* @__PURE__ */ jsx88("svg", { ...P, children: /* @__PURE
 
 // src/components/way-there/WayThere.tsx
 import { jsx as jsx89, jsxs as jsxs69 } from "react/jsx-runtime";
-var OWN = "data-way-there-own";
+var OWN2 = "data-way-there-own";
 var MARK = "way-there";
 var TAG = "[rello-ui.way-there]";
 var REDUCED_QUERY2 = "(prefers-reduced-motion: reduce)";
@@ -13849,7 +13856,7 @@ function useReducedMotion() {
 }
 function isOwnRecord2(r) {
   const node = r.target instanceof Element ? r.target : r.target.parentElement;
-  return !!node && !!node.closest(`[${OWN}]`);
+  return !!node && !!node.closest(`[${OWN2}]`);
 }
 function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, copy: copyIn }) {
   const copy = resolveHelpCopy(WAY_THERE_DEFAULT_COPY, copyIn);
@@ -13875,7 +13882,7 @@ function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, co
   const measure = React51.useCallback(() => {
     if (!alive.current) return;
     const k = latest.current.key;
-    const el = k ? findGuideEl(k, `[${OWN}]`, TAG) : null;
+    const el = k ? findGuideEl(k, `[${OWN2}]`, TAG) : null;
     targetRef.current = el;
     if (!el) {
       setView((prev) => same(prev, EMPTY) ? prev : EMPTY);
@@ -14026,7 +14033,7 @@ function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, co
     }
   }
   return createPortal3(
-    /* @__PURE__ */ jsxs69("div", { "data-way-there-root": "", ...{ [OWN]: "" }, children: [
+    /* @__PURE__ */ jsxs69("div", { "data-way-there-root": "", ...{ [OWN2]: "" }, children: [
       /* @__PURE__ */ jsx89("style", { children: WAY_THERE_CSS }),
       parts
     ] }),
