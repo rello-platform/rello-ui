@@ -5,6 +5,18 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v3.5.0 — 2026-12-31
+
+**Small screens: the end of a page is in sight, and a picture's words are easy to read** (HELP PAGES 622).
+
+- **The Setup Guide, minimized on a phone.** The page gets room below its end for the corner button, alone or with its X, and for the help button above it, the way it gets room for the open card: on `<SetupGuideLayout>`'s content, or on `<body>` without it. For content that scrolls with the page, the last line can then be scrolled clear of both. The safe area and `--setup-guide-bottom-bar` are in that room once. It stands still while the button's words change, and minimizing or opening the guide goes from one room straight to the other. A guide that is closed, hidden or not there has no room, and wider than a phone nothing changes.
+- **A guide's page ends with room** for a round help button at every width; it was 1024 px and below. The panel has none, as before.
+- **The words under an opened picture** stand on a solid dark ground that goes across the screen, from just under the picture to the lower edge. Their size and place are what they were.
+- **A phone film that fails while the page keeps the slot out of sight** is handled once under React's StrictMode too: one `console.error`, one change of source, and only the other film is told to play.
+- **The opened picture keeps the reader's place** on a side they didn't move along, over any number of moves along the other, after a layout that cut that side short.
+
+**What each app does:** pin `#v3.5.0`. An app that pads its own page's end for the minimized guide on a phone takes that padding out in the same change, or the room is there twice.
+
 ## v3.4.0 — 2026-12-31
 
 **A phone plays the help film made for a phone** (HELP PAGES 602). A ready video may carry `phone`: the address and the still of an upright film, with its measured width and height. It has the same sound, length, captions and chapters.

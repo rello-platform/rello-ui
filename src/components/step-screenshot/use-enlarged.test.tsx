@@ -591,6 +591,64 @@ describe("the reader's own place, a late layout and a file that fails", () => {
     expect(box().scrollTop).toBeCloseTo(there[1]!);
   });
 
+  it.each([0, 1, 2, 9])("HA-2491: cut sideways, that side keeps the reader's place over %i more steps down", (steps) => {
+    open(plain);
+    move(1400, 100);
+    room = { w: 800, h: 600 };
+    move(1000, 200); // 1000 is the new end: the browser's doing
+    for (let i = 1; i <= steps; i++) move(1000, 200 + i * 10);
+    turn(375, { w: 343, h: 600 });
+    expect(box().scrollLeft).toBeCloseTo(1400);
+    expect(box().scrollTop).toBeCloseTo(200 + steps * 10);
+  });
+
+  it.each([1, 2, 9])("HA-2491: cut in height by a turn the view was told of, that side keeps the reader's place over %i steps sideways", (steps) => {
+    open(plain);
+    const el = box();
+    let top = 0;
+    Object.defineProperty(el, "scrollTop", { configurable: true, get: () => top, set: (y: number) => void (top = Math.max(0, Math.min(y, picture.h - room.h))) });
+    move(100, 500);
+    turn(430, { w: 398, h: 800 });
+    expect(top).toBe(325);
+    for (let i = 1; i <= steps; i++) move(100 + i * 20, 325);
+    turn(375, { w: 343, h: 600 });
+    expect(top).toBe(500);
+  });
+
+  it("HA-2491: until the reader moves along that side: then it is where they went", () => {
+    open(plain);
+    move(1400, 100);
+    room = { w: 800, h: 600 };
+    move(1000, 200);
+    move(1000, 210);
+    move(900, 210);
+    move(900, 220);
+    turn(375, { w: 343, h: 600 });
+    expect(box().scrollLeft).toBeCloseTo(900 + 400 - 343 / 2);
+  });
+
+  it("HA-2491: a side only we have placed, cut by the layout the reader's first move falls into, goes back to where we put it", () => {
+    open(fixturePicture("pfp.right", { desktop, markers: [{ kind: "box", x: 0.8, y: 0.1, w: 0.1, h: 0.04 }] }));
+    const placed = box().scrollLeft;
+    expect(placed).toBeCloseTo(0.85 * 1800 - 343 / 2);
+    room = { w: 800, h: 600 };
+    move(1000, 200);
+    move(1000, 210);
+    turn(375, { w: 343, h: 600 });
+    expect(box().scrollLeft).toBeCloseTo(placed);
+  });
+
+  it("HA-2491: a side only we have placed is held where it stood when the reader first moved, not where we aimed", () => {
+    // The outline's middle is 36 px from the picture's left edge: the box can't centre it and stands at 0.
+    open(fixturePicture("pfp.left", { desktop, markers: [{ kind: "box", x: 0, y: 0.5, w: 0.04, h: 0.04 }] }));
+    box().scrollLeft = 0;
+    move(0, 400);
+    move(0, 410);
+    picture = { w: 3600, h: 2250 };
+    turn(375, { w: 343, h: 600 });
+    expect(box().scrollLeft).toBeCloseTo((343 / 2 / 1800) * 3600 - 343 / 2);
+  });
+
   it("a pixel of way is no edge to go to: its middle is kept", () => {
     width = 1440;
     picture = { w: 1248, h: 601 };
@@ -847,6 +905,14 @@ describe("the opened picture's stylesheet (measured in three browsers; pinned he
     expect(rule(".rha-lb[data-enlarge] .rha-lb-in")).toBe("{min-height:0;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px);overscroll-behavior:contain}");
     expect(rule(".rha-lb-in:focus-visible")).toMatch(/outline:2px solid #FFFFFF/);
   });
+  it("the words under the picture stand on a solid dark ground, at the size and place they had", () => {
+    const words = rule(".rha-lb-cap");
+    // from 8 px above the words to the screen's lower edge, and from side to side: a shadow, so it takes no room and no presses
+    expect(words).toMatch(/background:#0A0F19;box-shadow:0 0 0 100vmax #0A0F19;clip-path:inset\(-8px -100vmax -100vmax\)\}$/);
+    expect(words).toContain("max-width:900px;margin:12px 0 0;font-size:15px;line-height:1.45;text-align:center");
+    expect(words).not.toMatch(/padding|opacity|position/);
+  });
+
   it("the large picture takes its drawn width, and the whole one the screen", () => {
     expect(rule(".rha-lb[data-enlarge] .rha-lb-in .rha-iw img")).toBe("{width:100%;max-width:none}");
     expect(rule('.rha-lb[data-enlarge] .rha-lb-in[data-size="full"] .rha-iw')).toBe("{width:var(--rha-drawn, 1800px)}");
@@ -865,8 +931,10 @@ describe("the label and the end of a guide", () => {
     expect(rule).not.toMatch(/position|bottom:|right:/);
   });
 
-  it("at 1024 px and below an article's page ends with room for the round help button; the panel doesn't", () => {
-    expect(HELP_ARTICLE_CSS).toMatch(/@media \(max-width: 1024px\)\{\.rha-page\{padding-bottom:calc\(88px \+ env\(safe-area-inset-bottom, 0px\)\)\}\}/);
+  it("at every width an article's page ends with room for the round help button; the panel doesn't", () => {
+    // a line of its own, outside any @media or @container
+    expect(HELP_ARTICLE_CSS).toMatch(/^\.rha-page\{padding-bottom:calc\(88px \+ env\(safe-area-inset-bottom, 0px\)\)\}$/m);
+    expect(HELP_ARTICLE_CSS.match(/\.rha-page\{[^}]*padding/g)).toHaveLength(1);
     expect(HELP_ARTICLE_CSS).not.toMatch(/\.rha-panel\{[^}]*padding-bottom:calc\(88px/);
   });
 });

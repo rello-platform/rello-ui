@@ -441,6 +441,46 @@ describe("a phone film that fails while the slot is put away (HA-2465)", () => {
     expect(errors).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["was playing", true],
+    ["stood still", false],
+  ])("HA-2490: also under StrictMode, which runs every effect twice, it is handled once (the film %s)", async (_, playing) => {
+    cleanup();
+    const strict = (away: boolean) => <React.StrictMode>{page(away)}</React.StrictMode>;
+    const { rerender } = render(strict(false));
+    const player = film();
+    fireEvent.play(player);
+    if (!playing) fireEvent.pause(player);
+    player.currentTime = 21.25;
+    await act(async () => rerender(strict(true)));
+    failUnseen();
+    const told: string[] = [];
+    const which = () => (names()[0] === PHONE.src ? "phone" : "today");
+    play.mockImplementation(() => {
+      told.push(`play ${which()} at ${player.currentTime}`);
+      return Promise.resolve();
+    });
+    errors.mockImplementation(() => void told.push(`log on ${which()}`));
+    const real = Element.prototype.setAttribute;
+    vi.spyOn(Element.prototype, "setAttribute").mockImplementation(function (this: Element, name: string, value: string) {
+      real.call(this, name, value);
+      if (this !== player || name !== "src") return;
+      told.push(`source ${which()}`);
+      set("error", null); // what a browser does with a new address
+      player.currentTime = 0;
+    });
+    await act(async () => rerender(strict(false)));
+    expect(film()).toBe(player);
+    expect(told).toEqual(["log on phone", "source today", ...(playing ? ["play today at 21.25"] : [])]);
+    expect(player.currentTime).toBe(21.25);
+    // and when today's film fails too, nothing more is done or said, seen or unseen
+    fireEvent.error(player);
+    await act(async () => rerender(strict(true)));
+    failUnseen();
+    await act(async () => rerender(strict(false)));
+    expect(told).toHaveLength(playing ? 3 : 2);
+  });
+
   it("a film that stood still when the slot was put away doesn't start", async () => {
     fireEvent.play(film());
     fireEvent.pause(film());

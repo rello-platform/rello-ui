@@ -207,7 +207,7 @@ interface TargetView {
   vh: number;
   /** 7152: where the blue note goes (only while filling in). */
   note: GuideNotePlace | null;
-  /** 7152, phone: how far up from the bottom the open card (and the help button above it) reaches. */
+  /** Phone: how far up from the bottom the open card, or the corner button, reaches (and the help button above it). */
   room: number;
 }
 
@@ -218,7 +218,7 @@ const EMPTY_VIEW: TargetView = { phase: null, hopKey: null, dir: null, hop: null
 interface DockContextValue {
   dock: HTMLElement | null;
   setWantsDock: (wants: boolean) => void;
-  /** 7152: room below the content, in px, while the phone's card lies over the bottom of the page. */
+  /** Room below the content, in px, while the phone's card or corner button lies over the bottom of the page. */
   setRoom: (room: number) => void;
 }
 
@@ -332,6 +332,11 @@ const FOCUS_ATTEMPTS = 30;
 /** K-1716: what a "still needed" press may focus, when the item names no field. */
 const FOCUSABLE =
   'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), iframe, a[href], [tabindex]:not([tabindex="-1"])';
+
+/** What the minimized guide shows: the corner button, or the bar that holds it and its X. */
+function cornerButtonOf(pill: HTMLElement | null): Element | null {
+  return pill?.closest("[data-setup-guide-pillbar]") ?? pill;
+}
 
 /** The guide's own lookup: its own nodes are skipped, its log lines say "[SetupGuide]". */
 function findGuideEl(key: unknown): HTMLElement | null {
@@ -752,13 +757,15 @@ function SetupGuide({
       });
     }
     let room = 0;
-    if (L.isPhone && cardBox?.height) {
-      // Room for the help button above the card too, or it would lie on the last field.
-      room = Math.round(vh - cardBox.top) + launcher;
+    // v3.5.0: minimized, the corner button (with its X, if it has one) lies over the page's end as the card does.
+    const shownBox = cardBox ?? cornerButtonOf(pillRef.current)?.getBoundingClientRect();
+    if (L.isPhone && shownBox?.height) {
+      // Room for the help button above it too, or it would lie on the last field.
+      room = Math.round(vh - shownBox.top) + launcher;
       // GD-10878: the card gets shorter when the words leave it. Room that followed it down would pull the end of the
       // page back under the reader's finger. So it only grows, until the step, the window, the bar (all that is below
-      // the card) or the list changes.
-      const key = [L.current?.id, vw, vh, Math.round(vh - cardBox.bottom), L.listOpen].join();
+      // the card) or the list changes. The corner button's words change with every step done: its room has no step.
+      const key = [card ? L.current?.id : "pill", vw, vh, Math.round(vh - shownBox.bottom), L.listOpen].join();
       room = Math.max(room, roomRef.current[key] ?? 0);
       roomRef.current = { [key]: room };
     }
@@ -881,17 +888,17 @@ function SetupGuide({
   }, [dockCtx]);
 
   /*
-   * 7152: room below the page while the phone's card lies over it, so its last field can be scrolled above it. For
-   * content that scrolls with the page; a panel that scrolls by itself gets none.
+   * 7152: room below the page while the phone's card (v3.5.0: or the corner button) lies over it, so its last field can
+   * be scrolled above it. For content that scrolls with the page; a panel that scrolls by itself gets none.
    */
-  const room = mounted && isPhone && !minimized && !hidden && list.length > 0 ? view.room : 0;
+  const room = mounted && isPhone && !hidden && list.length > 0 ? view.room : 0;
   const setLayoutRoom = dockCtx?.setRoom;
   const hasRoom = room > 0;
   // The body's own padding is read once per opening (and window width), not on every change of the room: to read it ours
   // has to come off, and the browser would cut the scroll back to the shorter page in that moment.
   useIsoLayoutEffect(() => {
     if (!hasRoom) {
-      roomRef.current = {}; // minimized or closed: measured anew next time
+      roomRef.current = {}; // closed: measured anew next time
       return undefined;
     }
     if (setLayoutRoom) return () => setLayoutRoom(0);
@@ -1242,9 +1249,7 @@ function SetupGuide({
       return undefined;
     }
     const pick = (): Element | null => {
-      if (!minimized) return cardRef.current;
-      const pill = pillRef.current;
-      return pill?.closest("[data-setup-guide-pillbar]") ?? pill;
+      return minimized ? cornerButtonOf(pillRef.current) : cardRef.current;
     };
     const measure = () => {
       const box = measureCornerOccupant(pick());
