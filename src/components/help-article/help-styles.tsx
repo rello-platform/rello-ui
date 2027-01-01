@@ -61,6 +61,12 @@ export const HELP_ARTICLE_CSS = `
 .rha-title{font:700 30px/1.2 ${HEAD};margin:4px 0 8px;text-wrap:balance;color:${TEXT}}
 .rha-meta{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:14px;color:${MUTED}}
 .rha-meta .rha-plan{display:contents}
+/* 44 px to touch in a row as high as its words: the padding reaches over the row's edges, the focus ring stays at the words */
+.rha-watch{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:12px 10px;margin:-12px -10px;border:0;background:none;color:${BRAND};font:inherit;font-weight:600;text-align:left;text-decoration:none;cursor:pointer}
+.rha-watch:hover{text-decoration:underline;text-underline-offset:2px}
+.rha-watch svg{font-size:18px}
+.rha-root .rha-watch:focus-visible{outline-offset:-8px;border-radius:12px}
+@media print{.rha-watch{display:none!important}}
 .rha-plan{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
 .rha-pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;line-height:1.3;border-radius:999px;padding:4px 10px;${TINT_BG};color:${BRAND}}
 .rha-pill svg{font-size:13px}

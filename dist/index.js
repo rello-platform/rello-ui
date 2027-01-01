@@ -618,7 +618,8 @@ var VIDEO_SLOT_DEFAULT_COPY = {
   readyTitle: "Video walk-through",
   runningTimeLabel: (seconds) => `Running time: ${helpSpokenDuration(seconds)}`,
   chapters: "Chapters",
-  chapterLabel: (title, start) => `Go to ${title}, at ${start} in the video`
+  chapterLabel: (title, start) => `Go to ${title}, at ${start} in the video`,
+  watchInstead: "Watch the video instead"
 };
 var GLOSSARY_TERM_DEFAULT_COPY = {
   dialogLabel: (term) => term
