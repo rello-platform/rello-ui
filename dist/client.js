@@ -9982,16 +9982,22 @@ var layouts = [];
 var written = null;
 var ruler = null;
 var bodyEnd = null;
-var last = null;
+var lastInner = 0;
+var lastLarge = 0;
+var lastEnd = 0;
+var longer = false;
+var OWN = "--rello-ui-page-own-end";
 var observer = null;
 function isLonger(el) {
   const mark = el.lastElementChild;
   let end = mark.getBoundingClientRect().top;
   for (let p = mark.parentElement; p; p = p.parentElement) end += p.scrollTop;
-  const inner = window.innerHeight;
-  const bar = last !== null && inner !== last.inner && Math.abs(end - last.end - (inner - last.inner)) <= 1;
-  last = { inner, end, longer: bar ? last.longer : end <= 0 || end > ruler.offsetHeight + 1 };
-  return last.longer;
+  const inner = window.innerHeight, large = ruler.offsetHeight;
+  const moved = end - lastEnd, by = inner - lastInner;
+  const bar = by !== 0 && large === lastLarge && Math.abs(moved) > 0.5 && Math.abs(moved - by) <= 1;
+  if (!bar) longer = end <= 0 || end > large + 1;
+  [lastInner, lastLarge, lastEnd] = [inner, large, end];
+  return longer;
 }
 function articlesPart(el) {
   const below = (n) => parseFloat(window.getComputedStyle(n).paddingBottom) || 0;
@@ -10002,8 +10008,9 @@ function articlesPart(el) {
   return Math.abs(el.lastElementChild.getBoundingClientRect().top - end) <= 1 ? below(article) - 16 : 0;
 }
 function takeOff() {
-  if (written) written.el.style.marginBottom = written.margin;
-  if (written && written.el !== document.body) written.el.style.paddingBottom = written.padding;
+  if (!written) return;
+  Object.assign(written.el.style, written.before);
+  written.el.style.removeProperty(OWN);
   written = null;
 }
 function write() {
@@ -10016,8 +10023,11 @@ function write() {
   const room = isLonger(el) || given.some((a) => a.always) ? Math.max(0, tallest - articlesPart(el)) : 0;
   if (room === 0) takeOff();
   else {
-    const { marginBottom: margin, paddingBottom: padding } = el.style;
-    written ?? (written = { el, margin, padding, own: parseFloat(window.getComputedStyle(el).marginBottom) || 0, vw: window.innerWidth });
+    if (!written) {
+      const { marginBottom } = el.style, own = parseFloat(window.getComputedStyle(el).marginBottom) || 0;
+      written = { el, before: el === document.body ? { marginBottom } : { marginBottom, paddingBottom: el.style.paddingBottom }, own, vw: window.innerWidth };
+      el.style.setProperty(OWN, `${own}px`);
+    }
     el.style.marginBottom = `${written.own + room}px`;
     if (el !== document.body) el.style.paddingBottom = "0px";
   }
@@ -10027,11 +10037,13 @@ function watch() {
     observer?.disconnect();
     ruler?.remove();
     bodyEnd?.remove();
-    observer = ruler = bodyEnd = last = null;
+    observer = ruler = bodyEnd = null;
+    lastLarge = 0;
   } else if (!ruler) {
     ruler = document.createElement("div");
     ruler.style.cssText = "position:fixed;top:0;visibility:hidden;pointer-events:none;height:100vh";
     ruler.style.height = "100lvh";
+    ruler.appendChild(document.createElement("style")).textContent = `@media print{:where([style*='${OWN}:']){margin-bottom:var(${OWN})!important}}`;
     document.documentElement.appendChild(ruler);
     bodyEnd = document.createElement("div");
     bodyEnd.setAttribute("aria-hidden", "true");
@@ -10551,6 +10563,7 @@ ${WAY_THERE_OVERLAY_CSS}
 .sg-label{position:fixed;z-index:var(--z-tooltip, 70);padding:4px 10px;border-radius:999px;background:var(--brand-primary, #3B5998);color:var(--brand-primary-foreground, #FFFFFF);font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-md, 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1))}
 .sg-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0}
 @media (prefers-reduced-motion: reduce){[${ACTIVE_ATTR}="find"]{animation:none}.sg-bar > i{transition:none}}
+@media print{.sg-pill,.sg-pillbar{display:none!important}}
 `;
 var CSS_REOPENED = `
 a.sg-step{text-decoration:none}
@@ -10755,7 +10768,7 @@ function SetupGuide({
     const vh = window.innerHeight || 0;
     const phoneCardTop = L.isPhone && card2 ? cardTopWithout(card2, ".sg-where") : null;
     const band = target ? visibleBand(target, phoneCardTop) : { top: 0, bottom: vh };
-    const launcher = L.isPhone && document.querySelector(LAUNCHER) ? HELP_BUBBLE_CORNER_GAP + HELP_BUBBLE_LAUNCHER_SIZE : 0;
+    const launcher = document.querySelector(LAUNCHER) ? HELP_BUBBLE_CORNER_GAP + HELP_BUBBLE_LAUNCHER_SIZE : 0;
     const skip = L.isPhone ? `[${OWN_ATTR}],${LAUNCHER}` : `[${OWN_ATTR}]`;
     const cardBox = card2?.getBoundingClientRect();
     let note = null;
@@ -10781,7 +10794,7 @@ function SetupGuide({
     }
     let room2 = 0;
     const shownBox = cardBox ?? cornerButtonOf(pillRef.current)?.getBoundingClientRect();
-    if (L.isPhone && shownBox?.height) {
+    if ((L.isPhone || !card2) && shownBox?.height) {
       room2 = Math.round(vh - shownBox.top) + launcher;
       const key = [card2 ? L.current?.id : "pill", vw, vh, Math.round(vh - shownBox.bottom), L.listOpen].join();
       room2 = Math.max(room2, roomRef.current[key] ?? 0);
@@ -10891,7 +10904,7 @@ function SetupGuide({
     if (!dockCtx) return void 0;
     return () => dockCtx.setWantsDock(false);
   }, [dockCtx]);
-  const room = mounted && isPhone && !hidden && list.length > 0 ? view.room : 0;
+  const room = mounted && (isPhone || minimized) && !hidden && list.length > 0 ? view.room : 0;
   const roomId = React46.useId();
   useIsoLayoutEffect(() => {
     if (room === 0) roomRef.current = {};
@@ -11102,12 +11115,12 @@ function SetupGuide({
       return;
     }
     const first = items[0];
-    const last2 = items[items.length - 1];
+    const last = items[items.length - 1];
     const active = document.activeElement;
     if (e.shiftKey && (active === first || !panel.contains(active))) {
       e.preventDefault();
-      last2.focus();
-    } else if (!e.shiftKey && (active === last2 || !panel.contains(active))) {
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !panel.contains(active))) {
       e.preventDefault();
       first.focus();
     }
@@ -12072,12 +12085,12 @@ function CropWindow({ output, allowFitWhole, picked, preparing, labels, onCancel
       return;
     }
     const first = items[0];
-    const last2 = items[items.length - 1];
+    const last = items[items.length - 1];
     const active = document.activeElement;
     if (e.shiftKey && (active === first || !root.contains(active))) {
       e.preventDefault();
-      last2.focus();
-    } else if (!e.shiftKey && (active === last2 || !root.contains(active))) {
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !root.contains(active))) {
       e.preventDefault();
       first.focus();
     }
@@ -12653,11 +12666,11 @@ var BuilderTopCard = React49.forwardRef(function BuilderTopCard2({
     }
   };
   const onListKey = (e) => {
-    const last2 = total - 1;
+    const last = total - 1;
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
-        setActive((a) => Math.min(last2, a + 1));
+        setActive((a) => Math.min(last, a + 1));
         break;
       case "ArrowUp":
         e.preventDefault();
@@ -12669,7 +12682,7 @@ var BuilderTopCard = React49.forwardRef(function BuilderTopCard2({
         break;
       case "End":
         e.preventDefault();
-        setActive(last2);
+        setActive(last);
         break;
       case "Enter":
       case " ":
@@ -13093,7 +13106,6 @@ import { Fragment as Fragment16, jsx as jsx87, jsxs as jsxs67 } from "react/jsx-
 var COMPOSER_TAB = HELP_BUBBLE_COMPOSER_TAB_ID;
 var DRAFT_SAVE_DELAY_MS = 300;
 var PHONE_MAX = "639.98px";
-var PHONE_QUERY2 = "(max-width: 640px)";
 var FOCUSABLE4 = "button, [href], input, select, textarea, [tabindex]";
 function focusableIn(node) {
   return Array.from(node.querySelectorAll(FOCUSABLE4)).filter(
@@ -13192,6 +13204,7 @@ var CSS5 = `
 .rhb-shot span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--neutral-600, #525B62)}
 @media (max-width: ${PHONE_MAX}){.rhb-panel{inset:0;width:auto;max-width:none;height:auto;max-height:none;border:0;border-radius:0;box-shadow:none;padding:env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px)}}
 @media (prefers-reduced-motion: reduce){.rhb-launcher{transition:none}.rhb-launcher:hover{transform:none}}
+@media print{.rhb-launcher{display:none!important}}
 `;
 function HelpBubble(props) {
   const key = `${typeof props.appSlug === "string" ? props.appSlug : ""}\0${props.userId ?? ""}`;
@@ -13481,13 +13494,13 @@ function HelpBubbleSession({
   const placement = helpBubbleCornerPlacement({ occupant, viewportWidth: viewport.w, viewportHeight: viewport.h, bottomOffset });
   const launcherRef = React50.useRef(null);
   const roomId = React50.useId();
-  const reachRef = React50.useRef(0);
+  const reachRef = React50.useRef({ last: 0 });
   useIsoLayoutEffect2(() => {
     const button = launcherRef.current;
     const ask = () => {
-      const phone = typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY2).matches;
-      if (phone && button) reachRef.current = button.offsetHeight > 0 ? parseFloat(window.getComputedStyle(button).bottom) + button.offsetHeight : 0;
-      askPageRoom(roomId, phone ? Math.round(reachRef.current) : 0);
+      const reach = reachRef.current, width = window.innerWidth;
+      if (button) reach[width] = reach.last = button.offsetHeight > 0 ? parseFloat(window.getComputedStyle(button).bottom) + button.offsetHeight : 0;
+      askPageRoom(roomId, Math.round(reach[width] ?? reach.last));
     };
     ask();
     if (!button || typeof ResizeObserver === "undefined") return void 0;
@@ -13545,13 +13558,13 @@ function HelpBubbleSession({
     const items = focusableIn(panelRef.current);
     if (items.length === 0) return;
     const first = items[0];
-    const last2 = items[items.length - 1];
+    const last = items[items.length - 1];
     const at = document.activeElement;
     const outside = !panelRef.current.contains(at);
     if (e.shiftKey && (at === first || outside)) {
       e.preventDefault();
-      last2.focus();
-    } else if (!e.shiftKey && (at === last2 || outside)) {
+      last.focus();
+    } else if (!e.shiftKey && (at === last || outside)) {
       e.preventDefault();
       first.focus();
     }
@@ -13787,7 +13800,7 @@ var CloseIcon2 = () => /* @__PURE__ */ jsx88("svg", { ...P, children: /* @__PURE
 
 // src/components/way-there/WayThere.tsx
 import { jsx as jsx89, jsxs as jsxs69 } from "react/jsx-runtime";
-var OWN = "data-way-there-own";
+var OWN2 = "data-way-there-own";
 var MARK = "way-there";
 var TAG = "[rello-ui.way-there]";
 var REDUCED_QUERY2 = "(prefers-reduced-motion: reduce)";
@@ -13843,7 +13856,7 @@ function useReducedMotion() {
 }
 function isOwnRecord2(r) {
   const node = r.target instanceof Element ? r.target : r.target.parentElement;
-  return !!node && !!node.closest(`[${OWN}]`);
+  return !!node && !!node.closest(`[${OWN2}]`);
 }
 function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, copy: copyIn }) {
   const copy = resolveHelpCopy(WAY_THERE_DEFAULT_COPY, copyIn);
@@ -13869,7 +13882,7 @@ function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, co
   const measure = React51.useCallback(() => {
     if (!alive.current) return;
     const k = latest.current.key;
-    const el = k ? findGuideEl(k, `[${OWN}]`, TAG) : null;
+    const el = k ? findGuideEl(k, `[${OWN2}]`, TAG) : null;
     targetRef.current = el;
     if (!el) {
       setView((prev) => same(prev, EMPTY) ? prev : EMPTY);
@@ -14020,7 +14033,7 @@ function WayThere({ guide, title, tip, onDismiss, onMissing, findForMs = 4e3, co
     }
   }
   return createPortal3(
-    /* @__PURE__ */ jsxs69("div", { "data-way-there-root": "", ...{ [OWN]: "" }, children: [
+    /* @__PURE__ */ jsxs69("div", { "data-way-there-root": "", ...{ [OWN2]: "" }, children: [
       /* @__PURE__ */ jsx89("style", { children: WAY_THERE_CSS }),
       parts
     ] }),

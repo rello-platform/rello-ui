@@ -5,6 +5,22 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v3.7.0 — 2027-01-01
+
+**A page ends clear of the help button and the small guide button at every width** (HELP PAGES 636).
+
+- **Wide pages end later: by 72 px with the help button alone, by 132 px with the Setup Guide minimized and the help button above it, by 64 px with the minimized guide and no help button.** That is the room v3.6.0 gave at 640 px and below, now on tablets and computers too, measured from where the buttons stand. It is meant, not a fault.
+- **Guide open beside the page:** the help button's own room only. A phone's open card is as before: it has its room on every page, also on one that fits the window.
+- **Everything else of the buttons' room is as in v3.6.0:** only a page whose content ends below the window gets it, one sum for both buttons, `margin-bottom` alone, a guide's page keeps its own 88 px. At 640 px and below the screen is as it was, but for the next line.
+- **The window made taller or smaller, a pixel at a time:** the page is looked at anew each time, so the room goes when the whole page fits and is there when it no longer does. The last answer stays only while a phone's or tablet's address bar moves and the page's end moves with it.
+- **A screen that scrolls inside itself** and is one window high gets none: the room goes nowhere, and what lies under a button at the end of such a box still does. Where such a box stands below other things, so that the page scrolls as well, the page's end gets the room, and a page that had its buttons clear already scrolls that much further.
+- **On paper:** a printed page has its own margin only, and the round help button and the small guide button are no longer printed over its words. An open guide card and an open help panel print as before.
+- **The help button's room while its panel is open** stays at every width. A phone turned on its side keeps its room.
+- The body's own `padding-bottom` is no longer read; it was never written. While the room is there, the element that has it carries a custom property of ours, `--rello-ui-page-own-end`.
+- **The client file's size:** 366,057 (v3.6.0) → 366,349 minified bytes, ceiling 366,400: the room at every width and the rules for paper.
+
+**What each app does:** pin `#v3.7.0`. An app that pads its own page's end for the round help button on a wide screen takes that padding out in the same change, or the room is there twice. The notes of v3.6.0 on `:last-child` and `gap` hold at every width.
+
 ## v3.6.0 — 2027-01-01
 
 **On a phone a page ends above the round help button, also when it is alone** (HELP PAGES 625).

@@ -1,6 +1,6 @@
 /**
- * The room below a phone's page (v3.6.0, HELP PAGES R-234 to R-238): one sum for everything of this package that lies over
- * the page's end.
+ * The room below a page (HELP PAGES R-234 to R-240; v3.6.0 a phone's, v3.7.0 at every width, never on paper): one sum for
+ * everything of this package that lies over the page's end.
  *
  * The Setup Guide and the help bubble each say how far up from the bottom they reach. The page gets the taller of the
  * two, never both, in one place: below `<SetupGuideLayout>`'s content when the page has one, otherwise below `<body>`. It
@@ -17,11 +17,14 @@ interface Ask {
 const asks = new Map<string, Ask>();
 const layouts: HTMLElement[] = [];
 /** What is written now: where, what stood there before, the box's own margin in px, and for which window width. */
-let written: { el: HTMLElement; margin: string; padding: string; own: number; vw: number } | null = null;
+let written: { el: HTMLElement; before: { marginBottom: string; paddingBottom?: string }; own: number; vw: number } | null = null;
 /** Two empty elements, on the page while anybody asks: the window with a phone's bars away, and the end of the body. */
 let ruler: HTMLElement | null = null;
 let bodyEnd: HTMLElement | null = null;
-let last: { inner: number; end: number; longer: boolean } | null = null;
+/** The last look: the window's height, the large window's (0: nobody has looked yet), the content's end, and the answer. */
+let lastInner = 0, lastLarge = 0, lastEnd = 0, longer = false;
+/** What the box's own margin is written in, for paper. The colon ends the name: another that begins like it isn't ours. */
+const OWN = "--rello-ui-page-own-end";
 let observer: ResizeObserver | null = null;
 
 /**
@@ -33,11 +36,15 @@ function isLonger(el: HTMLElement): boolean {
   const mark = el.lastElementChild!;
   let end = mark.getBoundingClientRect().top;
   for (let p = mark.parentElement; p; p = p.parentElement) end += p.scrollTop;
-  const inner = window.innerHeight;
-  // A phone's address bar has moved over a page made of dvh: the same page, the same answer.
-  const bar = last !== null && inner !== last.inner && Math.abs(end - last.end - (inner - last.inner)) <= 1;
-  last = { inner, end, longer: bar ? last!.longer : end <= 0 || end > ruler!.offsetHeight + 1 };
-  return last.longer;
+  const inner = window.innerHeight, large = ruler!.offsetHeight;
+  const moved = end - lastEnd, by = inner - lastInner;
+  // A phone's address bar has moved over a page made of dvh: the same page, the same answer. A bar leaves the large window
+  // (100lvh) alone, a window dragged by its edge doesn't. The end has to have moved as well, and as far; less than half a
+  // pixel is rounding. Everything else is decided anew.
+  const bar = by !== 0 && large === lastLarge && Math.abs(moved) > 0.5 && Math.abs(moved - by) <= 1;
+  if (!bar) longer = end <= 0 || end > large + 1;
+  [lastInner, lastLarge, lastEnd] = [inner, large, end];
+  return longer;
 }
 
 /** A guide page has room of its own (`.rha-page`): all but 16px of it count where only padding lies between it and the end. */
@@ -51,8 +58,9 @@ function articlesPart(el: HTMLElement): number {
 }
 
 function takeOff(): void {
-  if (written) written.el.style.marginBottom = written.margin;
-  if (written && written.el !== document.body) written.el.style.paddingBottom = written.padding;
+  if (!written) return;
+  Object.assign(written.el.style, written.before);
+  written.el.style.removeProperty(OWN);
   written = null;
 }
 
@@ -68,8 +76,11 @@ function write(): void {
   const room = isLonger(el) || given.some((a) => a.always) ? Math.max(0, tallest - articlesPart(el)) : 0;
   if (room === 0) takeOff();
   else {
-    const { marginBottom: margin, paddingBottom: padding } = el.style;
-    written ??= { el, margin, padding, own: parseFloat(window.getComputedStyle(el).marginBottom) || 0, vw: window.innerWidth };
+    if (!written) {
+      const { marginBottom } = el.style, own = parseFloat(window.getComputedStyle(el).marginBottom) || 0;
+      written = { el, before: el === document.body ? { marginBottom } : { marginBottom, paddingBottom: el.style.paddingBottom }, own, vw: window.innerWidth };
+      el.style.setProperty(OWN, `${own}px`); // what a printed page has (watch)
+    }
     el.style.marginBottom = `${written.own + room}px`;
     // An app's own room on the layout's content gives way, as it did when only the guide wrote there.
     if (el !== document.body) el.style.paddingBottom = "0px";
@@ -82,11 +93,13 @@ function watch(): void {
     observer?.disconnect();
     ruler?.remove();
     bodyEnd?.remove();
-    observer = ruler = bodyEnd = last = null;
+    observer = ruler = bodyEnd = null;
+    lastLarge = 0;
   } else if (!ruler) {
     ruler = document.createElement("div");
     ruler.style.cssText = "position:fixed;top:0;visibility:hidden;pointer-events:none;height:100vh";
     ruler.style.height = "100lvh"; // a browser that doesn't know lvh keeps 100vh
+    ruler.appendChild(document.createElement("style")).textContent = `@media print{:where([style*='${OWN}:']){margin-bottom:var(${OWN})!important}}`;
     document.documentElement.appendChild(ruler);
     bodyEnd = document.createElement("div");
     bodyEnd.setAttribute("aria-hidden", "true");

@@ -455,7 +455,7 @@ describe("v3.5.0: minimized on a phone, the page ends above the corner button", 
     expect(document.body.style.marginBottom).toBe("10px");
   });
 
-  it("wider than a phone: none, as before", async () => {
+  it("wider than a phone: the same room (v3.7.0)", async () => {
     win = { w: 768, h: 1024 };
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
@@ -465,6 +465,6 @@ describe("v3.5.0: minimized on a phone, the page ends above the corner button", 
     render(<Small layout bubble />);
     await settle();
     expect(document.querySelector(".sg-pill")).not.toBeNull();
-    expect(below()).toBe(0);
+    expect(below()).toBe(132);
   });
 });
