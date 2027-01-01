@@ -9994,17 +9994,16 @@ function isLonger(el) {
   return last.longer;
 }
 function articlesPart(el) {
-  const article = Array.from(el.querySelectorAll(".rha-page")).pop();
+  const below = (n) => parseFloat(window.getComputedStyle(n).paddingBottom) || 0;
+  const article = Array.from(el.querySelectorAll(".rha-page")).filter((a) => a.getBoundingClientRect().height > 0).pop();
   if (!article) return 0;
-  for (let n = article; n !== el; n = n.parentElement) {
-    for (let s = n.nextElementSibling; s; s = s.nextElementSibling) {
-      if (s.getBoundingClientRect().height > 0 && !/absolute|fixed/.test(window.getComputedStyle(s).position)) return 0;
-    }
-  }
-  return (parseFloat(window.getComputedStyle(article).paddingBottom) || 0) - 16;
+  let end = article.getBoundingClientRect().bottom;
+  for (let p = article.parentElement; p !== el; p = p.parentElement) end += below(p);
+  return Math.abs(el.lastElementChild.getBoundingClientRect().top - end) <= 1 ? below(article) - 16 : 0;
 }
 function takeOff() {
-  if (written) Object.assign(written.el.style, { marginBottom: written.margin, paddingBottom: written.padding });
+  if (written) written.el.style.marginBottom = written.margin;
+  if (written && written.el !== document.body) written.el.style.paddingBottom = written.padding;
   written = null;
 }
 function write() {

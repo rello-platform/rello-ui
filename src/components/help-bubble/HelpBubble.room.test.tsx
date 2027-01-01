@@ -19,6 +19,7 @@ let content: number; // where the page's content ends, with no room of anybody's
 let least: number; // the element that gets the room is stretched to at least this (min-height, border-box)
 let fixed: number | null; // or has this height, whatever is in it
 let fills: boolean; // and its content is as high as what is left inside that box (height:100%)
+let after: number; // how much of the content follows the last guide page that is drawn
 let over: number; // something hangs this far out over its end
 let scrolled: number; // how far the reader has scrolled the document
 let safe: number;
@@ -33,7 +34,8 @@ let touches: number; // how often the element's style was written at all, a room
 const host = () => document.querySelector<HTMLElement>("[data-setup-guide-content]") ?? document.body;
 const room = () => host().style.marginBottom;
 const px = (v: string) => parseFloat(v) || 0;
-const articleEnd = () => (document.querySelector(".rha-page") ? 88 + safe : 0);
+const drawnArticles = () => Array.from(document.querySelectorAll<HTMLElement>(".rha-page")).filter((a) => !a.closest("[hidden]"));
+const articleEnd = () => (drawnArticles().length ? 88 + safe : 0);
 /** What is written on the element, or else what the app's CSS gives it: below the content, inside the box. */
 const padding = () => px(host().style.paddingBottom || window.getComputedStyle(host()).paddingBottom);
 const end = () => (fills ? fixed! - padding() : content + articleEnd());
@@ -62,7 +64,7 @@ const windowIs = async (w: number, h: number, bars = 0) => {
 
 beforeEach(() => {
   [inner, large, width, content, safe, drawn, readable] = [LARGE, LARGE, 375, 2000, 0, true, true];
-  [least, fixed, fills, over, scrolled] = [0, null, false, 0, 0];
+  [least, fixed, fills, after, over, scrolled] = [0, null, false, 0, 0, 0];
   [writes, touches] = [[], 0];
   window.localStorage.clear();
   vi.stubGlobal("ResizeObserver", class {
@@ -98,6 +100,13 @@ beforeEach(() => {
       const top = readable ? (this === this.parentElement!.lastElementChild ? end() : 10) - place() : 0;
       return { top, bottom: top, height: 0, left: 0, right: width, width, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
     }
+    if (this.matches(".rha-page")) {
+      const drawn = drawnArticles(), last = drawn.at(-1) === this;
+      let bottom = this.closest("[data-over]") ? px(this.closest<HTMLElement>("[data-over]")!.dataset.over!) : end() - after - (last ? 0 : 600) - place();
+      for (let p = this.parentElement!; last && p !== host() && p !== document.body; p = p.parentElement!) bottom -= px(p.style.paddingBottom);
+      const height = drawn.includes(this) ? 300 : 0;
+      return { top: bottom - height, bottom: height ? bottom : 0, height, left: 0, right: width, width, x: 0, y: bottom - height, toJSON: () => ({}) } as DOMRect;
+    }
     if (this.matches("[data-tall]")) return { top: 0, bottom: 120, height: 120, left: 0, right: width, width, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
     const from = this.matches(".sg-pill") ? [64, 48] : this.matches(".sg-card") ? [312, 300] : [0, 0];
     return { top: inner - from[0]!, bottom: inner - from[0]! + from[1]!, height: from[1]!, left: 100, right: 340, width: from[1] ? 240 : 0, x: 100, y: 0, toJSON: () => ({}) } as DOMRect;
@@ -115,11 +124,11 @@ afterEach(() => {
 
 const Bubble = (p: Partial<HelpBubbleProps>) => <HelpBubble appSlug="app" userId="u1" send={vi.fn()} {...p} />;
 let turn: (next: Partial<SetupGuideState>) => void;
-function WithGuide({ layout, from, bubble = true }: { layout?: boolean; from: Partial<SetupGuideState>; bubble?: boolean }) {
+function WithGuide({ layout, from, bubble = true, page = "page" }: { layout?: boolean; from: Partial<SetupGuideState>; bubble?: boolean; page?: React.ReactNode }) {
   const [state, setState] = React.useState<SetupGuideState>({ ...SETUP_GUIDE_STATE_INITIAL, later: [], started: true, currentStepId: "a", ...from });
   turn = (next) => setState((was) => ({ ...was, ...next }));
   const guide = <SetupGuide steps={[{ id: "a", title: "A", required: true, href: "/a", findPath: [], section: "section:a", coach: { find: "Find.", tip: "Tip.", todo: ["Do."] }, done: false }]} state={state} onStateChange={setState} onNavigate={vi.fn()} />;
-  return <>{layout ? <SetupGuideLayout guide={guide}>page</SetupGuideLayout> : guide}{bubble ? <Bubble /> : null}</>;
+  return <>{layout ? <SetupGuideLayout guide={guide}>{page}</SetupGuideLayout> : guide}{bubble ? <Bubble /> : null}</>;
 }
 /** Every room the page has had from here on, in order. */
 const watchRoom = () => {
@@ -141,6 +150,16 @@ describe("v3.6.0: on a phone the page ends above the round help button alone", (
     expect([room(), document.body.style.marginRight, document.body.style.paddingBottom]).toEqual(["80px", "8px", "10px"]);
     unmount();
     expect([room(), document.body.style.marginRight, document.body.style.paddingBottom]).toEqual(["8px", "8px", "10px"]);
+  });
+
+  it("the body's padding is the app's: changed while the button is there, it stays as it is when the button leaves", async () => {
+    document.body.style.paddingBottom = "4px";
+    const { unmount } = render(<Bubble />);
+    await frames();
+    document.body.style.paddingBottom = "68px"; // a bar of the app's own
+    await lengthIs(1800);
+    unmount();
+    expect([room(), document.body.style.paddingBottom]).toEqual(["", "68px"]);
   });
 
   it("with the layout: its content gets it, also when the bubble is drawn outside the layout; the body gets nothing", async () => {
@@ -322,20 +341,43 @@ describe("v3.6.0: a screen that is one window high gains no second scroll (R-235
     expect(articleEnd()).toBe(88);
   });
 
-  it.each<[string, React.ReactNode, string, string]>([
-    ["ends the page", <div className="rha-page" key="a" />, "", "60px"],
-    ["ends the page, deeper in it, with something empty and something drawn over it behind", <div key="a"><div><div className="rha-page" /><i /></div><b data-tall="" style={{ position: "absolute" }} /></div>, "", "60px"],
-    ["has a footer below it", <div key="a"><div><div className="rha-page" /></div><footer data-tall="" /></div>, "72px", "132px"],
-    ["is the first of two", <div key="a"><div className="rha-page" data-tall="" /><div className="rha-page" data-tall="" /></div>, "", "60px"],
-  ])("an article that %s: its own 88 px never change, and the room gives way only where the article ends the page", async (_n, page, button, minimized) => {
+  const save = <button data-tall="">Save</button>, article = <div className="rha-page" />;
+  it.each<[string, React.ReactNode, number, string, string]>([
+    ["ends the page", article, 0, "", "60px"],
+    ["ends the page in an app's own padding, scrolled or not", <main key="a" style={{ paddingBottom: 8 }}><div style={{ paddingBottom: 24 }}>{article}</div></main>, 0, "", "60px"],
+    ["ends the page to the pixel", article, 1, "", "60px"],
+    ["is the last of two", <div key="a">{article}{article}</div>, 0, "", "60px"],
+    ["ends the page, with another one behind it that isn't drawn", <div key="a">{article}<div hidden>{article}</div></div>, 0, "", "60px"],
+    ["has a little below it", article, 2, "72px", "132px"],
+    ["has a footer below it", <div key="a"><div>{article}</div><footer data-tall="" /></div>, 120, "72px", "132px"],
+    ["has a button below it in a wrapper without a box", <div key="a">{article}<div style={{ display: "contents" }}>{save}</div></div>, 44, "72px", "132px"],
+    ["has bare text below it", <div key="a">{article}the last words</div>, 27, "72px", "132px"],
+    ["isn't drawn, and was kept after the page's own end", <div key="a">{save}<div hidden>{article}</div></div>, 0, "72px", "132px"],
+    ["lies over the page, lower than its end", <div key="a">{save}<div data-over="1900" style={{ position: "fixed" }}>{article}</div></div>, 0, "72px", "132px"],
+    ["lies over the page", <div key="a">{save}<div data-over="340" style={{ position: "fixed" }}>{article}</div></div>, 0, "72px", "132px"],
+  ])("a guide page that %s: its own 88 px never change, and the room gives way only where it ends the page", async (_n, page, follows, button, minimized) => {
+    after = follows;
+    scrolled = 300;
     const { unmount } = render(<><SetupGuideLayout guide={null}>{page}</SetupGuideLayout><Bubble /></>);
     await frames();
-    expect([room(), articleEnd()]).toEqual([button, 88]);
+    expect([room(), articleEnd()]).toEqual([button, drawnArticles().length ? 88 : 0]);
     unmount();
     const guide = <SetupGuide steps={[{ id: "a", title: "A", required: true, href: "/a", findPath: [], section: "section:a", coach: { find: "Find.", tip: "Tip.", todo: ["Do."] }, done: false }]} state={{ ...SETUP_GUIDE_STATE_INITIAL, later: [], started: true, currentStepId: "a", minimized: true }} onStateChange={vi.fn()} onNavigate={vi.fn()} />;
     render(<><SetupGuideLayout guide={guide}>{page}</SetupGuideLayout><Bubble /></>);
     await frames();
-    expect([room(), articleEnd()]).toEqual([minimized, 88]);
+    expect([room(), articleEnd()]).toEqual([minimized, drawnArticles().length ? 88 : 0]);
+  });
+
+  it.each([["the button alone", { closedEarly: true }, ""], ["the guide minimized", { minimized: true }, "60px"]])("%s: an app's own padding on the layout's content lies below the end, so a guide page still ends the page, at every look", async (_n, from, expected) => {
+    const rule = document.head.appendChild(document.createElement("style"));
+    rule.textContent = "[data-setup-guide-content]{padding-bottom:64px}";
+    render(<WithGuide layout from={from} page={<div className="rha-page" />} />);
+    await frames();
+    const stop = watchRoom();
+    for (let i = 0; i < 3; i++) await lengthIs(2000);
+    stop();
+    rule.remove();
+    expect(writes).toEqual([expected]);
   });
 
   it("the minimized guide needs less than an article already has: nothing, and never less than nothing", async () => {

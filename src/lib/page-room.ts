@@ -40,20 +40,19 @@ function isLonger(el: HTMLElement): boolean {
   return last.longer;
 }
 
-/** A guide page has room of its own for the help button (`.rha-page`). Where it ends the page, 16px of it stay, as air. */
+/** A guide page has room of its own (`.rha-page`): all but 16px of it count where only padding lies between it and the end. */
 function articlesPart(el: HTMLElement): number {
-  const article = Array.from(el.querySelectorAll(".rha-page")).pop();
+  const below = (n: Element) => parseFloat(window.getComputedStyle(n).paddingBottom) || 0;
+  const article = Array.from(el.querySelectorAll(".rha-page")).filter((a) => a.getBoundingClientRect().height > 0).pop();
   if (!article) return 0;
-  for (let n: Element = article; n !== el; n = n.parentElement!) {
-    for (let s = n.nextElementSibling; s; s = s.nextElementSibling) {
-      if (s.getBoundingClientRect().height > 0 && !/absolute|fixed/.test(window.getComputedStyle(s).position)) return 0;
-    }
-  }
-  return (parseFloat(window.getComputedStyle(article).paddingBottom) || 0) - 16;
+  let end = article.getBoundingClientRect().bottom;
+  for (let p = article.parentElement!; p !== el; p = p.parentElement!) end += below(p);
+  return Math.abs(el.lastElementChild!.getBoundingClientRect().top - end) <= 1 ? below(article) - 16 : 0;
 }
 
 function takeOff(): void {
-  if (written) Object.assign(written.el.style, { marginBottom: written.margin, paddingBottom: written.padding });
+  if (written) written.el.style.marginBottom = written.margin;
+  if (written && written.el !== document.body) written.el.style.paddingBottom = written.padding;
   written = null;
 }
 
