@@ -619,18 +619,18 @@ function HelpBubbleSession({
 
   const launcherRef = React.useRef<HTMLButtonElement | null>(null);
   const roomId = React.useId();
+  const reachRef = React.useRef(0);
   useIsoLayoutEffect(() => {
-    // With the panel open there is no button, and the room stays: the button comes back to the same place.
     const button = launcherRef.current;
-    if (!button) return undefined;
     const ask = () => {
       const phone = typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches;
+      // With the panel open there is no button, and a phone's room stays: the button comes back to the same place.
       // `bottom` as computed has the app's lift, the safe area and the guide below it in px; a hover's scale is not in it.
-      const reach = phone && button.offsetHeight > 0 ? parseFloat(window.getComputedStyle(button).bottom) + button.offsetHeight : 0;
-      askPageRoom(roomId, Math.round(reach));
+      if (phone && button) reachRef.current = button.offsetHeight > 0 ? parseFloat(window.getComputedStyle(button).bottom) + button.offsetHeight : 0;
+      askPageRoom(roomId, phone ? Math.round(reachRef.current) : 0);
     };
     ask();
-    if (typeof ResizeObserver === "undefined") return undefined;
+    if (!button || typeof ResizeObserver === "undefined") return undefined;
     // An app's CSS that hides the button, or shows it again. Asked in the next frame: the answer changes the page's length.
     let frame = 0;
     const observer = new ResizeObserver(() => {

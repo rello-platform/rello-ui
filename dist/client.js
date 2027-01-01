@@ -4630,7 +4630,7 @@ function AppCard({
   valueLabel,
   description,
   subtext,
-  large: large2 = false,
+  large = false,
   accentColor,
   illustrationKey,
   onClick,
@@ -4644,7 +4644,7 @@ function AppCard({
         "bg-[var(--card-background)] border border-[var(--card-border)] rounded-lg p-4 text-left transition-all",
         "hover:shadow-md hover:border-[var(--neutral-200)]",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]",
-        large2 && "col-span-2",
+        large && "col-span-2",
         className
       ),
       children: [
@@ -9479,11 +9479,11 @@ function caretAfterFormat(rawBefore, caret, formatted, isSignificant = (c) => /\
     const first = [...formatted].findIndex(isSignificant);
     return first === -1 ? formatted.length : first;
   }
-  let seen = 0;
+  let seen2 = 0;
   for (let i = 0; i < formatted.length; i += 1) {
     if (isSignificant(formatted[i])) {
-      seen += 1;
-      if (seen === sig) return i + 1;
+      seen2 += 1;
+      if (seen2 === sig) return i + 1;
     }
   }
   return formatted.length;
@@ -9981,67 +9981,100 @@ var ROOM_VAR = "--phone-page-room";
 var asks = /* @__PURE__ */ new Map();
 var layouts = [];
 var written = null;
-var large = { vw: -1, height: 0 };
+var seen = null;
+var ruler = null;
 var observer = null;
 var frame = 0;
-function largeWindow() {
-  if (large.vw !== window.innerWidth) {
-    const probe = document.createElement("div");
-    probe.style.cssText = "position:fixed;visibility:hidden;height:100vh";
-    probe.style.height = "100lvh";
-    document.documentElement.appendChild(probe);
-    large = { vw: window.innerWidth, height: probe.offsetHeight };
-    probe.remove();
-  }
-  return large.height;
+function around(el) {
+  return el.parentElement ? [el.parentElement, ...around(el.parentElement)] : [];
 }
-function isLonger() {
-  const page = document.documentElement.scrollHeight;
+var paddingOf = (el) => parseFloat(window.getComputedStyle(el).paddingBottom) || 0;
+function look(el) {
+  const edge = around(el).reduce((n, p) => n + p.scrollTop, el.getBoundingClientRect().bottom);
   const article = document.querySelector(".rha-page");
-  const own = article ? parseFloat(window.getComputedStyle(article).paddingBottom) || 0 : 0;
-  return !page || !largeWindow() || page - own - (written?.room ?? 0) > largeWindow() + 1;
+  const room = written?.room ?? (el === document.body ? 0 : paddingOf(el));
+  const length = edge > 0 ? edge - room - (article ? paddingOf(article) : 0) : Infinity;
+  return { large: ruler?.offsetHeight ?? 0, inner: window.innerHeight, length };
+}
+function isSame(a, b) {
+  const grew = b.length - a.length;
+  return a.large === b.large && (Math.abs(grew) <= 1 || Math.abs(grew - (b.inner - a.inner)) <= 1);
+}
+var isLonger = (page) => page.length > page.large + 1;
+function takeOff() {
+  if (!written) return;
+  written.el.style.paddingBottom = written.before;
+  written.el.style.removeProperty(ROOM_VAR);
+  written = null;
 }
 function write() {
   const given = Array.from(asks.values());
   const tallest = Math.max(0, ...given.map((a) => a.px));
-  const room = tallest === 0 || isLonger() ? tallest : Math.max(0, ...given.map((a) => a.always ? a.px : 0));
   const el = layouts[layouts.length - 1] ?? document.body;
-  const vw = window.innerWidth;
-  if (written && (room === 0 || written.el !== el || written.vw !== vw)) {
-    written.el.style.paddingBottom = written.before;
-    written.el.style.removeProperty(ROOM_VAR);
-    written = null;
+  const places = written ? around(el).map((p) => [p, p.scrollTop]) : [];
+  if (written && (written.el !== el || written.vw !== window.innerWidth)) {
+    takeOff();
+    seen = null;
   }
-  if (room === 0 || written?.room === room) return;
-  written ?? (written = { el, before: el.style.paddingBottom, own: el === document.body ? parseFloat(window.getComputedStyle(el).paddingBottom) || 0 : 0, vw, room });
-  written.room = room;
-  el.style.paddingBottom = `${written.own + room}px`;
-  el.style.setProperty(ROOM_VAR, `${room}px`);
+  const now = tallest > 0 && !given.some((a) => a.always) ? look(el) : null;
+  const same2 = now && seen && isSame(seen, now);
+  if (!now) seen = null;
+  else if (!same2) {
+    let longer = isLonger(now);
+    if (!longer && written) {
+      takeOff();
+      longer = isLonger(look(el));
+    }
+    seen = { ...now, longer };
+  }
+  const room = seen && !seen.longer ? 0 : tallest;
+  if (same2 && room === (written?.room ?? 0)) {
+    if (Math.abs(now.length - seen.length) > 1) seen = { ...now, longer: seen.longer };
+    return;
+  }
+  if (room === 0) takeOff();
+  else if (written?.room !== room) {
+    written ?? (written = { el, before: el.style.paddingBottom, own: el === document.body ? paddingOf(el) : 0, vw: window.innerWidth, room });
+    written.room = room;
+    el.style.paddingBottom = `${written.own + room}px`;
+    el.style.setProperty(ROOM_VAR, `${room}px`);
+  }
+  if (seen) seen = { ...look(el), longer: seen.longer };
+  if (room > 0) {
+    for (const [p, top] of places) if (p.scrollTop !== top) p.scrollTo({ top, behavior: "instant" });
+  }
 }
 function watch() {
   if (asks.size === 0) {
     observer?.disconnect();
-    observer = null;
-    cancelAnimationFrame(frame);
-  } else if (!observer && typeof ResizeObserver !== "undefined") {
+    ruler?.remove();
+    observer = ruler = null;
+  } else if (!ruler) {
+    ruler = document.createElement("div");
+    ruler.style.cssText = "position:fixed;top:0;visibility:hidden;pointer-events:none;height:100vh";
+    ruler.style.height = "100lvh";
+    document.documentElement.appendChild(ruler);
+    if (typeof ResizeObserver === "undefined") return;
     observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(write);
     });
-    observer.observe(document.body);
+    for (const el of [ruler, document.body, ...layouts]) observer.observe(el);
   }
 }
 function askPageRoom(id, px2, always = false) {
   if (px2 > 0) asks.set(id, { px: px2, always });
   else if (!asks.delete(id)) return;
-  write();
   watch();
+  write();
 }
 function takePageRoom(el) {
   layouts.push(el);
+  observer?.observe(el);
   write();
   return () => {
     layouts.splice(layouts.indexOf(el), 1);
+    observer?.unobserve(el);
     write();
   };
 }
@@ -10098,10 +10131,10 @@ function findGuideEl(key, skipWithin, tag) {
   try {
     nodes = Array.from(document.querySelectorAll(`[data-guide="${key.replace(/["\\]/g, "\\$&")}"]`));
   } catch (err) {
-    let seen = warnedKeys.get(tag);
-    if (!seen) warnedKeys.set(tag, seen = /* @__PURE__ */ new Set());
-    if (!seen.has(key)) {
-      seen.add(key);
+    let seen2 = warnedKeys.get(tag);
+    if (!seen2) warnedKeys.set(tag, seen2 = /* @__PURE__ */ new Set());
+    if (!seen2.has(key)) {
+      seen2.add(key);
       console.error(`${tag} could not look up a data-guide key`, { key, err });
     }
     return null;
@@ -10228,18 +10261,18 @@ function pageTextBoxes(skip, region) {
       const parent = node.parentElement;
       if (!parent || !node.textContent?.trim() || parent.closest(skip) || parent.closest(NOT_TEXT)) continue;
       let holder = parent;
-      let around = parent.getBoundingClientRect();
-      while (!around.width && !around.height && holder.parentElement && window.getComputedStyle(holder).display === "contents") {
+      let around2 = parent.getBoundingClientRect();
+      while (!around2.width && !around2.height && holder.parentElement && window.getComputedStyle(holder).display === "contents") {
         holder = holder.parentElement;
-        around = holder.getBoundingClientRect();
+        around2 = holder.getBoundingClientRect();
       }
-      if (!counts(around) || !visible(holder)) continue;
+      if (!counts(around2) || !visible(holder)) continue;
       if (holder !== parent && window.getComputedStyle(parent).visibility !== "visible") continue;
       if (typeof range.getClientRects === "function") {
         range.selectNodeContents(node);
         for (const r of Array.from(range.getClientRects())) add(r);
       } else {
-        add(around);
+        add(around2);
       }
     }
   } catch (err) {
@@ -13119,12 +13152,12 @@ function wordsOf(fn, fallback, arg, name) {
 }
 function validTabs(tabs) {
   if (!Array.isArray(tabs)) return [];
-  const seen = /* @__PURE__ */ new Set([COMPOSER_TAB]);
+  const seen2 = /* @__PURE__ */ new Set([COMPOSER_TAB]);
   const out = [];
   for (const t of tabs) {
     if (!t || typeof t.id !== "string" || t.id.trim() === "" || typeof t.label !== "string" || t.label.trim() === "") continue;
-    if (typeof t.render !== "function" || seen.has(t.id)) continue;
-    seen.add(t.id);
+    if (typeof t.render !== "function" || seen2.has(t.id)) continue;
+    seen2.add(t.id);
     out.push(t);
   }
   return out;
@@ -13467,16 +13500,16 @@ function HelpBubbleSession({
   const placement = helpBubbleCornerPlacement({ occupant, viewportWidth: viewport.w, viewportHeight: viewport.h, bottomOffset });
   const launcherRef = React50.useRef(null);
   const roomId = React50.useId();
+  const reachRef = React50.useRef(0);
   useIsoLayoutEffect2(() => {
     const button = launcherRef.current;
-    if (!button) return void 0;
     const ask = () => {
       const phone = typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY2).matches;
-      const reach = phone && button.offsetHeight > 0 ? parseFloat(window.getComputedStyle(button).bottom) + button.offsetHeight : 0;
-      askPageRoom(roomId, Math.round(reach));
+      if (phone && button) reachRef.current = button.offsetHeight > 0 ? parseFloat(window.getComputedStyle(button).bottom) + button.offsetHeight : 0;
+      askPageRoom(roomId, phone ? Math.round(reachRef.current) : 0);
     };
     ask();
-    if (typeof ResizeObserver === "undefined") return void 0;
+    if (!button || typeof ResizeObserver === "undefined") return void 0;
     let frame2 = 0;
     const observer2 = new ResizeObserver(() => {
       cancelAnimationFrame(frame2);

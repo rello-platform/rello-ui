@@ -15,17 +15,19 @@ import { readDist, sourcesOf } from "./test/built-entry";
  *
  * v3.6.0: measured in minified bytes, no longer compressed. What gzip makes of a file depends on the machine's zlib
  * (v3.5.0: 93,724 bytes on a Mac, 94,020 on the publish runner), so a check could be green at the push and red at the
- * publish. The minified bytes depend only on the esbuild of the lockfile. The numbers below v3.6.0 are compressed ones.
+ * publish. The minified bytes depend only on the esbuild that `vite` brings (another esbuild gives other numbers: measure
+ * with this test). The numbers below v3.6.0 are compressed ones.
  *
- * v3.6.0 (ceiling 365,500): 363,448 (v3.5.0) → 365,332 minified bytes. On a phone the page gets room for the round help
- * button alone, as one sum with the Setup Guide's, and only a page longer than the window gets it.
+ * v3.6.0 (ceiling 366,200): 363,457 (v3.5.0) → 366,059 minified bytes. On a phone the page gets room for the round help
+ * button alone, as one sum with the Setup Guide's, and only a page longer than the window gets it, whatever the page is
+ * made of: the room itself never changes that answer.
  *
  * v3.2.0 (93,000 → 94,000): 91,974 → 93,996 bytes. The Setup Guide, which is on every page of an app that mounts it,
  * now covers less of it: it looks for words and controls under the blue note and tries other places, holds the words
  * itself when none is clear, gives a phone's page room below its card that doesn't slip away, and asks for the help
  * button to stand to its left on a computer.
  */
-const CLIENT_MINIFIED_CEILING = 365_500;
+const CLIENT_MINIFIED_CEILING = 366_200;
 
 /** Where the help components live. The bubble, the way there and the setup guide are not among them. */
 const HELP_DIRS = [
