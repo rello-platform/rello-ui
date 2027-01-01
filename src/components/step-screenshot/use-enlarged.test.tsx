@@ -907,7 +907,8 @@ describe("the opened picture's stylesheet (measured in three browsers; pinned he
   });
   it("the words under the picture stand on a solid dark ground, at the size and place they had", () => {
     const words = rule(".rha-lb-cap");
-    expect(words).toMatch(/background:#0A0F19;box-shadow:0 0 0 8px #0A0F19\}$/);
+    // from 8 px above the words to the screen's lower edge, and from side to side: a shadow, so it takes no room and no presses
+    expect(words).toMatch(/background:#0A0F19;box-shadow:0 0 0 100vmax #0A0F19;clip-path:inset\(-8px -100vmax -100vmax\)\}$/);
     expect(words).toContain("max-width:900px;margin:12px 0 0;font-size:15px;line-height:1.45;text-align:center");
     expect(words).not.toMatch(/padding|opacity|position/);
   });

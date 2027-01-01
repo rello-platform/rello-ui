@@ -685,7 +685,7 @@ var HELP_ARTICLE_CSS = `
 .rha-lb{position:fixed;inset:0;z-index:calc(var(--z-modal, 50) + 10);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:64px 16px 16px;background:rgba(10,15,25,.86);color:#FFFFFF}
 .rha-lb-in{position:relative;max-width:min(1400px, 100%);max-height:calc(100vh - 150px);overflow:auto;background:#FFFFFF;border-radius:8px}
 .rha-lb-in .rha-iw img{display:block;max-width:100%;width:auto;height:auto}
-.rha-lb-cap{max-width:900px;margin:12px 0 0;font-size:15px;line-height:1.45;text-align:center;background:#0A0F19;box-shadow:0 0 0 8px #0A0F19}
+.rha-lb-cap{max-width:900px;margin:12px 0 0;font-size:15px;line-height:1.45;text-align:center;background:#0A0F19;box-shadow:0 0 0 100vmax #0A0F19;clip-path:inset(-8px -100vmax -100vmax)}
 .rha-lb-x{position:absolute;top:8px;right:8px;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border:0;border-radius:999px;background:#FFFFFF;color:#111827;font-size:22px;cursor:pointer}
 /* below 1280 px the opened picture is large and moves in its box (v3.3.0); the two controls stand above the box */
 .rha-lb-size{position:absolute;top:8px;left:8px;min-height:48px;min-width:44px;padding:0 18px;border:0;border-radius:999px;background:#FFFFFF;color:#111827;font:600 15px/1.2 system-ui,sans-serif;cursor:pointer}
