@@ -733,6 +733,9 @@ interface VideoSlotCopy {
     chapters: string;
     /** A chapter button's screen-reader name, from its title and its start as shown ("0:42"). */
     chapterLabel: (title: string, start: string) => string;
+    /** v3.8.0: the line under a guide's title that goes to the video and starts it; its running time follows in brackets.
+     *  Optional, so that a whole copy object from before still fits. */
+    watchInstead?: string;
 }
 interface GlossaryTermCopy {
     /** The popover's screen-reader name. */

@@ -9994,7 +9994,7 @@ function isLonger(el) {
   for (let p = mark.parentElement; p; p = p.parentElement) end += p.scrollTop;
   const inner = window.innerHeight, large = ruler.offsetHeight;
   const moved = end - lastEnd, by = inner - lastInner;
-  const bar = by !== 0 && large === lastLarge && Math.abs(moved) > 0.5 && Math.abs(moved - by) <= 1;
+  const bar = by !== 0 && large > 0 && large === lastLarge && Math.abs(moved) > 0.5 && Math.abs(moved - by) <= 1;
   if (!bar) longer = end <= 0 || end > large + 1;
   [lastInner, lastLarge, lastEnd] = [inner, large, end];
   return longer;

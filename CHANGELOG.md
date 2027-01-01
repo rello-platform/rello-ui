@@ -5,6 +5,21 @@ All notable changes to `@rello-platform/ui` are documented here.
 This project adheres to [SemVer](https://semver.org/) and the change-class
 guidance in `CLAUDE.md` § Publishing convention.
 
+## v3.8.0 — 2027-01-01
+
+**"Watch the video instead (1:34)" under a guide's title** (HELP PAGES 638).
+
+- **A guide with a video says so beside its reading time.** One press brings the video into view and plays it, with sound and captions as the video's own play button gives them, and on a phone the film made for it. Pressed while the film plays, it goes there and plays on.
+- **Nothing else moves:** the steps stay first and the video stays after them. On a phone the line has a row of its own; on a wide page it stands beside the reading time, and a plan badge that shared that row goes one row down.
+- **Only for a video that is shown.** A guide without one, or with one that is still to come, is as it was, to the pixel. A video without a readable running time has the words alone.
+- **A browser that refuses to start the film:** the reader stands at the video with its play button, and the refusal is logged. `#video` in an address goes to the video as before and plays nothing. Until the page's script runs, the line is a link there.
+- It is 44 px to touch, a plain button for the keyboard, goes there without a smooth scroll for a reader who asked for less motion, and isn't printed.
+- **The room below a page (v3.7.0):** a large window that can't be measured is never taken for the one before it. Such a page counts as longer than the window.
+
+**New, both optional:** `watchInstead` in `videoCopy` (the line's words) and `startRef` on `VideoSlot` (holds the film's start while a film is shown).
+
+**What each app does:** pin `#v3.8.0`, which holds v3.7.0 as well. Read "What each app does" there.
+
 ## v3.7.0 — 2027-01-01
 
 **A page ends clear of the help button and the small guide button at every width** (HELP PAGES 636).
@@ -12,7 +27,7 @@ guidance in `CLAUDE.md` § Publishing convention.
 - **Wide pages end later: by 72 px with the help button alone, by 132 px with the Setup Guide minimized and the help button above it, by 64 px with the minimized guide and no help button.** That is the room v3.6.0 gave at 640 px and below, now on tablets and computers too, measured from where the buttons stand. It is meant, not a fault.
 - **Guide open beside the page:** the help button's own room only. A phone's open card is as before: it has its room on every page, also on one that fits the window.
 - **Everything else of the buttons' room is as in v3.6.0:** only a page whose content ends below the window gets it, one sum for both buttons, `margin-bottom` alone, a guide's page keeps its own 88 px. At 640 px and below the screen is as it was, but for the next line.
-- **The window made taller or smaller, a pixel at a time:** the page is looked at anew each time, so the room goes when the whole page fits and is there when it no longer does. The last answer stays only while a phone's or tablet's address bar moves and the page's end moves with it.
+- **The window made taller or smaller, a pixel at a time:** the page is looked at anew each time, so the room goes when the whole page fits and is there when it no longer does. The last answer stays only when the change is taken for a phone's or tablet's address bar: the page's end moves as far as the window does, and the large window (`100lvh`) measures the same as before.
 - **A screen that scrolls inside itself** and is one window high gets none: the room goes nowhere, and what lies under a button at the end of such a box still does. Where such a box stands below other things, so that the page scrolls as well, the page's end gets the room, and a page that had its buttons clear already scrolls that much further.
 - **On paper:** a printed page has its own margin only, and the round help button and the small guide button are no longer printed over its words. An open guide card and an open help panel print as before.
 - **The help button's room while its panel is open** stays at every width. A phone turned on its side keeps its room.

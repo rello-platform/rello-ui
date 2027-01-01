@@ -6,6 +6,7 @@ import {
   HELP_VIDEO_ANCHOR_ID,
   formatHelpVideoTime,
   helpVideoChapterAnchorId,
+  readHelpReadyVideo,
   readHelpVideoChapters,
   readHelpVideoDuration,
   readHelpVideoPhone,
@@ -51,6 +52,7 @@ import { usePhoneFilm } from "./use-phone-film";
  *     script runs, or with none, the browser draws the captions itself.
  *     A video may carry a film made for a phone (`phone`, v3.4.0). A screen under 640 px gets that one, with its still, in
  *     the same player; the choice is made once (use-phone-film.ts). One that is there but not usable is logged once.
+ *     `startRef` (v3.8.0, R-242) is given the film's start: the video in view, playing, with the focus on it.
  *   - `null` → nothing.
  * The bubble's panel view of an article does not draw the slot, so a page holding the full article and the bubble has
  * one id="video".
@@ -62,6 +64,9 @@ export interface VideoSlotProps {
   title: string;
   copy?: Partial<VideoSlotCopy>;
   className?: string;
+  /** v3.8.0: while a film is shown, holds what brings it into view and plays it. Call it inside the press itself: a browser
+   *  refuses a start that comes later. */
+  startRef?: React.RefObject<(() => void) | null>;
 }
 
 /**
@@ -115,13 +120,14 @@ interface FilmProps {
   uid: string;
   enhanced: boolean;
   captionsOn: React.RefObject<boolean>;
+  startRef?: VideoSlotProps["startRef"];
 }
 
 /**
  * One film, from when it is first shown until another takes its place (its key is the film's address): the choice of a
  * phone film, its failure, the second it stood at and a start asked for before it loaded all end with it.
  */
-function Film({ ready, src, captions, poster, phoneFilm, timed, chapters, title, copy, className, uid, enhanced, captionsOn }: FilmProps) {
+function Film({ ready, src, captions, poster, phoneFilm, timed, chapters, title, copy, className, uid, enhanced, captionsOn, startRef }: FilmProps) {
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const rootRef = React.useRef<HTMLElement>(null);
   const stageRef = React.useRef<HTMLDivElement>(null);
@@ -149,18 +155,36 @@ function Film({ ready, src, captions, poster, phoneFilm, timed, chapters, title,
     if (focus) v.focus();
   }, []);
 
+  /** Plays the film from where it stands. A refusal is logged with these words when `tell` has its name; nothing is shown. */
+  const play = React.useCallback((words: string, tell: (name: string) => boolean) => {
+    videoRef.current?.play()?.catch((err: unknown) => {
+      if (tell(err instanceof DOMException ? err.name : "")) console.error(`[rello-ui.video-slot] ${words}`, { err });
+    });
+  }, []);
+
   const goOn = React.useCallback(
     (at: number, playing: boolean) => {
       seekTo(pendingStart.current ?? at, false);
-      if (!playing) return;
-      videoRef.current?.play().catch((err: unknown) => {
-        /* Any other refusal is the reader's own stop, or today's film failing too, which is as it is without a phone film. */
-        if (err instanceof DOMException && err.name === "NotAllowedError") console.error("[rello-ui.video-slot] the browser asks for a press to play on", { err });
-      });
+      /* Any other refusal is the reader's own stop, or today's film failing too, which is as it is without a phone film. */
+      if (playing) play("the browser asks for a press to play on", (name) => name === "NotAllowedError");
     },
-    [seekTo],
+    [play, seekTo],
   );
   const phone = usePhoneFilm(phoneFilm, title, videoRef, goOn);
+
+  /* "Watch the video instead". Everything is asked for in the press: Safari refuses a start that comes later. */
+  useIsoLayoutEffect(() => {
+    if (!startRef) return;
+    startRef.current = () => {
+      play("the film didn't start at the press", (name) => name !== "AbortError"); // that one is the reader's own stop
+      videoRef.current?.focus({ preventScroll: true });
+      const lessMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      rootRef.current?.scrollIntoView?.({ block: "start", behavior: lessMotion ? "auto" : "smooth" });
+    };
+    return () => {
+      startRef.current = null;
+    };
+  }, [play, startRef]);
 
   /* Once the video loads, a start asked for before then is applied (some engines drop a seek made before loading). */
   React.useEffect(() => {
@@ -340,15 +364,14 @@ function Film({ ready, src, captions, poster, phoneFilm, timed, chapters, title,
   );
 }
 
-export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotProps) {
+export function VideoSlot({ video, title, copy: copyIn, className, startRef }: VideoSlotProps) {
   const copy = resolveHelpCopy(VIDEO_SLOT_DEFAULT_COPY, copyIn);
   const ready = video && typeof video === "object" && video.status === "ready" ? video : null;
-  const src = ready ? safeHelpHref(ready.src) : null;
-  const captions = ready ? safeHelpHref(ready.captions) : null;
+  const drawn = readHelpReadyVideo(video);
   const poster = ready && ready.poster !== undefined ? safeHelpHref(ready.poster) : null;
-  const broken = !!ready && (!src || !captions);
+  const broken = !!ready && !drawn;
   const unknown = !!video && typeof video === "object" && video.status !== "ready" && video.status !== "coming-soon";
-  const shown = !!ready && !broken;
+  const shown = drawn !== null;
 
   const duration = readHelpVideoDuration(ready ? ready.durationSeconds : undefined);
   const chapterRead = readHelpVideoChapters(ready ? ready.chapters : undefined, duration.status === "ok" ? duration.seconds : null);
@@ -409,13 +432,13 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
       </div>
     );
   }
-  if (!ready || !src || !captions) return null;
+  if (!drawn) return null;
   return (
     <Film
-      key={src}
-      ready={ready}
-      src={src}
-      captions={captions}
+      key={drawn.src}
+      ready={drawn.ready}
+      src={drawn.src}
+      captions={drawn.captions}
       poster={poster}
       phoneFilm={phoneRead.status === "ok" ? phoneRead.film : null}
       timed={duration.status === "ok" ? duration : null}
@@ -426,6 +449,7 @@ export function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotPr
       uid={uid}
       enhanced={enhanced}
       captionsOn={captionsOn}
+      startRef={startRef}
     />
   );
 }

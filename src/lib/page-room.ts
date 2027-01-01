@@ -38,10 +38,10 @@ function isLonger(el: HTMLElement): boolean {
   for (let p = mark.parentElement; p; p = p.parentElement) end += p.scrollTop;
   const inner = window.innerHeight, large = ruler!.offsetHeight;
   const moved = end - lastEnd, by = inner - lastInner;
-  // A phone's address bar has moved over a page made of dvh: the same page, the same answer. A bar leaves the large window
-  // (100lvh) alone, a window dragged by its edge doesn't. The end has to have moved as well, and as far; less than half a
-  // pixel is rounding. Everything else is decided anew.
-  const bar = by !== 0 && large === lastLarge && Math.abs(moved) > 0.5 && Math.abs(moved - by) <= 1;
+  // Taken for a phone's or tablet's address bar over a page made of dvh: the same page, the same answer. Such a bar leaves
+  // the large window (100lvh) alone, a window dragged by its edge doesn't. The end has to have moved as well, and as far;
+  // less than half a pixel is rounding. Everything else is decided anew, and so is a large window that reads 0.
+  const bar = by !== 0 && large > 0 && large === lastLarge && Math.abs(moved) > 0.5 && Math.abs(moved - by) <= 1;
   if (!bar) longer = end <= 0 || end > large + 1;
   [lastInner, lastLarge, lastEnd] = [inner, large, end];
   return longer;

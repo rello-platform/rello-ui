@@ -68,6 +68,9 @@ export interface VideoSlotCopy {
   chapters: string;
   /** A chapter button's screen-reader name, from its title and its start as shown ("0:42"). */
   chapterLabel: (title: string, start: string) => string;
+  /** v3.8.0: the line under a guide's title that goes to the video and starts it; its running time follows in brackets.
+   *  Optional, so that a whole copy object from before still fits. */
+  watchInstead?: string;
 }
 
 export interface GlossaryTermCopy {
@@ -179,6 +182,7 @@ export const VIDEO_SLOT_DEFAULT_COPY: Required<VideoSlotCopy> = {
   runningTimeLabel: (seconds) => `Running time: ${helpSpokenDuration(seconds)}`,
   chapters: "Chapters",
   chapterLabel: (title, start) => `Go to ${title}, at ${start} in the video`,
+  watchInstead: "Watch the video instead",
 };
 
 export const GLOSSARY_TERM_DEFAULT_COPY: GlossaryTermCopy = {
@@ -521,6 +525,15 @@ export type HelpReadyVideo = Extract<HelpVideo, { status: "ready" }> & {
 
 /** What VideoSlot takes: help-content's HelpVideo, with a ready video's running time and chapters. */
 export type HelpSlotVideo = Exclude<HelpVideo, { status: "ready" }> | HelpReadyVideo;
+
+/** A ready video whose film and captions have addresses we will load: the only one that is drawn. Anything else: null. */
+export function readHelpReadyVideo(video: unknown): { ready: HelpReadyVideo; src: string; captions: string } | null {
+  if (!video || typeof video !== "object" || (video as HelpSlotVideo).status !== "ready") return null;
+  const ready = video as HelpReadyVideo;
+  const src = safeHelpHref(ready.src);
+  const captions = safeHelpHref(ready.captions);
+  return src && captions ? { ready, src, captions } : null;
+}
 
 /** The video's own anchor: `/dashboard/help/<slug>#video` lands on it (Growth's Watch button and still, R-111 point 4). */
 export const HELP_VIDEO_ANCHOR_ID = "video";

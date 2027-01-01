@@ -66,6 +66,9 @@ interface VideoSlotCopy {
     chapters: string;
     /** A chapter button's screen-reader name, from its title and its start as shown ("0:42"). */
     chapterLabel: (title: string, start: string) => string;
+    /** v3.8.0: the line under a guide's title that goes to the video and starts it; its running time follows in brackets.
+     *  Optional, so that a whole copy object from before still fits. */
+    watchInstead?: string;
 }
 interface GlossaryTermCopy {
     /** The popover's screen-reader name. */
@@ -529,7 +532,10 @@ interface VideoSlotProps {
     title: string;
     copy?: Partial<VideoSlotCopy>;
     className?: string;
+    /** v3.8.0: while a film is shown, holds what brings it into view and plays it. Call it inside the press itself: a browser
+     *  refuses a start that comes later. */
+    startRef?: React.RefObject<(() => void) | null>;
 }
-declare function VideoSlot({ video, title, copy: copyIn, className }: VideoSlotProps): react_jsx_runtime.JSX.Element | null;
+declare function VideoSlot({ video, title, copy: copyIn, className, startRef }: VideoSlotProps): react_jsx_runtime.JSX.Element | null;
 
 export { GlossaryTerm, type GlossaryTermProps, HelpArticle, type HelpArticleProps, HelpCenterHome, type HelpCenterHomeProps, HelpSearch, type HelpSearchProps, HelpTab, type HelpTabProps, HelpUnavailable, type HelpUnavailableProps, PlanBadge, type PlanBadgeProps, QuickAnswer, type QuickAnswerProps, ScreenshotLightbox, type ScreenshotLightboxProps, StepScreenshot, type StepScreenshotProps, VideoSlot, type VideoSlotProps, WasThisHelpful, type WasThisHelpfulProps };

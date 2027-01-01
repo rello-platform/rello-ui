@@ -938,6 +938,28 @@ describe.each([640, 641, 768, 1024, 1440])("v3.7.0: the same room at %i px (R-24
     }
   });
 
+  it("the same with the page's length changed while it stands there, short and long by turns: settled at every length", async () => {
+    content = H - 40;
+    render(<WithGuide layout from={alone} />);
+    await frames();
+    const stop = watchRoom();
+    for (const length of [H + 2, H - 40, H + 2, H - 40]) for (let i = 0; i < 6; i++) await lengthIs(length + (pageNow() > inner ? 24 : 0));
+    stop();
+    expect(writes).toEqual(["", "72px", "", "72px", ""]);
+  });
+
+  it("a large window that can't be measured (0) is never taken for the one before it: the page counts as longer", async () => {
+    content = H - 300;
+    const before = render(<WithGuide layout from={alone} />);
+    await frames();
+    expect(room()).toBe("");
+    before.unmount();
+    [inner, large, content] = [H + 20, 0, H - 280]; // the window and the end, both 20 further on
+    render(<WithGuide layout from={alone} />);
+    await frames();
+    expect(room()).toBe("72px");
+  });
+
   it("a screen that scrolls inside itself: nothing anywhere, not in its boxes either", async () => {
     content = H;
     render(<WithGuide layout from={small} page={<div style={{ height: "100vh" }}><ul data-box="" style={{ overflowY: "auto" }} /><div data-box="" style={{ overflowY: "auto" }} /></div>} />);

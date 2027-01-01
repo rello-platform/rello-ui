@@ -4,6 +4,7 @@ import * as React from "react";
 import type { HelpArticle as HelpArticleData, HelpBundle, HelpGlossaryTerm, HelpGoTo, HelpPlan } from "@rello-platform/help-content";
 import {
   HELP_ARTICLE_DEFAULT_COPY,
+  VIDEO_SLOT_DEFAULT_COPY,
   collectHelpSteps,
   formatHelpUpdated,
   helpArticlePlans,
@@ -31,6 +32,7 @@ import { HelpHeading } from "./help-heading";
 import { ChevronLeft, ChevronRight, ExternalIcon, LinkIcon } from "./help-icons";
 import { HelpInlineProvider, articleLink, useWarnOnce, type HelpInlineSettings } from "./help-inline";
 import { HelpStyleScope, HelpStyles } from "./help-styles";
+import { WatchInstead } from "./help-watch";
 
 /*
  * HelpArticle (v2.65.0, HELP PAGES P-6; platform spec §4.5, built to the approved M2 page and M3 panel, R-2).
@@ -38,6 +40,8 @@ import { HelpStyleScope, HelpStyles } from "./help-styles";
  * variant "page" (M2): h1, "4-minute read · Updated …" and the plan pill, Quick answer, the body (steps with pictures,
  *   the video after the steps, the folds), "Was this helpful?", Related; beside it "On this page" (from the steps),
  *   "Copy link" and "Still need help? Message us". Narrow (phone): one column, the step list beside it is dropped.
+ *   v3.8.0 (R-242): a guide with a video says so beside the reading time, "Watch the video instead (1:34)"; one press
+ *   brings the video into view and plays it. The steps stay first, the video stays after them.
  * variant "panel" (M3, inside the bubble): "‹ Back" and "Open full page ↗" on top, h4 title, the plan pill, Quick
  *   answer, the body, then "See the full article, with large pictures ↗" and a "Still need help? Message us" bar.
  *   Both ↗ links open a new tab (target="_blank" rel="noopener", plus "(opens in a new tab)" for screen readers, R-6).
@@ -129,6 +133,7 @@ export function HelpArticle(props: HelpArticleProps) {
   const uid = React.useId();
   const titleId = `${uid}-title`;
   const warnOnce = useWarnOnce();
+  const startVideo = React.useRef<(() => void) | null>(null);
 
   const inline: HelpInlineSettings = React.useMemo(
     () => ({
@@ -238,7 +243,7 @@ export function HelpArticle(props: HelpArticleProps) {
 
   const steps = collectHelpSteps(body);
   const lastSteps = body.reduce((at, b, i) => (b && b.t === "steps" ? i : at), -1);
-  const video = article.video ? <VideoSlot video={article.video} title={article.title} copy={videoCopy} /> : null;
+  const video = article.video ? <VideoSlot video={article.video} title={article.title} copy={videoCopy} startRef={startVideo} /> : null;
   const related = (Array.isArray(article.related) ? article.related : [])
     .map((slug) => {
       let title: string | null | undefined = null;
@@ -304,6 +309,7 @@ export function HelpArticle(props: HelpArticleProps) {
               </HelpHeading>
               <div className="rha-meta">
                 <span>{copy.meta(helpReadMinutes(article.readMinutes), formatHelpUpdated(article.updatedAt))}</span>
+                <WatchInstead video={article.video} copy={resolveHelpCopy(VIDEO_SLOT_DEFAULT_COPY, videoCopy)} onPress={() => startVideo.current?.()} />
                 {badge}
               </div>
               <QuickAnswer article={article} copy={quickAnswerCopy} headingLevel={2} />

@@ -1,7 +1,7 @@
 "use client";
 
 // src/components/help-article/HelpArticle.tsx
-import * as React16 from "react";
+import * as React17 from "react";
 
 // src/lib/help-article.ts
 function helpOrList(names) {
@@ -49,7 +49,8 @@ var VIDEO_SLOT_DEFAULT_COPY = {
   readyTitle: "Video walk-through",
   runningTimeLabel: (seconds) => `Running time: ${helpSpokenDuration(seconds)}`,
   chapters: "Chapters",
-  chapterLabel: (title, start) => `Go to ${title}, at ${start} in the video`
+  chapterLabel: (title, start) => `Go to ${title}, at ${start} in the video`,
+  watchInstead: "Watch the video instead"
 };
 var GLOSSARY_TERM_DEFAULT_COPY = {
   dialogLabel: (term) => term
@@ -239,6 +240,13 @@ function helpMarkerBox(m) {
     return { kind: "box", n, left: pct(m.x), top: pct(m.y), width: pct(m.w), height: pct(m.h) };
   }
   return null;
+}
+function readHelpReadyVideo(video) {
+  if (!video || typeof video !== "object" || video.status !== "ready") return null;
+  const ready = video;
+  const src = safeHelpHref(ready.src);
+  const captions = safeHelpHref(ready.captions);
+  return src && captions ? { ready, src, captions } : null;
 }
 var HELP_VIDEO_ANCHOR_ID = "video";
 function helpVideoChapterAnchorId(chapterId) {
@@ -559,6 +567,12 @@ var HELP_ARTICLE_CSS = `
 .rha-title{font:700 30px/1.2 ${HEAD};margin:4px 0 8px;text-wrap:balance;color:${TEXT}}
 .rha-meta{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:14px;color:${MUTED}}
 .rha-meta .rha-plan{display:contents}
+/* 44 px to touch in a row as high as its words: the padding reaches over the row's edges, the focus ring stays at the words */
+.rha-watch{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:12px 10px;margin:-12px -10px;border:0;background:none;color:${BRAND};font:inherit;font-weight:600;text-align:left;text-decoration:none;cursor:pointer}
+.rha-watch:hover{text-decoration:underline;text-underline-offset:2px}
+.rha-watch svg{font-size:18px}
+.rha-root .rha-watch:focus-visible{outline-offset:-8px;border-radius:12px}
+@media print{.rha-watch{display:none!important}}
 .rha-plan{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
 .rha-pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;line-height:1.3;border-radius:999px;padding:4px 10px;${TINT_BG};color:${BRAND}}
 .rha-pill svg{font-size:13px}
@@ -1935,7 +1949,7 @@ function StripButton({ film, buttonRef, ...rest }) {
   return /* @__PURE__ */ jsx12("button", { ref, type: "button", className: "rha-vbtn", ...rest });
 }
 var captionLines = (lines) => lines.map((line, i) => /* @__PURE__ */ jsx12("span", { children: line }, i));
-function Film({ ready, src, captions, poster, phoneFilm, timed, chapters, title, copy, className, uid, enhanced, captionsOn }) {
+function Film({ ready, src, captions, poster, phoneFilm, timed, chapters, title, copy, className, uid, enhanced, captionsOn, startRef }) {
   const videoRef = React14.useRef(null);
   const rootRef = React14.useRef(null);
   const stageRef = React14.useRef(null);
@@ -1959,17 +1973,31 @@ function Film({ ready, src, captions, poster, phoneFilm, timed, chapters, title,
     pendingStart.current = v.readyState >= 1 ? null : start;
     if (focus) v.focus();
   }, []);
+  const play = React14.useCallback((words, tell) => {
+    videoRef.current?.play()?.catch((err) => {
+      if (tell(err instanceof DOMException ? err.name : "")) console.error(`[rello-ui.video-slot] ${words}`, { err });
+    });
+  }, []);
   const goOn = React14.useCallback(
     (at, playing) => {
       seekTo(pendingStart.current ?? at, false);
-      if (!playing) return;
-      videoRef.current?.play().catch((err) => {
-        if (err instanceof DOMException && err.name === "NotAllowedError") console.error("[rello-ui.video-slot] the browser asks for a press to play on", { err });
-      });
+      if (playing) play("the browser asks for a press to play on", (name) => name === "NotAllowedError");
     },
-    [seekTo]
+    [play, seekTo]
   );
   const phone = usePhoneFilm(phoneFilm, title, videoRef, goOn);
+  useIsoLayoutEffect2(() => {
+    if (!startRef) return;
+    startRef.current = () => {
+      play("the film didn't start at the press", (name) => name !== "AbortError");
+      videoRef.current?.focus({ preventScroll: true });
+      const lessMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      rootRef.current?.scrollIntoView?.({ block: "start", behavior: lessMotion ? "auto" : "smooth" });
+    };
+    return () => {
+      startRef.current = null;
+    };
+  }, [play, startRef]);
   React14.useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -2091,15 +2119,14 @@ function Film({ ready, src, captions, poster, phoneFilm, timed, chapters, title,
     ] }) : null
   ] });
 }
-function VideoSlot({ video, title, copy: copyIn, className }) {
+function VideoSlot({ video, title, copy: copyIn, className, startRef }) {
   const copy = resolveHelpCopy(VIDEO_SLOT_DEFAULT_COPY, copyIn);
   const ready = video && typeof video === "object" && video.status === "ready" ? video : null;
-  const src = ready ? safeHelpHref(ready.src) : null;
-  const captions = ready ? safeHelpHref(ready.captions) : null;
+  const drawn = readHelpReadyVideo(video);
   const poster = ready && ready.poster !== void 0 ? safeHelpHref(ready.poster) : null;
-  const broken = !!ready && (!src || !captions);
+  const broken = !!ready && !drawn;
   const unknown = !!video && typeof video === "object" && video.status !== "ready" && video.status !== "coming-soon";
-  const shown = !!ready && !broken;
+  const shown = drawn !== null;
   const duration = readHelpVideoDuration(ready ? ready.durationSeconds : void 0);
   const chapterRead = readHelpVideoChapters(ready ? ready.chapters : void 0, duration.status === "ok" ? duration.seconds : null);
   const chaptersKey = chapterRead.status === "ok" ? JSON.stringify(chapterRead.chapters) : "";
@@ -2148,13 +2175,13 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
       ] })
     ] });
   }
-  if (!ready || !src || !captions) return null;
+  if (!drawn) return null;
   return /* @__PURE__ */ jsx12(
     Film,
     {
-      ready,
-      src,
-      captions,
+      ready: drawn.ready,
+      src: drawn.src,
+      captions: drawn.captions,
       poster,
       phoneFilm: phoneRead.status === "ok" ? phoneRead.film : null,
       timed: duration.status === "ok" ? duration : null,
@@ -2164,9 +2191,10 @@ function VideoSlot({ video, title, copy: copyIn, className }) {
       className,
       uid,
       enhanced,
-      captionsOn
+      captionsOn,
+      startRef
     },
-    src
+    drawn.src
   );
 }
 
@@ -2460,8 +2488,29 @@ function HelpFeedback({ onFeedback, onNote, copy: copyIn, heading, className }) 
   ] });
 }
 
-// src/components/help-article/HelpArticle.tsx
+// src/components/help-article/help-watch.tsx
+import * as React16 from "react";
 import { Fragment as Fragment8, jsx as jsx14, jsxs as jsxs12 } from "react/jsx-runtime";
+function WatchInstead({ video, copy, onPress }) {
+  const [enhanced, setEnhanced] = React16.useState(false);
+  React16.useEffect(() => setEnhanced(true), []);
+  const drawn = readHelpReadyVideo(video);
+  if (!drawn) return null;
+  const time = readHelpVideoDuration(drawn.ready.durationSeconds);
+  const timed = time.status === "ok";
+  const same2 = {
+    className: "rha-watch",
+    "aria-label": timed ? `${copy.watchInstead}, ${copy.runningTimeLabel(time.seconds)}` : void 0,
+    children: /* @__PURE__ */ jsxs12(Fragment8, { children: [
+      /* @__PURE__ */ jsx14(PlayIcon, {}),
+      /* @__PURE__ */ jsx14("span", { children: timed ? `${copy.watchInstead} (${time.text})` : copy.watchInstead })
+    ] })
+  };
+  return enhanced ? /* @__PURE__ */ jsx14("button", { type: "button", onClick: onPress, ...same2 }) : /* @__PURE__ */ jsx14("a", { href: `#${HELP_VIDEO_ANCHOR_ID}`, ...same2 });
+}
+
+// src/components/help-article/HelpArticle.tsx
+import { Fragment as Fragment9, jsx as jsx15, jsxs as jsxs13 } from "react/jsx-runtime";
 function HelpArticle(props) {
   const {
     article,
@@ -2492,10 +2541,11 @@ function HelpArticle(props) {
   } = props;
   const copy = resolveHelpCopy(HELP_ARTICLE_DEFAULT_COPY, copyIn);
   const panel = variant === "panel";
-  const uid = React16.useId();
+  const uid = React17.useId();
   const titleId = `${uid}-title`;
   const warnOnce = useWarnOnce();
-  const inline = React16.useMemo(
+  const startVideo = React17.useRef(null);
+  const inline = React17.useMemo(
     () => ({
       glossary: Array.isArray(glossary) ? glossary : [],
       articleHref: typeof articleHref === "function" ? articleHref : null,
@@ -2506,12 +2556,12 @@ function HelpArticle(props) {
     [glossary, articleHref, copy.opensInNewTab, glossaryCopy, warnOnce]
   );
   const valid = !!article && typeof article === "object" && typeof article.slug === "string" && typeof article.title === "string";
-  React16.useEffect(() => {
+  React17.useEffect(() => {
     if (!valid) console.error("[rello-ui.help-article] article is missing its slug or title; nothing shown", { slug: article?.slug });
   }, [valid, article]);
-  const [copyStatus, setCopyStatus] = React16.useState("");
-  const statusTimer = React16.useRef(null);
-  React16.useEffect(() => () => {
+  const [copyStatus, setCopyStatus] = React17.useState("");
+  const statusTimer = React17.useRef(null);
+  React17.useEffect(() => () => {
     if (statusTimer.current) clearTimeout(statusTimer.current);
   }, []);
   if (!valid) return null;
@@ -2542,45 +2592,45 @@ function HelpArticle(props) {
       console.error("[rello-ui.help-article] onFeedback threw", { slug: article.slug, helpful, err });
     }
   };
-  const badge = /* @__PURE__ */ jsx14(PlanBadge, { plans: articlePlans, allPlans: plans, userPlanKeys, seePlansHref, copy: planBadgeCopy });
-  const newTab = /* @__PURE__ */ jsxs12(Fragment8, { children: [
-    /* @__PURE__ */ jsx14(ExternalIcon, {}),
-    /* @__PURE__ */ jsxs12("span", { className: "rha-sr", children: [
+  const badge = /* @__PURE__ */ jsx15(PlanBadge, { plans: articlePlans, allPlans: plans, userPlanKeys, seePlansHref, copy: planBadgeCopy });
+  const newTab = /* @__PURE__ */ jsxs13(Fragment9, { children: [
+    /* @__PURE__ */ jsx15(ExternalIcon, {}),
+    /* @__PURE__ */ jsxs13("span", { className: "rha-sr", children: [
       " ",
       copy.opensInNewTab
     ] })
   ] });
   if (panel) {
-    return /* @__PURE__ */ jsxs12("div", { className: cn("rha-root rha-panel", className), "data-variant": "panel", children: [
-      /* @__PURE__ */ jsx14(HelpStyles, {}),
-      /* @__PURE__ */ jsx14(HelpStyleScope, { children: /* @__PURE__ */ jsxs12(HelpInlineProvider, { value: inline, children: [
-        /* @__PURE__ */ jsxs12("div", { className: "rha-bar", children: [
-          typeof onBack === "function" ? /* @__PURE__ */ jsxs12("button", { type: "button", onClick: onBack, children: [
-            /* @__PURE__ */ jsx14(ChevronLeft, {}),
+    return /* @__PURE__ */ jsxs13("div", { className: cn("rha-root rha-panel", className), "data-variant": "panel", children: [
+      /* @__PURE__ */ jsx15(HelpStyles, {}),
+      /* @__PURE__ */ jsx15(HelpStyleScope, { children: /* @__PURE__ */ jsxs13(HelpInlineProvider, { value: inline, children: [
+        /* @__PURE__ */ jsxs13("div", { className: "rha-bar", children: [
+          typeof onBack === "function" ? /* @__PURE__ */ jsxs13("button", { type: "button", onClick: onBack, children: [
+            /* @__PURE__ */ jsx15(ChevronLeft, {}),
             copy.back
           ] }) : null,
-          selfHref ? /* @__PURE__ */ jsxs12("a", { href: selfHref, target: "_blank", rel: "noopener", children: [
+          selfHref ? /* @__PURE__ */ jsxs13("a", { href: selfHref, target: "_blank", rel: "noopener", children: [
             copy.openFullPage,
             newTab
           ] }) : null
         ] }),
-        /* @__PURE__ */ jsxs12("article", { className: "rha-body", "aria-labelledby": titleId, children: [
-          /* @__PURE__ */ jsx14(HelpHeading, { level: 4, id: titleId, className: "rha-title", tabIndex: -1, children: article.title }),
+        /* @__PURE__ */ jsxs13("article", { className: "rha-body", "aria-labelledby": titleId, children: [
+          /* @__PURE__ */ jsx15(HelpHeading, { level: 4, id: titleId, className: "rha-title", tabIndex: -1, children: article.title }),
           badge,
-          /* @__PURE__ */ jsx14(QuickAnswer, { article, copy: quickAnswerCopy, headingLevel: 5 }),
-          /* @__PURE__ */ jsx14(HelpBlocks, { blocks: body, settings }),
-          selfHref ? /* @__PURE__ */ jsxs12("a", { className: "rha-fullart", href: selfHref, target: "_blank", rel: "noopener", children: [
+          /* @__PURE__ */ jsx15(QuickAnswer, { article, copy: quickAnswerCopy, headingLevel: 5 }),
+          /* @__PURE__ */ jsx15(HelpBlocks, { blocks: body, settings }),
+          selfHref ? /* @__PURE__ */ jsxs13("a", { className: "rha-fullart", href: selfHref, target: "_blank", rel: "noopener", children: [
             copy.seeFullArticle,
             newTab
           ] }) : null
         ] }),
-        /* @__PURE__ */ jsx14("div", { className: "rha-still", children: /* @__PURE__ */ jsx14("button", { type: "button", className: "rha-btn", onClick: messageUs, children: copy.messageUs }) })
+        /* @__PURE__ */ jsx15("div", { className: "rha-still", children: /* @__PURE__ */ jsx15("button", { type: "button", className: "rha-btn", onClick: messageUs, children: copy.messageUs }) })
       ] }) })
     ] });
   }
   const steps = collectHelpSteps(body);
   const lastSteps = body.reduce((at, b, i) => b && b.t === "steps" ? i : at, -1);
-  const video = article.video ? /* @__PURE__ */ jsx14(VideoSlot, { video: article.video, title: article.title, copy: videoCopy }) : null;
+  const video = article.video ? /* @__PURE__ */ jsx15(VideoSlot, { video: article.video, title: article.title, copy: videoCopy, startRef: startVideo }) : null;
   const related = (Array.isArray(article.related) ? article.related : []).map((slug) => {
     let title = null;
     try {
@@ -2613,57 +2663,58 @@ function HelpArticle(props) {
       say(url ? `${copy.copyFailed} ${url}` : copy.copyFailed);
     }
   };
-  return /* @__PURE__ */ jsxs12("div", { className: cn("rha-root rha-page", className), "data-variant": "page", children: [
-    /* @__PURE__ */ jsx14(HelpStyles, {}),
-    /* @__PURE__ */ jsx14(HelpStyleScope, { children: /* @__PURE__ */ jsxs12(HelpInlineProvider, { value: inline, children: [
-      crumbList.length > 0 ? /* @__PURE__ */ jsx14("nav", { className: "rha-crumb", "aria-label": copy.breadcrumbLabel, children: /* @__PURE__ */ jsxs12("ol", { children: [
+  return /* @__PURE__ */ jsxs13("div", { className: cn("rha-root rha-page", className), "data-variant": "page", children: [
+    /* @__PURE__ */ jsx15(HelpStyles, {}),
+    /* @__PURE__ */ jsx15(HelpStyleScope, { children: /* @__PURE__ */ jsxs13(HelpInlineProvider, { value: inline, children: [
+      crumbList.length > 0 ? /* @__PURE__ */ jsx15("nav", { className: "rha-crumb", "aria-label": copy.breadcrumbLabel, children: /* @__PURE__ */ jsxs13("ol", { children: [
         crumbList.map((c, i) => {
           const href = c.href ? safeHelpHref(c.href) : null;
-          return /* @__PURE__ */ jsxs12("li", { children: [
-            href ? /* @__PURE__ */ jsx14("a", { href, children: c.label }) : /* @__PURE__ */ jsx14("span", { children: c.label }),
-            /* @__PURE__ */ jsx14(ChevronRight, {})
+          return /* @__PURE__ */ jsxs13("li", { children: [
+            href ? /* @__PURE__ */ jsx15("a", { href, children: c.label }) : /* @__PURE__ */ jsx15("span", { children: c.label }),
+            /* @__PURE__ */ jsx15(ChevronRight, {})
           ] }, i);
         }),
-        /* @__PURE__ */ jsx14("li", { "aria-current": "page", children: article.title })
+        /* @__PURE__ */ jsx15("li", { "aria-current": "page", children: article.title })
       ] }) }) : null,
-      /* @__PURE__ */ jsxs12("div", { className: "rha-grid", children: [
-        /* @__PURE__ */ jsxs12("article", { className: "rha-body", "aria-labelledby": titleId, children: [
-          /* @__PURE__ */ jsx14(HelpHeading, { level: 1, id: titleId, className: "rha-title", children: article.title }),
-          /* @__PURE__ */ jsxs12("div", { className: "rha-meta", children: [
-            /* @__PURE__ */ jsx14("span", { children: copy.meta(helpReadMinutes(article.readMinutes), formatHelpUpdated(article.updatedAt)) }),
+      /* @__PURE__ */ jsxs13("div", { className: "rha-grid", children: [
+        /* @__PURE__ */ jsxs13("article", { className: "rha-body", "aria-labelledby": titleId, children: [
+          /* @__PURE__ */ jsx15(HelpHeading, { level: 1, id: titleId, className: "rha-title", children: article.title }),
+          /* @__PURE__ */ jsxs13("div", { className: "rha-meta", children: [
+            /* @__PURE__ */ jsx15("span", { children: copy.meta(helpReadMinutes(article.readMinutes), formatHelpUpdated(article.updatedAt)) }),
+            /* @__PURE__ */ jsx15(WatchInstead, { video: article.video, copy: resolveHelpCopy(VIDEO_SLOT_DEFAULT_COPY, videoCopy), onPress: () => startVideo.current?.() }),
             badge
           ] }),
-          /* @__PURE__ */ jsx14(QuickAnswer, { article, copy: quickAnswerCopy, headingLevel: 2 }),
-          /* @__PURE__ */ jsx14(HelpBlocks, { blocks: body, settings, insertAfter: lastSteps >= 0 && video ? { index: lastSteps, node: video } : void 0 }),
+          /* @__PURE__ */ jsx15(QuickAnswer, { article, copy: quickAnswerCopy, headingLevel: 2 }),
+          /* @__PURE__ */ jsx15(HelpBlocks, { blocks: body, settings, insertAfter: lastSteps >= 0 && video ? { index: lastSteps, node: video } : void 0 }),
           lastSteps < 0 ? video : null,
-          showFeedback !== false ? /* @__PURE__ */ jsx14("section", { className: "rha-fb", "aria-labelledby": `${uid}-fb`, children: /* @__PURE__ */ jsx14(
+          showFeedback !== false ? /* @__PURE__ */ jsx15("section", { className: "rha-fb", "aria-labelledby": `${uid}-fb`, children: /* @__PURE__ */ jsx15(
             HelpFeedback,
             {
               onFeedback: feedback,
               onNote: typeof onNote === "function" ? onNote : void 0,
               copy: noteCopy,
-              heading: /* @__PURE__ */ jsx14("h2", { id: `${uid}-fb`, className: "rha-fb-h", children: copy.feedbackHeading })
+              heading: /* @__PURE__ */ jsx15("h2", { id: `${uid}-fb`, className: "rha-fb-h", children: copy.feedbackHeading })
             }
           ) }) : null,
-          related.length > 0 ? /* @__PURE__ */ jsxs12(Fragment8, { children: [
-            /* @__PURE__ */ jsx14("h2", { className: "rha-h2", children: copy.related }),
-            /* @__PURE__ */ jsx14("ul", { className: "rha-related", children: related.map((r) => /* @__PURE__ */ jsx14("li", { children: /* @__PURE__ */ jsxs12("a", { href: r.href, children: [
+          related.length > 0 ? /* @__PURE__ */ jsxs13(Fragment9, { children: [
+            /* @__PURE__ */ jsx15("h2", { className: "rha-h2", children: copy.related }),
+            /* @__PURE__ */ jsx15("ul", { className: "rha-related", children: related.map((r) => /* @__PURE__ */ jsx15("li", { children: /* @__PURE__ */ jsxs13("a", { href: r.href, children: [
               r.title,
-              /* @__PURE__ */ jsx14(ChevronRight, {})
+              /* @__PURE__ */ jsx15(ChevronRight, {})
             ] }) }, r.slug)) })
           ] }) : null
         ] }),
-        /* @__PURE__ */ jsxs12("aside", { className: "rha-rail", "aria-label": copy.toolsLabel, children: [
-          steps.length > 0 ? /* @__PURE__ */ jsxs12("nav", { className: "rha-toc", "aria-labelledby": `${uid}-toc`, children: [
-            /* @__PURE__ */ jsx14("p", { id: `${uid}-toc`, className: "rha-toc-h", children: copy.onThisPage }),
-            /* @__PURE__ */ jsx14("ol", { children: steps.map((st) => /* @__PURE__ */ jsx14("li", { children: /* @__PURE__ */ jsx14("a", { href: `#${helpStepAnchorId(st.n)}`, children: st.title }) }, st.n)) })
+        /* @__PURE__ */ jsxs13("aside", { className: "rha-rail", "aria-label": copy.toolsLabel, children: [
+          steps.length > 0 ? /* @__PURE__ */ jsxs13("nav", { className: "rha-toc", "aria-labelledby": `${uid}-toc`, children: [
+            /* @__PURE__ */ jsx15("p", { id: `${uid}-toc`, className: "rha-toc-h", children: copy.onThisPage }),
+            /* @__PURE__ */ jsx15("ol", { children: steps.map((st) => /* @__PURE__ */ jsx15("li", { children: /* @__PURE__ */ jsx15("a", { href: `#${helpStepAnchorId(st.n)}`, children: st.title }) }, st.n)) })
           ] }) : null,
-          /* @__PURE__ */ jsxs12("button", { type: "button", className: "rha-btn", onClick: () => void copyLink(), children: [
-            /* @__PURE__ */ jsx14(LinkIcon, {}),
+          /* @__PURE__ */ jsxs13("button", { type: "button", className: "rha-btn", onClick: () => void copyLink(), children: [
+            /* @__PURE__ */ jsx15(LinkIcon, {}),
             copy.copyLink
           ] }),
-          /* @__PURE__ */ jsx14("button", { type: "button", className: "rha-btn rha-btn--primary", onClick: messageUs, children: copy.messageUs }),
-          /* @__PURE__ */ jsx14("p", { className: "rha-status", role: "status", "aria-live": "polite", children: copyStatus })
+          /* @__PURE__ */ jsx15("button", { type: "button", className: "rha-btn rha-btn--primary", onClick: messageUs, children: copy.messageUs }),
+          /* @__PURE__ */ jsx15("p", { className: "rha-status", role: "status", "aria-live": "polite", children: copyStatus })
         ] })
       ] })
     ] }) })
@@ -2671,14 +2722,14 @@ function HelpArticle(props) {
 }
 
 // src/components/help-center-home/HelpCenterHome.tsx
-import * as React19 from "react";
+import * as React20 from "react";
 
 // src/components/help-search/HelpSearch.tsx
-import * as React18 from "react";
+import * as React19 from "react";
 
 // src/components/help-center-home/help-home-styles.tsx
-import * as React17 from "react";
-import { jsx as jsx15, jsxs as jsxs13 } from "react/jsx-runtime";
+import * as React18 from "react";
+import { jsx as jsx16, jsxs as jsxs14 } from "react/jsx-runtime";
 var BRAND2 = "var(--brand-primary, #3B5998)";
 var ON_BRAND2 = "var(--brand-primary-foreground, #FFFFFF)";
 var TEXT2 = "var(--foreground, #111827)";
@@ -2791,24 +2842,24 @@ var HELP_HOME_CSS = `
 .rht-msg{position:sticky;bottom:0;margin:auto -16px 0;padding:10px 16px;background:${CARD2};border-top:1px solid ${BORDER2}}
 .rht-msg .rha-btn{width:100%}
 `;
-var HelpHomeStyleContext = React17.createContext(false);
+var HelpHomeStyleContext = React18.createContext(false);
 function HelpHomeStyles() {
-  const inside = React17.useContext(HelpHomeStyleContext);
+  const inside = React18.useContext(HelpHomeStyleContext);
   if (inside) return null;
-  return /* @__PURE__ */ jsx15("style", { "data-rello-help-home-css": "", children: HELP_HOME_CSS });
+  return /* @__PURE__ */ jsx16("style", { "data-rello-help-home-css": "", children: HELP_HOME_CSS });
 }
 function HelpHomeStyleScope({ children }) {
-  return /* @__PURE__ */ jsx15(HelpHomeStyleContext.Provider, { value: true, children });
+  return /* @__PURE__ */ jsx16(HelpHomeStyleContext.Provider, { value: true, children });
 }
 var P2 = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false, className: "rha-ic" };
-var SearchIcon = () => /* @__PURE__ */ jsxs13("svg", { ...P2, children: [
-  /* @__PURE__ */ jsx15("circle", { cx: "11", cy: "11", r: "7" }),
-  /* @__PURE__ */ jsx15("path", { d: "M20 20l-3.5-3.5" })
+var SearchIcon = () => /* @__PURE__ */ jsxs14("svg", { ...P2, children: [
+  /* @__PURE__ */ jsx16("circle", { cx: "11", cy: "11", r: "7" }),
+  /* @__PURE__ */ jsx16("path", { d: "M20 20l-3.5-3.5" })
 ] });
-var CheckIcon = () => /* @__PURE__ */ jsx15("svg", { ...P2, children: /* @__PURE__ */ jsx15("path", { d: "M5 13l4 4L19 7" }) });
+var CheckIcon = () => /* @__PURE__ */ jsx16("svg", { ...P2, children: /* @__PURE__ */ jsx16("path", { d: "M5 13l4 4L19 7" }) });
 
 // src/components/help-search/HelpSearch.tsx
-import { jsx as jsx16, jsxs as jsxs14 } from "react/jsx-runtime";
+import { jsx as jsx17, jsxs as jsxs15 } from "react/jsx-runtime";
 function setRef(ref, value) {
   if (typeof ref === "function") ref(value);
   else if (ref && typeof ref === "object") ref.current = value;
@@ -2826,17 +2877,17 @@ function HelpSearch({
   inputRef
 }) {
   const copy = resolveHelpCopy(HELP_SEARCH_DEFAULT_COPY, copyIn);
-  const id = React18.useId();
+  const id = React19.useId();
   const listId = `${id}-list`;
   const inline = layout === "inline";
-  const [query, setQuery] = React18.useState("");
-  const [open, setOpen] = React18.useState(false);
-  const [inlineClosed, setInlineClosed] = React18.useState(false);
-  const [active, setActive] = React18.useState(-1);
-  const rootRef = React18.useRef(null);
-  const boxRef = React18.useRef(null);
-  const reported = React18.useRef(/* @__PURE__ */ new Set());
-  const found = React18.useMemo(() => {
+  const [query, setQuery] = React19.useState("");
+  const [open, setOpen] = React19.useState(false);
+  const [inlineClosed, setInlineClosed] = React19.useState(false);
+  const [active, setActive] = React19.useState(-1);
+  const rootRef = React19.useRef(null);
+  const boxRef = React19.useRef(null);
+  const reported = React19.useRef(/* @__PURE__ */ new Set());
+  const found = React19.useMemo(() => {
     if (!helpSearchCanRun(query)) return { hits: [], reason: "too-short" };
     if (typeof search !== "function") {
       console.error("[rello-ui.help-search] no search function; nothing can be searched");
@@ -2930,9 +2981,9 @@ function HelpSearch({
     }
   };
   const live = !canRun ? "" : found.reason === "unavailable" ? copy.unavailable : hits.length > 0 ? copy.resultsCount(hits.length) : copy.zeroResults(query.trim());
-  const list2 = /* @__PURE__ */ jsxs14("div", { className: cn("rhs-results", inline ? "rhs-results--inline" : "rhs-results--popup"), hidden: !showing, children: [
-    inline && hits.length > 0 ? /* @__PURE__ */ jsx16("p", { className: "rhs-results-h", id: `${id}-h`, children: copy.resultsHeading }) : null,
-    /* @__PURE__ */ jsx16("ul", { id: listId, role: "listbox", "aria-label": copy.resultsHeading, className: "rhs-list", hidden: !expanded, children: hits.map((h, i) => {
+  const list2 = /* @__PURE__ */ jsxs15("div", { className: cn("rhs-results", inline ? "rhs-results--inline" : "rhs-results--popup"), hidden: !showing, children: [
+    inline && hits.length > 0 ? /* @__PURE__ */ jsx17("p", { className: "rhs-results-h", id: `${id}-h`, children: copy.resultsHeading }) : null,
+    /* @__PURE__ */ jsx17("ul", { id: listId, role: "listbox", "aria-label": copy.resultsHeading, className: "rhs-list", hidden: !expanded, children: hits.map((h, i) => {
       const topic = (() => {
         try {
           const t = topicTitle(h.topic);
@@ -2942,7 +2993,7 @@ function HelpSearch({
           return null;
         }
       })();
-      return /* @__PURE__ */ jsxs14(
+      return /* @__PURE__ */ jsxs15(
         "li",
         {
           id: `${id}-opt-${i}`,
@@ -2953,26 +3004,26 @@ function HelpSearch({
           onMouseDown: (e) => e.preventDefault(),
           onClick: () => pick(h),
           children: [
-            /* @__PURE__ */ jsxs14("span", { className: "rhs-opt-text", children: [
-              /* @__PURE__ */ jsx16("span", { className: "rhs-opt-title", children: helpHighlight(h.title, h.matchedTerms).map((piece, k) => piece.mark ? /* @__PURE__ */ jsx16("mark", { children: piece.text }, k) : /* @__PURE__ */ jsx16(React18.Fragment, { children: piece.text }, k)) }),
-              topic ? /* @__PURE__ */ jsx16("span", { className: "rhs-opt-topic", children: topic }) : null
+            /* @__PURE__ */ jsxs15("span", { className: "rhs-opt-text", children: [
+              /* @__PURE__ */ jsx17("span", { className: "rhs-opt-title", children: helpHighlight(h.title, h.matchedTerms).map((piece, k) => piece.mark ? /* @__PURE__ */ jsx17("mark", { children: piece.text }, k) : /* @__PURE__ */ jsx17(React19.Fragment, { children: piece.text }, k)) }),
+              topic ? /* @__PURE__ */ jsx17("span", { className: "rhs-opt-topic", children: topic }) : null
             ] }),
-            inline ? /* @__PURE__ */ jsx16(ChevronRight, {}) : null
+            inline ? /* @__PURE__ */ jsx17(ChevronRight, {}) : null
           ]
         },
         h.slug
       );
     }) }),
-    showing && hits.length === 0 ? /* @__PURE__ */ jsx16("p", { className: "rhs-zero", "data-reason": found.reason, children: found.reason === "unavailable" ? copy.unavailable : copy.zeroResults(query.trim()) }) : null
+    showing && hits.length === 0 ? /* @__PURE__ */ jsx17("p", { className: "rhs-zero", "data-reason": found.reason, children: found.reason === "unavailable" ? copy.unavailable : copy.zeroResults(query.trim()) }) : null
   ] });
   const chips = (Array.isArray(suggestions) ? suggestions : []).filter((s) => typeof s === "string" && s.trim() !== "");
-  return /* @__PURE__ */ jsxs14("div", { ref: rootRef, className: cn("rha-root rhs", inline ? "rhs--inline" : "rhs--popup", className), children: [
-    /* @__PURE__ */ jsx16(HelpStyles, {}),
-    /* @__PURE__ */ jsx16(HelpHomeStyles, {}),
-    /* @__PURE__ */ jsxs14("div", { className: "rhs-box", children: [
-      /* @__PURE__ */ jsx16("label", { className: "rha-sr", htmlFor: `${id}-q`, children: copy.label }),
-      /* @__PURE__ */ jsx16(SearchIcon, {}),
-      /* @__PURE__ */ jsx16(
+  return /* @__PURE__ */ jsxs15("div", { ref: rootRef, className: cn("rha-root rhs", inline ? "rhs--inline" : "rhs--popup", className), children: [
+    /* @__PURE__ */ jsx17(HelpStyles, {}),
+    /* @__PURE__ */ jsx17(HelpHomeStyles, {}),
+    /* @__PURE__ */ jsxs15("div", { className: "rhs-box", children: [
+      /* @__PURE__ */ jsx17("label", { className: "rha-sr", htmlFor: `${id}-q`, children: copy.label }),
+      /* @__PURE__ */ jsx17(SearchIcon, {}),
+      /* @__PURE__ */ jsx17(
         "input",
         {
           ref: (el) => {
@@ -2998,9 +3049,9 @@ function HelpSearch({
       ),
       list2
     ] }),
-    chips.length > 0 ? /* @__PURE__ */ jsxs14("div", { className: "rhs-try", children: [
-      /* @__PURE__ */ jsx16("span", { children: copy.tryLabel }),
-      chips.map((s) => /* @__PURE__ */ jsx16(
+    chips.length > 0 ? /* @__PURE__ */ jsxs15("div", { className: "rhs-try", children: [
+      /* @__PURE__ */ jsx17("span", { children: copy.tryLabel }),
+      chips.map((s) => /* @__PURE__ */ jsx17(
         "button",
         {
           type: "button",
@@ -3014,13 +3065,13 @@ function HelpSearch({
         s
       ))
     ] }) : null,
-    /* @__PURE__ */ jsx16("p", { className: "rha-sr", role: "status", "aria-live": "polite", children: live })
+    /* @__PURE__ */ jsx17("p", { className: "rha-sr", role: "status", "aria-live": "polite", children: live })
   ] });
 }
 HelpSearch.displayName = "HelpSearch";
 
 // src/components/help-center-home/HelpCenterHome.tsx
-import { Fragment as Fragment11, jsx as jsx17, jsxs as jsxs15 } from "react/jsx-runtime";
+import { Fragment as Fragment12, jsx as jsx18, jsxs as jsxs16 } from "react/jsx-runtime";
 var isArticle2 = (a) => !!a && typeof a === "object" && typeof a.slug === "string" && typeof a.title === "string";
 function HelpCenterHome(props) {
   const {
@@ -3041,16 +3092,16 @@ function HelpCenterHome(props) {
     className
   } = props;
   const copy = resolveHelpCopy(HELP_CENTER_HOME_DEFAULT_COPY, copyIn);
-  const uid = React19.useId();
-  const [openTopics, setOpenTopics] = React19.useState(() => /* @__PURE__ */ new Set());
+  const uid = React20.useId();
+  const [openTopics, setOpenTopics] = React20.useState(() => /* @__PURE__ */ new Set());
   const names = bundle && typeof bundle === "object" && bundle.names && typeof bundle.names === "object" ? bundle.names : null;
-  const articles = React19.useMemo(() => Array.isArray(bundle?.articles) ? bundle.articles.filter(isArticle2) : [], [bundle]);
-  const bySlug = React19.useMemo(() => new Map(articles.map((a) => [a.slug, a])), [articles]);
-  const topics = React19.useMemo(
+  const articles = React20.useMemo(() => Array.isArray(bundle?.articles) ? bundle.articles.filter(isArticle2) : [], [bundle]);
+  const bySlug = React20.useMemo(() => new Map(articles.map((a) => [a.slug, a])), [articles]);
+  const topics = React20.useMemo(
     () => (Array.isArray(bundle?.topics) ? bundle.topics : []).filter((t) => !!t && typeof t.key === "string" && typeof t.title === "string").sort((a, b) => (Number.isFinite(a.order) ? a.order : 0) - (Number.isFinite(b.order) ? b.order : 0)),
     [bundle]
   );
-  const topicTitle = React19.useCallback((key) => topics.find((t) => t.key === key)?.title ?? null, [topics]);
+  const topicTitle = React20.useCallback((key) => topics.find((t) => t.key === key)?.title ?? null, [topics]);
   const href = (slug) => {
     try {
       return safeHelpHref(articleHref(slug));
@@ -3078,44 +3129,44 @@ function HelpCenterHome(props) {
   const steps = startHere && Array.isArray(startHere.steps) ? startHere.steps.filter((s) => !!s && typeof s.label === "string" && s.label.trim() !== "") : [];
   const doneCount = steps.filter((s) => s.done === true).length;
   const guideHref = startHere && typeof startHere.guideSlug === "string" && startHere.guideSlug !== "" ? href(startHere.guideSlug) : null;
-  const startCard = startHere && steps.length > 0 ? /* @__PURE__ */ jsxs15("section", { className: "rhh-card", "aria-labelledby": `${uid}-start`, children: [
-    /* @__PURE__ */ jsxs15("div", { className: "rhh-sh", children: [
-      /* @__PURE__ */ jsx17("h2", { id: `${uid}-start`, children: copy.startHereTitle }),
-      typeof startHere.planName === "string" && startHere.planName.trim() !== "" ? /* @__PURE__ */ jsx17("span", { className: "rhh-pill", children: copy.yourPlan(startHere.planName) }) : null
+  const startCard = startHere && steps.length > 0 ? /* @__PURE__ */ jsxs16("section", { className: "rhh-card", "aria-labelledby": `${uid}-start`, children: [
+    /* @__PURE__ */ jsxs16("div", { className: "rhh-sh", children: [
+      /* @__PURE__ */ jsx18("h2", { id: `${uid}-start`, children: copy.startHereTitle }),
+      typeof startHere.planName === "string" && startHere.planName.trim() !== "" ? /* @__PURE__ */ jsx18("span", { className: "rhh-pill", children: copy.yourPlan(startHere.planName) }) : null
     ] }),
-    /* @__PURE__ */ jsxs15("p", { className: "rhh-intro", children: [
+    /* @__PURE__ */ jsxs16("p", { className: "rhh-intro", children: [
       copy.startHereIntro,
       " ",
       copy.stepsDone(doneCount, steps.length)
     ] }),
-    /* @__PURE__ */ jsx17("div", { className: "rhh-bar", role: "progressbar", "aria-label": copy.startHereTitle, "aria-valuemin": 0, "aria-valuemax": steps.length, "aria-valuenow": doneCount, "aria-valuetext": copy.stepsDone(doneCount, steps.length), children: /* @__PURE__ */ jsx17("i", { style: { width: `${steps.length ? Math.round(doneCount / steps.length * 100) : 0}%` } }) }),
-    /* @__PURE__ */ jsx17("ol", { className: "rhh-steps", children: steps.map((s, i) => {
+    /* @__PURE__ */ jsx18("div", { className: "rhh-bar", role: "progressbar", "aria-label": copy.startHereTitle, "aria-valuemin": 0, "aria-valuemax": steps.length, "aria-valuenow": doneCount, "aria-valuetext": copy.stepsDone(doneCount, steps.length), children: /* @__PURE__ */ jsx18("i", { style: { width: `${steps.length ? Math.round(doneCount / steps.length * 100) : 0}%` } }) }),
+    /* @__PURE__ */ jsx18("ol", { className: "rhh-steps", children: steps.map((s, i) => {
       const to = typeof s.articleSlug === "string" && s.articleSlug !== "" ? href(s.articleSlug) : null;
-      const inner = /* @__PURE__ */ jsxs15(Fragment11, { children: [
-        /* @__PURE__ */ jsx17("span", { className: "rhh-dot", "aria-hidden": "true", children: s.done === true ? /* @__PURE__ */ jsx17(CheckIcon, {}) : i + 1 }),
-        /* @__PURE__ */ jsxs15("span", { children: [
+      const inner = /* @__PURE__ */ jsxs16(Fragment12, { children: [
+        /* @__PURE__ */ jsx18("span", { className: "rhh-dot", "aria-hidden": "true", children: s.done === true ? /* @__PURE__ */ jsx18(CheckIcon, {}) : i + 1 }),
+        /* @__PURE__ */ jsxs16("span", { children: [
           s.label,
-          s.done === true ? /* @__PURE__ */ jsxs15("span", { className: "rha-sr", children: [
+          s.done === true ? /* @__PURE__ */ jsxs16("span", { className: "rha-sr", children: [
             " ",
             copy.stepDone
           ] }) : null
         ] })
       ] });
-      return /* @__PURE__ */ jsx17("li", { className: "rhh-step", "data-done": s.done === true ? "" : void 0, children: to ? /* @__PURE__ */ jsx17("a", { href: to, children: inner }) : /* @__PURE__ */ jsx17("span", { children: inner }) }, `${i}-${s.label}`);
+      return /* @__PURE__ */ jsx18("li", { className: "rhh-step", "data-done": s.done === true ? "" : void 0, children: to ? /* @__PURE__ */ jsx18("a", { href: to, children: inner }) : /* @__PURE__ */ jsx18("span", { children: inner }) }, `${i}-${s.label}`);
     }) }),
-    guideHref ? /* @__PURE__ */ jsxs15("a", { className: "rhh-guide", href: guideHref, children: [
+    guideHref ? /* @__PURE__ */ jsxs16("a", { className: "rhh-guide", href: guideHref, children: [
       copy.readFullGuide,
-      /* @__PURE__ */ jsx17(ChevronRight, {})
+      /* @__PURE__ */ jsx18(ChevronRight, {})
     ] }) : null
   ] }) : null;
   const popularList = helpPopularArticles(popular, articles, 5);
-  const popularCard = popularList && popularList.length > 0 ? /* @__PURE__ */ jsxs15("section", { className: "rhh-card", "aria-labelledby": `${uid}-pop`, children: [
-    /* @__PURE__ */ jsx17("h2", { id: `${uid}-pop`, children: copy.popularTitle }),
-    /* @__PURE__ */ jsx17("ul", { className: "rhh-links", children: popularList.map((a) => {
+  const popularCard = popularList && popularList.length > 0 ? /* @__PURE__ */ jsxs16("section", { className: "rhh-card", "aria-labelledby": `${uid}-pop`, children: [
+    /* @__PURE__ */ jsx18("h2", { id: `${uid}-pop`, children: copy.popularTitle }),
+    /* @__PURE__ */ jsx18("ul", { className: "rhh-links", children: popularList.map((a) => {
       const to = href(a.slug);
-      return to ? /* @__PURE__ */ jsx17("li", { children: /* @__PURE__ */ jsxs15("a", { href: to, children: [
+      return to ? /* @__PURE__ */ jsx18("li", { children: /* @__PURE__ */ jsxs16("a", { href: to, children: [
         a.title,
-        /* @__PURE__ */ jsx17(ChevronRight, {})
+        /* @__PURE__ */ jsx18(ChevronRight, {})
       ] }) }, a.slug) : null;
     }) })
   ] }) : null;
@@ -3135,17 +3186,17 @@ function HelpCenterHome(props) {
       }
     }
     const listId = `${uid}-t-${t.key}`;
-    return /* @__PURE__ */ jsxs15("section", { className: "rhh-card rhh-topic", "aria-labelledby": `${listId}-h`, children: [
-      /* @__PURE__ */ jsx17("h3", { id: `${listId}-h`, children: t.title }),
-      typeof t.blurb === "string" && t.blurb.trim() !== "" ? /* @__PURE__ */ jsx17("p", { children: t.blurb }) : null,
-      /* @__PURE__ */ jsx17("ul", { className: "rhh-links", id: listId, children: shown.map((a) => {
+    return /* @__PURE__ */ jsxs16("section", { className: "rhh-card rhh-topic", "aria-labelledby": `${listId}-h`, children: [
+      /* @__PURE__ */ jsx18("h3", { id: `${listId}-h`, children: t.title }),
+      typeof t.blurb === "string" && t.blurb.trim() !== "" ? /* @__PURE__ */ jsx18("p", { children: t.blurb }) : null,
+      /* @__PURE__ */ jsx18("ul", { className: "rhh-links", id: listId, children: shown.map((a) => {
         const to = href(a.slug);
-        return to ? /* @__PURE__ */ jsx17("li", { children: /* @__PURE__ */ jsx17("a", { href: to, children: a.title }) }, a.slug) : null;
+        return to ? /* @__PURE__ */ jsx18("li", { children: /* @__PURE__ */ jsx18("a", { href: to, children: a.title }) }, a.slug) : null;
       }) }),
-      topicLink ? /* @__PURE__ */ jsxs15("a", { className: "rhh-all", href: topicLink, children: [
+      topicLink ? /* @__PURE__ */ jsxs16("a", { className: "rhh-all", href: topicLink, children: [
         copy.allArticles,
-        /* @__PURE__ */ jsx17(ChevronRight, {})
-      ] }) : inTopic.length > shortList.length ? /* @__PURE__ */ jsxs15(
+        /* @__PURE__ */ jsx18(ChevronRight, {})
+      ] }) : inTopic.length > shortList.length ? /* @__PURE__ */ jsxs16(
         "button",
         {
           type: "button",
@@ -3160,7 +3211,7 @@ function HelpCenterHome(props) {
           }),
           children: [
             expanded ? copy.fewerArticles : copy.allArticles,
-            /* @__PURE__ */ jsx17(ChevronRight, {})
+            /* @__PURE__ */ jsx18(ChevronRight, {})
           ]
         }
       ) : null
@@ -3171,7 +3222,7 @@ function HelpCenterHome(props) {
   const words = (Array.isArray(bundle?.glossary) ? bundle.glossary : []).filter((g) => !!g && typeof g.term === "string" && typeof g.meaning === "string").slice(0, 4);
   const supportName = names && typeof names.supportName === "string" && names.supportName.trim() !== "" ? names.supportName : null;
   const supportEmail = helpSupportEmail(names?.supportEmail);
-  React19.useEffect(() => {
+  React20.useEffect(() => {
     if (!supportEmail) console.error("[rello-ui.help-center-home] the bundle's names.supportEmail is not an address; it is left out", { supportEmail: names?.supportEmail });
   }, [supportEmail, names?.supportEmail]);
   const sha7 = helpSha7(footer?.commit);
@@ -3184,60 +3235,60 @@ function HelpCenterHome(props) {
   const minutes = helpAgeMinutes(footer?.builtAt, nowMs);
   const footerLine = sha7 ? copy.footer(sha7, minutes === null ? null : copy.age(minutes)) : null;
   const appName = names && typeof names.app === "string" && names.app.trim() !== "" ? names.app : null;
-  return /* @__PURE__ */ jsxs15("div", { className: cn("rha-root rhh", className), children: [
-    /* @__PURE__ */ jsx17(HelpStyles, {}),
-    /* @__PURE__ */ jsx17(HelpHomeStyles, {}),
-    /* @__PURE__ */ jsx17(HelpStyleScope, { children: /* @__PURE__ */ jsxs15(HelpHomeStyleScope, { children: [
-      /* @__PURE__ */ jsxs15("header", { className: "rhh-hero", children: [
-        /* @__PURE__ */ jsx17("h1", { children: copy.title }),
-        appName ? /* @__PURE__ */ jsx17("p", { children: copy.subtitle(appName) }) : null,
-        /* @__PURE__ */ jsx17(HelpSearch, { search, onPick: open, topicTitle, onZeroResults, suggestions, copy: searchCopy })
+  return /* @__PURE__ */ jsxs16("div", { className: cn("rha-root rhh", className), children: [
+    /* @__PURE__ */ jsx18(HelpStyles, {}),
+    /* @__PURE__ */ jsx18(HelpHomeStyles, {}),
+    /* @__PURE__ */ jsx18(HelpStyleScope, { children: /* @__PURE__ */ jsxs16(HelpHomeStyleScope, { children: [
+      /* @__PURE__ */ jsxs16("header", { className: "rhh-hero", children: [
+        /* @__PURE__ */ jsx18("h1", { children: copy.title }),
+        appName ? /* @__PURE__ */ jsx18("p", { children: copy.subtitle(appName) }) : null,
+        /* @__PURE__ */ jsx18(HelpSearch, { search, onPick: open, topicTitle, onZeroResults, suggestions, copy: searchCopy })
       ] }),
-      startCard || popularCard ? /* @__PURE__ */ jsxs15("div", { className: cn("rhh-row", startCard && popularCard ? "rhh-row--wide" : ""), children: [
+      startCard || popularCard ? /* @__PURE__ */ jsxs16("div", { className: cn("rhh-row", startCard && popularCard ? "rhh-row--wide" : ""), children: [
         startCard,
         popularCard
       ] }) : null,
-      anyTopic ? /* @__PURE__ */ jsxs15("section", { "aria-labelledby": `${uid}-topics`, children: [
-        /* @__PURE__ */ jsx17("h2", { className: "rhh-h2", id: `${uid}-topics`, children: copy.topicsTitle }),
-        /* @__PURE__ */ jsx17("div", { className: "rhh-topics", children: topicCards })
+      anyTopic ? /* @__PURE__ */ jsxs16("section", { "aria-labelledby": `${uid}-topics`, children: [
+        /* @__PURE__ */ jsx18("h2", { className: "rhh-h2", id: `${uid}-topics`, children: copy.topicsTitle }),
+        /* @__PURE__ */ jsx18("div", { className: "rhh-topics", children: topicCards })
       ] }) : null,
-      recent.length > 0 || words.length > 0 ? /* @__PURE__ */ jsxs15("div", { className: "rhh-row", children: [
-        recent.length > 0 ? /* @__PURE__ */ jsxs15("section", { className: "rhh-card", "aria-labelledby": `${uid}-recent`, children: [
-          /* @__PURE__ */ jsx17("h2", { id: `${uid}-recent`, children: copy.recentTitle }),
-          /* @__PURE__ */ jsx17("ul", { className: "rhh-links", children: recent.map((a) => {
+      recent.length > 0 || words.length > 0 ? /* @__PURE__ */ jsxs16("div", { className: "rhh-row", children: [
+        recent.length > 0 ? /* @__PURE__ */ jsxs16("section", { className: "rhh-card", "aria-labelledby": `${uid}-recent`, children: [
+          /* @__PURE__ */ jsx18("h2", { id: `${uid}-recent`, children: copy.recentTitle }),
+          /* @__PURE__ */ jsx18("ul", { className: "rhh-links", children: recent.map((a) => {
             const to = href(a.slug);
             const date = formatHelpShortDate(a.updatedAt);
-            return to ? /* @__PURE__ */ jsx17("li", { children: /* @__PURE__ */ jsxs15("a", { href: to, children: [
-              /* @__PURE__ */ jsx17("span", { children: a.title }),
-              date ? /* @__PURE__ */ jsx17("small", { children: copy.updated(date) }) : null
+            return to ? /* @__PURE__ */ jsx18("li", { children: /* @__PURE__ */ jsxs16("a", { href: to, children: [
+              /* @__PURE__ */ jsx18("span", { children: a.title }),
+              date ? /* @__PURE__ */ jsx18("small", { children: copy.updated(date) }) : null
             ] }) }, a.slug) : null;
           }) })
         ] }) : null,
-        words.length > 0 ? /* @__PURE__ */ jsxs15("section", { className: "rhh-card", "aria-labelledby": `${uid}-words`, children: [
-          /* @__PURE__ */ jsx17("h2", { id: `${uid}-words`, children: copy.wordsTitle }),
-          /* @__PURE__ */ jsx17("dl", { className: "rhh-words", children: words.map((g) => /* @__PURE__ */ jsxs15(React19.Fragment, { children: [
-            /* @__PURE__ */ jsx17("dt", { children: g.term }),
-            /* @__PURE__ */ jsx17("dd", { children: g.meaning })
+        words.length > 0 ? /* @__PURE__ */ jsxs16("section", { className: "rhh-card", "aria-labelledby": `${uid}-words`, children: [
+          /* @__PURE__ */ jsx18("h2", { id: `${uid}-words`, children: copy.wordsTitle }),
+          /* @__PURE__ */ jsx18("dl", { className: "rhh-words", children: words.map((g) => /* @__PURE__ */ jsxs16(React20.Fragment, { children: [
+            /* @__PURE__ */ jsx18("dt", { children: g.term }),
+            /* @__PURE__ */ jsx18("dd", { children: g.meaning })
           ] }, g.term)) })
         ] }) : null
       ] }) : null,
-      /* @__PURE__ */ jsxs15("section", { className: "rhh-stuck", "aria-labelledby": `${uid}-stuck`, children: [
-        /* @__PURE__ */ jsxs15("div", { children: [
-          /* @__PURE__ */ jsx17("h2", { id: `${uid}-stuck`, children: copy.stuckTitle }),
-          /* @__PURE__ */ jsxs15("p", { children: [
+      /* @__PURE__ */ jsxs16("section", { className: "rhh-stuck", "aria-labelledby": `${uid}-stuck`, children: [
+        /* @__PURE__ */ jsxs16("div", { children: [
+          /* @__PURE__ */ jsx18("h2", { id: `${uid}-stuck`, children: copy.stuckTitle }),
+          /* @__PURE__ */ jsxs16("p", { children: [
             supportName ? copy.stuckText(supportName) : null,
-            supportEmail ? /* @__PURE__ */ jsxs15(Fragment11, { children: [
+            supportEmail ? /* @__PURE__ */ jsxs16(Fragment12, { children: [
               supportName ? " " : null,
               copy.writeTo,
               " ",
-              /* @__PURE__ */ jsx17("a", { href: `mailto:${supportEmail}`, children: supportEmail }),
+              /* @__PURE__ */ jsx18("a", { href: `mailto:${supportEmail}`, children: supportEmail }),
               "."
             ] }) : null
           ] })
         ] }),
-        /* @__PURE__ */ jsx17("button", { type: "button", className: "rha-btn rha-btn--primary", onClick: messageUs, children: copy.messageUs })
+        /* @__PURE__ */ jsx18("button", { type: "button", className: "rha-btn rha-btn--primary", onClick: messageUs, children: copy.messageUs })
       ] }),
-      footerLine ? /* @__PURE__ */ jsxs15("p", { className: "rhh-foot", "data-stale": footer?.stale === true ? "" : void 0, children: [
+      footerLine ? /* @__PURE__ */ jsxs16("p", { className: "rhh-foot", "data-stale": footer?.stale === true ? "" : void 0, children: [
         footerLine,
         footer?.stale === true ? ` ${copy.footerStale}` : null
       ] }) : null
@@ -3247,8 +3298,8 @@ function HelpCenterHome(props) {
 HelpCenterHome.displayName = "HelpCenterHome";
 
 // src/components/help-tab/HelpTab.tsx
-import * as React20 from "react";
-import { jsx as jsx18, jsxs as jsxs16 } from "react/jsx-runtime";
+import * as React21 from "react";
+import { jsx as jsx19, jsxs as jsxs17 } from "react/jsx-runtime";
 var isArticle3 = (a) => !!a && typeof a === "object" && typeof a.slug === "string" && typeof a.title === "string";
 function HelpTab(props) {
   const {
@@ -3281,30 +3332,30 @@ function HelpTab(props) {
     className
   } = props;
   const copy = resolveHelpCopy(HELP_TAB_DEFAULT_COPY, copyIn);
-  const uid = React20.useId();
+  const uid = React21.useId();
   const controlled = openSlug !== void 0;
-  const [ownSlug, setOwnSlug] = React20.useState(null);
-  const [searching, setSearching] = React20.useState(false);
-  const rootRef = React20.useRef(null);
-  const searchRef = React20.useRef(null);
-  const pressed = React20.useRef(null);
-  const openedFrom = React20.useRef(null);
-  const settledView = React20.useRef(void 0);
-  const warned = React20.useRef(/* @__PURE__ */ new Set());
-  const pageList = React20.useMemo(() => Array.isArray(articles) ? articles.filter(isArticle3) : [], [articles]);
-  const all = React20.useMemo(() => {
+  const [ownSlug, setOwnSlug] = React21.useState(null);
+  const [searching, setSearching] = React21.useState(false);
+  const rootRef = React21.useRef(null);
+  const searchRef = React21.useRef(null);
+  const pressed = React21.useRef(null);
+  const openedFrom = React21.useRef(null);
+  const settledView = React21.useRef(void 0);
+  const warned = React21.useRef(/* @__PURE__ */ new Set());
+  const pageList = React21.useMemo(() => Array.isArray(articles) ? articles.filter(isArticle3) : [], [articles]);
+  const all = React21.useMemo(() => {
     const m = /* @__PURE__ */ new Map();
     for (const a of Array.isArray(allArticles) ? allArticles : []) if (isArticle3(a)) m.set(a.slug, a);
     for (const a of pageList) if (!m.has(a.slug)) m.set(a.slug, a);
     return m;
   }, [allArticles, pageList]);
-  const topicTitle = React20.useCallback(
+  const topicTitle = React21.useCallback(
     (key) => Array.isArray(topics) ? topics.find((t) => t && t.key === key)?.title ?? null : null,
     [topics]
   );
   const wanted = controlled ? typeof openSlug === "string" && openSlug !== "" ? openSlug : null : ownSlug;
   const shown = wanted ? all.get(wanted) ?? null : null;
-  React20.useEffect(() => {
+  React21.useEffect(() => {
     if (wanted && !shown && !warned.current.has(wanted)) {
       warned.current.add(wanted);
       console.warn("[rello-ui.help-tab] no article has this slug; showing the list", { slug: wanted });
@@ -3360,7 +3411,7 @@ function HelpTab(props) {
     }
   };
   const view = shown ? shown.slug : null;
-  React20.useEffect(() => {
+  React21.useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     const before = settledView.current;
@@ -3395,7 +3446,7 @@ function HelpTab(props) {
     }
   };
   if (shown) {
-    return /* @__PURE__ */ jsx18("div", { ref: rootRef, className: cn("rht-open", className), "data-help-tab": "article", children: /* @__PURE__ */ jsx18(
+    return /* @__PURE__ */ jsx19("div", { ref: rootRef, className: cn("rht-open", className), "data-help-tab": "article", children: /* @__PURE__ */ jsx19(
       HelpArticle,
       {
         article: shown,
@@ -3420,23 +3471,23 @@ function HelpTab(props) {
     ) });
   }
   const browse = safeHelpHref(centerHref);
-  return /* @__PURE__ */ jsxs16("div", { ref: rootRef, className: cn("rha-root rht", className), "data-help-tab": "list", children: [
-    /* @__PURE__ */ jsx18(HelpStyles, {}),
-    /* @__PURE__ */ jsx18(HelpHomeStyles, {}),
-    !searching && pageList.length > 0 ? /* @__PURE__ */ jsxs16("section", { "aria-labelledby": `${uid}-h`, children: [
-      /* @__PURE__ */ jsx18("h3", { className: "rht-h", id: `${uid}-h`, children: copy.listHeading }),
-      /* @__PURE__ */ jsx18("ul", { className: "rht-list", children: pageList.map((a) => {
+  return /* @__PURE__ */ jsxs17("div", { ref: rootRef, className: cn("rha-root rht", className), "data-help-tab": "list", children: [
+    /* @__PURE__ */ jsx19(HelpStyles, {}),
+    /* @__PURE__ */ jsx19(HelpHomeStyles, {}),
+    !searching && pageList.length > 0 ? /* @__PURE__ */ jsxs17("section", { "aria-labelledby": `${uid}-h`, children: [
+      /* @__PURE__ */ jsx19("h3", { className: "rht-h", id: `${uid}-h`, children: copy.listHeading }),
+      /* @__PURE__ */ jsx19("ul", { className: "rht-list", children: pageList.map((a) => {
         const topic = topicTitle(a.topic);
-        return /* @__PURE__ */ jsx18("li", { children: /* @__PURE__ */ jsxs16("button", { type: "button", className: "rht-item", "data-help-tab-slug": a.slug, onClick: () => open(a.slug, "item"), children: [
-          /* @__PURE__ */ jsxs16("span", { children: [
-            /* @__PURE__ */ jsx18("b", { children: a.title }),
-            topic ? /* @__PURE__ */ jsx18("small", { children: topic }) : null
+        return /* @__PURE__ */ jsx19("li", { children: /* @__PURE__ */ jsxs17("button", { type: "button", className: "rht-item", "data-help-tab-slug": a.slug, onClick: () => open(a.slug, "item"), children: [
+          /* @__PURE__ */ jsxs17("span", { children: [
+            /* @__PURE__ */ jsx19("b", { children: a.title }),
+            topic ? /* @__PURE__ */ jsx19("small", { children: topic }) : null
           ] }),
-          /* @__PURE__ */ jsx18(ChevronRight, {})
+          /* @__PURE__ */ jsx19(ChevronRight, {})
         ] }) }, a.slug);
       }) })
     ] }) : null,
-    /* @__PURE__ */ jsx18(
+    /* @__PURE__ */ jsx19(
       HelpSearch,
       {
         search,
@@ -3449,28 +3500,28 @@ function HelpTab(props) {
         copy: { label: copy.searchLabel, placeholder: copy.searchPlaceholder, ...searchCopy }
       }
     ),
-    browse ? /* @__PURE__ */ jsxs16("a", { className: "rht-browse", href: browse, target: "_blank", rel: "noopener", children: [
+    browse ? /* @__PURE__ */ jsxs17("a", { className: "rht-browse", href: browse, target: "_blank", rel: "noopener", children: [
       copy.browse,
-      /* @__PURE__ */ jsx18(ExternalIcon, {}),
-      /* @__PURE__ */ jsxs16("span", { className: "rha-sr", children: [
+      /* @__PURE__ */ jsx19(ExternalIcon, {}),
+      /* @__PURE__ */ jsxs17("span", { className: "rha-sr", children: [
         " ",
         copy.opensInNewTab
       ] })
     ] }) : null,
-    /* @__PURE__ */ jsx18("div", { className: "rht-msg", children: /* @__PURE__ */ jsx18("button", { type: "button", className: "rha-btn", onClick: messageUs, children: copy.messageUs }) })
+    /* @__PURE__ */ jsx19("div", { className: "rht-msg", children: /* @__PURE__ */ jsx19("button", { type: "button", className: "rha-btn", onClick: messageUs, children: copy.messageUs }) })
   ] });
 }
 HelpTab.displayName = "HelpTab";
 
 // src/components/help-unavailable/HelpUnavailable.tsx
-import * as React21 from "react";
-import { jsx as jsx19, jsxs as jsxs17 } from "react/jsx-runtime";
+import * as React22 from "react";
+import { jsx as jsx20, jsxs as jsxs18 } from "react/jsx-runtime";
 function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, className }) {
   const copy = resolveHelpCopy(HELP_UNAVAILABLE_DEFAULT_COPY, copyIn);
-  const [retrying, setRetrying] = React21.useState(false);
-  const busy = React21.useRef(false);
-  const mounted = React21.useRef(true);
-  React21.useEffect(() => {
+  const [retrying, setRetrying] = React22.useState(false);
+  const busy = React22.useRef(false);
+  const mounted = React22.useRef(true);
+  React22.useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -3478,7 +3529,7 @@ function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, cla
   }, []);
   const address = typeof onMessageUs === "function" ? null : helpSupportEmail(supportEmail);
   const noWayToWrite = typeof onMessageUs !== "function" && address === null;
-  React21.useEffect(() => {
+  React22.useEffect(() => {
     if (noWayToWrite) console.error("[rello-ui.help-unavailable] neither onMessageUs nor a valid supportEmail; only Try again shows", { supportEmail });
   }, [noWayToWrite, supportEmail]);
   const retry = () => {
@@ -3506,22 +3557,22 @@ function HelpUnavailable({ onRetry, onMessageUs, supportEmail, copy: copyIn, cla
       console.error("[rello-ui.help-unavailable] onMessageUs threw", { err });
     }
   };
-  return /* @__PURE__ */ jsxs17("div", { className: cn("rha-root rha-unavail", className), role: "status", children: [
-    /* @__PURE__ */ jsx19(HelpStyles, {}),
-    /* @__PURE__ */ jsx19("p", { children: copy.message }),
-    /* @__PURE__ */ jsxs17("div", { className: "rha-unavail-row", children: [
-      /* @__PURE__ */ jsx19("button", { type: "button", className: "rha-btn rha-btn--primary", onClick: retry, disabled: retrying, "aria-busy": retrying || void 0, children: retrying ? copy.retrying : copy.retry }),
-      typeof onMessageUs === "function" ? /* @__PURE__ */ jsx19("button", { type: "button", className: "rha-btn", onClick: messageUs, children: copy.messageUs }) : address ? /* @__PURE__ */ jsx19("a", { className: "rha-btn", href: `mailto:${address}`, children: address }) : null
+  return /* @__PURE__ */ jsxs18("div", { className: cn("rha-root rha-unavail", className), role: "status", children: [
+    /* @__PURE__ */ jsx20(HelpStyles, {}),
+    /* @__PURE__ */ jsx20("p", { children: copy.message }),
+    /* @__PURE__ */ jsxs18("div", { className: "rha-unavail-row", children: [
+      /* @__PURE__ */ jsx20("button", { type: "button", className: "rha-btn rha-btn--primary", onClick: retry, disabled: retrying, "aria-busy": retrying || void 0, children: retrying ? copy.retrying : copy.retry }),
+      typeof onMessageUs === "function" ? /* @__PURE__ */ jsx20("button", { type: "button", className: "rha-btn", onClick: messageUs, children: copy.messageUs }) : address ? /* @__PURE__ */ jsx20("a", { className: "rha-btn", href: `mailto:${address}`, children: address }) : null
     ] })
   ] });
 }
 
 // src/components/was-this-helpful/WasThisHelpful.tsx
-import * as React22 from "react";
-import { jsx as jsx20, jsxs as jsxs18 } from "react/jsx-runtime";
+import * as React23 from "react";
+import { jsx as jsx21, jsxs as jsxs19 } from "react/jsx-runtime";
 function ThumbsUpIcon({ className }) {
-  return /* @__PURE__ */ jsxs18("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", strokeWidth: "1.5", className, children: [
-    /* @__PURE__ */ jsx20(
+  return /* @__PURE__ */ jsxs19("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", strokeWidth: "1.5", className, children: [
+    /* @__PURE__ */ jsx21(
       "path",
       {
         d: "M16.472 20H4.1a.6.6 0 0 1-.6-.6V9.6a.6.6 0 0 1 .6-.6h2.768a2 2 0 0 0 1.715-.971l2.71-4.517a1.631 1.631 0 0 1 2.961.974v3.014a.6.6 0 0 0 .6.6h3.404c1.263 0 2.164 1.222 1.771 2.402l-1.904 5.711c-.26.782-.985 1.308-1.803 1.308Z",
@@ -3529,12 +3580,12 @@ function ThumbsUpIcon({ className }) {
         strokeLinecap: "round"
       }
     ),
-    /* @__PURE__ */ jsx20("path", { d: "M7 20V9", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" })
+    /* @__PURE__ */ jsx21("path", { d: "M7 20V9", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" })
   ] });
 }
 function ThumbsDownIcon({ className }) {
-  return /* @__PURE__ */ jsxs18("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", strokeWidth: "1.5", className, children: [
-    /* @__PURE__ */ jsx20(
+  return /* @__PURE__ */ jsxs19("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", strokeWidth: "1.5", className, children: [
+    /* @__PURE__ */ jsx21(
       "path",
       {
         d: "M7.528 4H19.9a.6.6 0 0 1 .6.6v9.8a.6.6 0 0 1-.6.6h-2.768a2 2 0 0 0-1.715.971l-2.71 4.517a1.631 1.631 0 0 1-2.961-.974v-3.014a.6.6 0 0 0-.6-.6H5.742c-1.263 0-2.164-1.222-1.771-2.402l1.904-5.711C6.135 6.005 6.86 5.479 7.678 5.479",
@@ -3542,26 +3593,26 @@ function ThumbsDownIcon({ className }) {
         strokeLinecap: "round"
       }
     ),
-    /* @__PURE__ */ jsx20("path", { d: "M17 4v11", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" })
+    /* @__PURE__ */ jsx21("path", { d: "M17 4v11", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" })
   ] });
 }
 function CheckIcon2() {
-  return /* @__PURE__ */ jsx20("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", strokeWidth: "2", children: /* @__PURE__ */ jsx20("path", { d: "M5 13l4 4L19 7", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" }) });
+  return /* @__PURE__ */ jsx21("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", strokeWidth: "2", children: /* @__PURE__ */ jsx21("path", { d: "M5 13l4 4L19 7", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round" }) });
 }
 function WasThisHelpful({ onNote, noteCopy, ...rest }) {
   if (typeof onNote === "function") {
     const { onFeedback, label = "Was this helpful?", variant: _variant, className, ...props } = rest;
-    return /* @__PURE__ */ jsx20("div", { className: cn("rha-root", className), ...props, children: /* @__PURE__ */ jsx20(
+    return /* @__PURE__ */ jsx21("div", { className: cn("rha-root", className), ...props, children: /* @__PURE__ */ jsx21(
       HelpFeedback,
       {
         onFeedback,
         onNote,
         copy: noteCopy,
-        heading: /* @__PURE__ */ jsx20("p", { className: "rha-fbk-label", style: { marginTop: 0 }, children: label })
+        heading: /* @__PURE__ */ jsx21("p", { className: "rha-fbk-label", style: { marginTop: 0 }, children: label })
       }
     ) });
   }
-  return /* @__PURE__ */ jsx20(LegacyWasThisHelpful, { ...rest });
+  return /* @__PURE__ */ jsx21(LegacyWasThisHelpful, { ...rest });
 }
 function LegacyWasThisHelpful({
   onFeedback,
@@ -3570,9 +3621,9 @@ function LegacyWasThisHelpful({
   className,
   ...props
 }) {
-  const [state, setState] = React22.useState("idle");
-  const timer = React22.useRef(null);
-  React22.useEffect(() => () => {
+  const [state, setState] = React23.useState("idle");
+  const timer = React23.useRef(null);
+  React23.useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
   const handleFeedback = (helpful) => {
@@ -3582,7 +3633,7 @@ function LegacyWasThisHelpful({
   };
   const isCompact = variant === "compact";
   if (state === "thanked") {
-    return /* @__PURE__ */ jsxs18(
+    return /* @__PURE__ */ jsxs19(
       "div",
       {
         className: cn(
@@ -3592,13 +3643,13 @@ function LegacyWasThisHelpful({
         ),
         ...props,
         children: [
-          /* @__PURE__ */ jsx20(CheckIcon2, {}),
-          /* @__PURE__ */ jsx20("span", { className: "text-sm font-medium", children: "Thanks for your feedback!" })
+          /* @__PURE__ */ jsx21(CheckIcon2, {}),
+          /* @__PURE__ */ jsx21("span", { className: "text-sm font-medium", children: "Thanks for your feedback!" })
         ]
       }
     );
   }
-  return /* @__PURE__ */ jsxs18(
+  return /* @__PURE__ */ jsxs19(
     "div",
     {
       className: cn(
@@ -3608,8 +3659,8 @@ function LegacyWasThisHelpful({
       ),
       ...props,
       children: [
-        !isCompact && /* @__PURE__ */ jsx20("span", { className: "text-sm text-[var(--neutral-500)] mr-1", children: label }),
-        /* @__PURE__ */ jsxs18(
+        !isCompact && /* @__PURE__ */ jsx21("span", { className: "text-sm text-[var(--neutral-500)] mr-1", children: label }),
+        /* @__PURE__ */ jsxs19(
           "button",
           {
             type: "button",
@@ -3624,12 +3675,12 @@ function LegacyWasThisHelpful({
             ),
             "aria-label": isCompact ? "Helpful" : void 0,
             children: [
-              /* @__PURE__ */ jsx20(ThumbsUpIcon, {}),
+              /* @__PURE__ */ jsx21(ThumbsUpIcon, {}),
               !isCompact && "Yes"
             ]
           }
         ),
-        /* @__PURE__ */ jsxs18(
+        /* @__PURE__ */ jsxs19(
           "button",
           {
             type: "button",
@@ -3644,7 +3695,7 @@ function LegacyWasThisHelpful({
             ),
             "aria-label": isCompact ? "Not helpful" : void 0,
             children: [
-              /* @__PURE__ */ jsx20(ThumbsDownIcon, {}),
+              /* @__PURE__ */ jsx21(ThumbsDownIcon, {}),
               !isCompact && "No"
             ]
           }
