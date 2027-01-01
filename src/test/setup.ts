@@ -5,5 +5,5 @@ import "@testing-library/jest-dom/vitest";
 if (typeof document !== "undefined") {
   const reset = document.createElement("style");
   reset.textContent = "body{margin:0}";
-  document.head.prepend(reset);
+  document.documentElement.append(reset); // the last one in the document: a test that reads the first <style> finds its own
 }
